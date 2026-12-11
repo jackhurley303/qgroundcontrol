@@ -1,0 +1,246 @@
+"""BetaSpec: the declared edits that turn a mainline tree into a beta tree.
+
+`make_beta_branch.py` applies these in order and makes one commit. Each entry is one file and
+one exact byte replacement, or one file copy. A fix for a wrong beta branch is a fix here.
+
+Every replacement states how many times its old text must appear. Entries work on bytes, so a
+CRLF file keeps its line endings and an `old` that spans a line break must carry the `\\r\\n`.
+
+Entries that touch CI's own checks (`verify-installer.ps1`, `verify_executable.py`,
+`android.yml`) move the checked identity to the beta one. None of them removes or loosens a check.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+
+ORG_NAME = "QGC-QDrive-Beta"
+ORG_DOMAIN = "jackhurley303.github.io"
+PACKAGE_NAME = "io.github.jackhurley303.qgroundcontrol.beta"
+# Windows install folder, registry key and display name; also the macOS bundle and volume name.
+DISPLAY_NAME = "QGroundControl QDrive Beta"
+
+
+@dataclass(frozen=True)
+class Replace:
+    """Replace `old` with `new` in one file; `old` must appear exactly `count` times."""
+
+    id: str
+    path: str
+    old: bytes
+    new: bytes
+    count: int = 1
+
+    def __post_init__(self) -> None:
+        _check_path(self.id, self.path)
+        if not self.old:
+            raise ValueError(f"{self.id}: old text is empty")
+        if self.old == self.new:
+            raise ValueError(f"{self.id}: new text equals old text")
+        if self.count < 1:
+            raise ValueError(f"{self.id}: count must be at least 1")
+
+
+@dataclass(frozen=True)
+class Copy:
+    """Copy file `src` over `dest`, both paths inside the tree. The copy must change `dest`."""
+
+    id: str
+    src: str
+    dest: str
+
+    def __post_init__(self) -> None:
+        _check_path(self.id, self.src)
+        _check_path(self.id, self.dest)
+        if self.src == self.dest:
+            raise ValueError(f"{self.id}: src and dest are the same path")
+
+
+Entry = Replace | Copy
+
+
+def _check_path(entry_id: str, path: str) -> None:
+    posix = PurePosixPath(path)
+    if posix.is_absolute() or ".." in posix.parts or not posix.parts:
+        raise ValueError(f"{entry_id}: {path!r} must be a relative path inside the tree")
+
+
+def _r(id: str, path: str, old: str, new: str, count: int = 1) -> Replace:
+    return Replace(id, path, old.encode(), new.encode(), count)
+
+
+_CPACK_COMMON = "cmake/install/CPack/CreateCPackCommon.cmake"
+_NSIS = "cmake/install/CPack/CreateCPackNSIS.cmake"
+_CUSTOM_OPTIONS = "cmake/CustomOptions.cmake"
+_DMG = "cmake/install/CreateMacDMG.cmake"
+_VERIFY_INSTALLER = "deploy/windows/verify-installer.ps1"
+_ANDROID_YML = ".github/workflows/android.yml"
+
+_DMG_COPY = 'file(COPY "${QGC_STAGING_BUNDLE_PATH}" DESTINATION "${QGC_DMG_PATH}")'
+
+# The decode step runs on the legs that sign the APK: the ones the debug-keystore step below
+# skips. It goes before that step. On such a leg an empty key secret fails the leg, because a beta
+# APK has one fixed key. The other legs keep the debug key and never decode.
+_ANDROID_DECODE_STEP = """\
+      - name: Decode beta keystore
+        if: ${{ env.QT_ANDROID_KEYSTORE_STORE_PASS != '' && matrix.primary }}
+        shell: bash
+        env:
+          BETA_ANDROID_KEYSTORE_B64: ${{ secrets.BETA_ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "${BETA_ANDROID_KEYSTORE_B64}" ]; then
+            echo "::error::Repository secret BETA_ANDROID_KEYSTORE_B64 is not set"
+            exit 1
+          fi
+          printf '%s' "${BETA_ANDROID_KEYSTORE_B64}" | base64 --decode > "${QT_ANDROID_KEYSTORE_PATH}"
+
+"""
+_ANDROID_DEBUG_STEP = "      - name: Create Debug Keystore\n"
+
+BETA_SPEC: tuple[Entry, ...] = (
+    # Identity values: settings file, app-data folder and package id.
+    _r(
+        "I1",
+        _CUSTOM_OPTIONS,
+        'set(QGC_ORG_NAME\n    "QGroundControl"\n',
+        f'set(QGC_ORG_NAME\n    "{ORG_NAME}"\n',
+    ),
+    _r(
+        "I2",
+        _CUSTOM_OPTIONS,
+        'set(QGC_ORG_DOMAIN\n    "qgroundcontrol.com"\n',
+        f'set(QGC_ORG_DOMAIN\n    "{ORG_DOMAIN}"\n',
+    ),
+    _r(
+        "I3",
+        _CUSTOM_OPTIONS,
+        'set(QGC_PACKAGE_NAME\n    "org.mavlink.qgroundcontrol"\n',
+        f'set(QGC_PACKAGE_NAME\n    "{PACKAGE_NAME}"\n',
+    ),
+    # Windows installer: install folder, registry keys and display name.
+    _r(
+        "W1",
+        _CPACK_COMMON,
+        'set(CPACK_PACKAGE_INSTALL_DIRECTORY "${CMAKE_PROJECT_NAME}")',
+        f'set(CPACK_PACKAGE_INSTALL_DIRECTORY "{DISPLAY_NAME}")',
+    ),
+    _r(
+        "W2",
+        _NSIS,
+        'set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "${CMAKE_PROJECT_NAME}")',
+        f'set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "{DISPLAY_NAME}")',
+    ),
+    _r(
+        "W3",
+        _NSIS,
+        'set(CPACK_NSIS_DISPLAY_NAME "${CMAKE_PROJECT_NAME}")',
+        f'set(CPACK_NSIS_DISPLAY_NAME "{DISPLAY_NAME}")',
+    ),
+    _r(
+        "W4",
+        _NSIS,
+        'set(CPACK_NSIS_PACKAGE_NAME "${CMAKE_PROJECT_NAME} ${CMAKE_SYSTEM_PROCESSOR} ${CMAKE_PROJECT_VERSION}")',
+        f'set(CPACK_NSIS_PACKAGE_NAME "{DISPLAY_NAME} ${{CMAKE_SYSTEM_PROCESSOR}} ${{CMAKE_PROJECT_VERSION}}")',
+    ),
+    _r(
+        "W5",
+        _NSIS,
+        "Uninstall\\@CMAKE_PROJECT_NAME@",
+        "Uninstall\\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@",
+        count=9,
+    ),
+    _r(
+        "W6",
+        _NSIS,
+        '"Software\\@QGC_ORG_NAME@\\@CMAKE_PROJECT_NAME@"',
+        '"Software\\@QGC_ORG_NAME@\\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"',
+    ),
+    # CI's Windows installer check (CRLF file) reads the beta's folder and uninstall key.
+    _r(
+        "W7",
+        _VERIFY_INSTALLER,
+        '$settingsDir = Join-Path $settingsRoot "QGroundControl"',
+        f'$settingsDir = Join-Path $settingsRoot "{ORG_NAME}"',
+    ),
+    _r(
+        "W8",
+        _VERIFY_INSTALLER,
+        'CurrentVersion\\Uninstall\\QGroundControl"',
+        f'CurrentVersion\\Uninstall\\{DISPLAY_NAME}"',
+    ),
+    # macOS: the bundle inside the .dmg is renamed. The .dmg file keeps its name.
+    _r(
+        "M1a",
+        _DMG,
+        _DMG_COPY,
+        _DMG_COPY
+        + "\ncmake_path(GET QGC_STAGING_BUNDLE_PATH FILENAME _qgc_staging_bundle_name)"
+        + '\nfile(RENAME "${QGC_DMG_PATH}/${_qgc_staging_bundle_name}"'
+        + f' "${{QGC_DMG_PATH}}/{DISPLAY_NAME}.app")',
+    ),
+    _r(
+        "M1b",
+        _DMG,
+        'set(QGC_TARGET_APP_BUNDLE "${QGC_TARGET_APP_NAME}.app")',
+        f'set(QGC_TARGET_APP_BUNDLE "{DISPLAY_NAME}.app")',
+    ),
+    _r(
+        "M1c",
+        _DMG,
+        '--volname "${QGC_TARGET_APP_NAME}"',
+        f'--volname "{DISPLAY_NAME}"',
+    ),
+    # CI's DMG check finds the executable by the bundle's name; the executable keeps its name.
+    _r(
+        "M2",
+        "tools/ci/packaging/verify_executable.py",
+        'bundles[0] / "Contents" / "MacOS" / bundles[0].stem',
+        'bundles[0] / "Contents" / "MacOS" / "QGroundControl"',
+    ),
+    _r(
+        "M3",
+        "cmake/platform/Apple.cmake",
+        'MACOSX_BUNDLE_BUNDLE_NAME "${CMAKE_PROJECT_NAME}"',
+        f'MACOSX_BUNDLE_BUNDLE_NAME "{DISPLAY_NAME}"',
+    ),
+    # Android: app label, the emulator test's package, and the one fixed signing key.
+    _r(
+        "A1",
+        "cmake/platform/Android.cmake",
+        'QT_ANDROID_APP_NAME "${CMAKE_PROJECT_NAME}"',
+        f'QT_ANDROID_APP_NAME "{DISPLAY_NAME}"',
+    ),
+    _r(
+        "A2",
+        _ANDROID_YML,
+        "          package: org.mavlink.qgroundcontrol\n",
+        f"          package: {PACKAGE_NAME}\n",
+    ),
+    _r(
+        "K1",
+        _ANDROID_YML,
+        _ANDROID_DEBUG_STEP,
+        _ANDROID_DECODE_STEP + _ANDROID_DEBUG_STEP,
+    ),
+    _r(
+        "K2",
+        _ANDROID_YML,
+        "secrets.ANDROID_KEYSTORE_PASSWORD",
+        "secrets.BETA_ANDROID_KEYSTORE_PASSWORD",
+        count=2,
+    ),
+    _r(
+        "A3",
+        _ANDROID_YML,
+        "          packageName: org.mavlink.qgroundcontrol\n",
+        f"          packageName: {PACKAGE_NAME}\n",
+    ),
+    # Two beta builds may run at once: the RunGuard key gains the organization name.
+    _r(
+        "R1",
+        "src/Utilities/Platform/Platform.cc",
+        'QStringLiteral("%1 RunGuardKey").arg(QLatin1String(QGC_APP_NAME))',
+        'QStringLiteral("%1 %2 RunGuardKey").arg(QLatin1String(QGC_ORG_NAME), QLatin1String(QGC_APP_NAME))',
+    ),
+)

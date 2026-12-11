@@ -114,6 +114,10 @@ _MAINLINE_ONLY = (
     ".gitmodules",
     "plugins/.gitignore",
     "plugins/.gitkeep",
+    # The beta branch generator is fork-only: the beta branch never merges back.
+    "tools/beta/beta_spec.py",
+    "tools/beta/make_beta_branch.py",
+    "tools/tests/test_make_beta_branch.py",
 )
 
 # Routed in principle, deliberately not specced yet. Unlike the two lists above these are
