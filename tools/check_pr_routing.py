@@ -114,6 +114,8 @@ _MAINLINE_ONLY = (
     ".gitmodules",
     "plugins/.gitignore",
     "plugins/.gitkeep",
+    # The beta installers' setup notes: the release body, for the beta branch only.
+    "deploy/beta/INSTALL.md",
     # The beta branch generator is fork-only: the beta branch never merges back.
     "tools/beta/beta_spec.py",
     "tools/beta/collect_release.py",
