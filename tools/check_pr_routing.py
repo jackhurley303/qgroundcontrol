@@ -116,7 +116,9 @@ _MAINLINE_ONLY = (
     "plugins/.gitkeep",
     # The beta branch generator is fork-only: the beta branch never merges back.
     "tools/beta/beta_spec.py",
+    "tools/beta/collect_release.py",
     "tools/beta/make_beta_branch.py",
+    "tools/tests/test_collect_release.py",
     "tools/tests/test_make_beta_branch.py",
 )
 
