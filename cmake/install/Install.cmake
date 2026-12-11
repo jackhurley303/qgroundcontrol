@@ -30,11 +30,22 @@ install(
     BUNDLE DESTINATION .
 )
 
-# The installed app links QGCPluginAPI.dll. It is in no other Runtime rule, and CPack packs
-# only Runtime, so without this the installed app exits 0xC0000135 (DLL not found). Other
-# platforms bundle the library through their own deploy step.
+# The installed app links the QGCPluginAPI shared library. It is in no other Runtime rule, and
+# CPack packs only Runtime, so without this the installed app does not start. Windows exits
+# 0xC0000135 (DLL not found); macOS aborts with "Library not loaded: @rpath/libQGCPluginAPI.2.dylib".
+# The macOS rule runs before the Qt deploy script below, so macdeployqt and the signing step see the
+# library inside the bundle. Linux installs it beside bin/ and gives the executable a RUNPATH to it,
+# so linuxdeploy and dpkg-shlibdeps resolve it. Android's androiddeployqt step is not touched here.
 if(WIN32)
     install(TARGETS QGCPluginAPI RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime)
+elseif(MACOS)
+    install(
+        TARGETS QGCPluginAPI
+        LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}.app/Contents/Frameworks" COMPONENT Runtime NAMELINK_SKIP
+    )
+elseif(LINUX)
+    install(TARGETS QGCPluginAPI LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_SKIP)
+    set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES INSTALL_RPATH "\$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
 endif()
 
 # ----------------------------------------------------------------------------
