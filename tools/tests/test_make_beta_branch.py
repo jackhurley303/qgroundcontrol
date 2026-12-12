@@ -241,6 +241,7 @@ class TestBetaSpec:
     def test_s1_entries_are_present(self):
         wanted = {"I1", "I2", "I3", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"}
         wanted |= {"M1a", "M1b", "M1c", "M2", "M3", "A1", "A2", "A3", "R1", "K1", "K2"}
+        wanted |= {"W9", "W10", "W11", "W12"}
         assert wanted == {entry.id for entry in BETA_SPEC}
 
     def test_w5_states_its_count_of_nine(self):
@@ -276,3 +277,25 @@ class TestBetaSpec:
         after = target.read_bytes()
         assert after.count(b"\r\n") == blob.count(b"\r\n")
         assert after.count(b"\n") == after.count(b"\r\n")
+
+    def test_shortcuts_take_the_beta_name_and_keep_the_target(self, tmp_path: Path):
+        paths = ("cmake/install/CPack/CreateCPackNSIS.cmake", "deploy/windows/verify-installer.ps1")
+        for path in paths:
+            blob = subprocess.run(
+                ["git", "show", f"HEAD:{path}"], cwd=REPO_ROOT, capture_output=True, check=True
+            ).stdout
+            target = tmp_path / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+        for entry in BETA_SPEC:
+            if isinstance(entry, Replace) and entry.path in paths:
+                apply_entry(tmp_path, entry)
+        nsis = (tmp_path / paths[0]).read_bytes()
+        verify = (tmp_path / paths[1]).read_bytes()
+        assert b'\\@CMAKE_PROJECT_NAME@.lnk"' not in nsis
+        assert b'\\@CMAKE_PROJECT_NAME@ (GPU Safe Mode).lnk"' not in nsis
+        assert nsis.count(b'\\QGroundControl QDrive Beta.lnk"') == 2
+        assert nsis.count(b'\\QGroundControl QDrive Beta (GPU Safe Mode).lnk"') == 3
+        assert nsis.count(b'"$INSTDIR\\bin\\@CMAKE_PROJECT_NAME@.exe"') == 4
+        assert b'"QGroundControl QDrive Beta.lnk"' in verify
+        assert b'"QGroundControl QDrive Beta (GPU Safe Mode).lnk"' in verify

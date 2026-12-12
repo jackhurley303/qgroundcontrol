@@ -156,6 +156,21 @@ BETA_SPEC: tuple[Entry, ...] = (
         '"Software\\@QGC_ORG_NAME@\\@CMAKE_PROJECT_NAME@"',
         '"Software\\@QGC_ORG_NAME@\\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"',
     ),
+    # Start menu shortcuts carry the beta's name. Their target keeps the executable's name.
+    _r(
+        "W9",
+        _NSIS,
+        '\\@CMAKE_PROJECT_NAME@.lnk"',
+        f'\\{DISPLAY_NAME}.lnk"',
+        count=2,
+    ),
+    _r(
+        "W10",
+        _NSIS,
+        '\\@CMAKE_PROJECT_NAME@ (GPU Safe Mode).lnk"',
+        f'\\{DISPLAY_NAME} (GPU Safe Mode).lnk"',
+        count=3,
+    ),
     # CI's Windows installer check (CRLF file) reads the beta's folder and uninstall key.
     _r(
         "W7",
@@ -168,6 +183,18 @@ BETA_SPEC: tuple[Entry, ...] = (
         _VERIFY_INSTALLER,
         'CurrentVersion\\Uninstall\\QGroundControl"',
         f'CurrentVersion\\Uninstall\\{DISPLAY_NAME}"',
+    ),
+    _r(
+        "W11",
+        _VERIFY_INSTALLER,
+        '"QGroundControl.lnk"',
+        f'"{DISPLAY_NAME}.lnk"',
+    ),
+    _r(
+        "W12",
+        _VERIFY_INSTALLER,
+        '"QGroundControl (GPU Safe Mode).lnk"',
+        f'"{DISPLAY_NAME} (GPU Safe Mode).lnk"',
     ),
     # macOS: the bundle inside the .dmg is renamed. The .dmg file keeps its name.
     _r(
