@@ -232,7 +232,7 @@ def _bundle_executable(mount_point: Path) -> Path:
     bundles = sorted(mount_point.glob("*.app"))
     if len(bundles) != 1:
         raise RuntimeError(f"Expected one app bundle in {mount_point}, found {len(bundles)}")
-    executable = bundles[0] / "Contents" / "MacOS" / bundles[0].stem
+    executable = bundles[0] / "Contents" / "MacOS" / "QGroundControl"
     if not executable.is_file():
         raise RuntimeError(f"App bundle executable not found: {executable}")
     return executable

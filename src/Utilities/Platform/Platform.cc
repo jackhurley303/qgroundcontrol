@@ -488,7 +488,7 @@ bool Platform::checkSingleInstance(bool allowMultiple)
         return true;
     }
 
-    static const QString runguardString = QStringLiteral("%1 RunGuardKey").arg(QLatin1String(QGC_APP_NAME));
+    static const QString runguardString = QStringLiteral("%1 %2 RunGuardKey").arg(QLatin1String(QGC_ORG_NAME), QLatin1String(QGC_APP_NAME));
     static RunGuard guard(runguardString);
     return guard.tryToRun();
 }

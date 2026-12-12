@@ -112,7 +112,7 @@ set_target_properties(
                QT_ANDROID_PACKAGE_SOURCE_DIR "${QGC_ANDROID_PACKAGE_SOURCE_DIR}"
                QT_ANDROID_VERSION_NAME "${CMAKE_PROJECT_VERSION}"
                QT_ANDROID_VERSION_CODE ${ANDROID_VERSION_CODE}
-               QT_ANDROID_APP_NAME "${CMAKE_PROJECT_NAME}"
+               QT_ANDROID_APP_NAME "QGroundControl QDrive Beta"
                QT_ANDROID_APP_ICON "@mipmap/ic_launcher"
                QT_ANDROID_LEGACY_PACKAGING $<BOOL:${QGC_ENABLE_ASAN}>
                QT_QML_ROOT_PATH "${CMAKE_SOURCE_DIR}"

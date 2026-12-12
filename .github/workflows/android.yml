@@ -85,8 +85,8 @@ jobs:
       QT_ANDROID_KEYSTORE_ALIAS: QGCAndroidKeyStore
       # Same-repo PRs (including Renovate) would otherwise receive the release keystore password;
       # an empty password makes every PR leg sign with a throwaway debug keystore.
-      QT_ANDROID_KEYSTORE_STORE_PASS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-      QT_ANDROID_KEYSTORE_KEY_PASS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+      QT_ANDROID_KEYSTORE_STORE_PASS: ${{ github.event_name != 'pull_request' && secrets.BETA_ANDROID_KEYSTORE_PASSWORD || '' }}
+      QT_ANDROID_KEYSTORE_KEY_PASS: ${{ github.event_name != 'pull_request' && secrets.BETA_ANDROID_KEYSTORE_PASSWORD || '' }}
       QT_ANDROID_ABIS: ${{ matrix.android_abis }}
       HAS_PLAYSTORE_SECRET: ${{ secrets.GOOGLE_SERVICE_ACCOUNT != '' }}
 
@@ -140,6 +140,18 @@ jobs:
         with:
           # setup-java provides the JDK; Qt's host tools need none of the desktop libraries.
           category: core
+
+      - name: Decode beta keystore
+        if: ${{ env.QT_ANDROID_KEYSTORE_STORE_PASS != '' && matrix.primary }}
+        shell: bash
+        env:
+          BETA_ANDROID_KEYSTORE_B64: ${{ secrets.BETA_ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "${BETA_ANDROID_KEYSTORE_B64}" ]; then
+            echo "::error::Repository secret BETA_ANDROID_KEYSTORE_B64 is not set"
+            exit 1
+          fi
+          printf '%s' "${BETA_ANDROID_KEYSTORE_B64}" | base64 --decode > "${QT_ANDROID_KEYSTORE_PATH}"
 
       - name: Create Debug Keystore
         if: ${{ env.QT_ANDROID_KEYSTORE_STORE_PASS == '' || !matrix.primary }}
@@ -310,7 +322,7 @@ jobs:
         uses: ./.github/actions/android-emulator-test
         with:
           apk-path: ${{ runner.temp }}/build/${{ env.PACKAGE }}.apk
-          package: org.mavlink.qgroundcontrol
+          package: io.github.jackhurley303.qgroundcontrol.beta
           android-platform: ${{ steps.setup.outputs.android_platform }}
           diagnostics-name: ${{ matrix.host }}
 
@@ -342,7 +354,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_SERVICE_ACCOUNT }}
-          packageName: org.mavlink.qgroundcontrol
+          packageName: io.github.jackhurley303.qgroundcontrol.beta
           releaseFiles: ${{ runner.temp }}/build/${{ env.PACKAGE }}.apk
           track: ${{ github.ref_type == 'tag' && 'production' || 'beta' }}
           status: ${{ github.ref_type == 'tag' && 'inProgress' || 'completed' }}

@@ -35,7 +35,7 @@ endif()
 set_target_properties(
     ${CMAKE_PROJECT_NAME}
     PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${_qgc_bundle_plist}"
-               MACOSX_BUNDLE_BUNDLE_NAME "${CMAKE_PROJECT_NAME}"
+               MACOSX_BUNDLE_BUNDLE_NAME "QGroundControl QDrive Beta"
                MACOSX_BUNDLE_BUNDLE_VERSION "${CMAKE_PROJECT_VERSION}"
                MACOSX_BUNDLE_COPYRIGHT "${QGC_APP_COPYRIGHT}"
                MACOSX_BUNDLE_GUI_IDENTIFIER "${_qgc_bundle_identifier}"

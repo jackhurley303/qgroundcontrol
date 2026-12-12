@@ -20,6 +20,8 @@ file(REMOVE_RECURSE "${QGC_DMG_PATH}")
 file(MAKE_DIRECTORY "${QGC_DMG_PATH}")
 
 file(COPY "${QGC_STAGING_BUNDLE_PATH}" DESTINATION "${QGC_DMG_PATH}")
+cmake_path(GET QGC_STAGING_BUNDLE_PATH FILENAME _qgc_staging_bundle_name)
+file(RENAME "${QGC_DMG_PATH}/${_qgc_staging_bundle_name}" "${QGC_DMG_PATH}/QGroundControl QDrive Beta.app")
 
 # ============================================================================
 # Create DMG
@@ -27,7 +29,7 @@ file(COPY "${QGC_STAGING_BUNDLE_PATH}" DESTINATION "${QGC_DMG_PATH}")
 
 cmake_path(GET QGC_STAGING_BUNDLE_PATH STEM QGC_TARGET_APP_NAME)
 set(QGC_DMG_NAME "${QGC_TARGET_APP_NAME}.dmg")
-set(QGC_TARGET_APP_BUNDLE "${QGC_TARGET_APP_NAME}.app")
+set(QGC_TARGET_APP_BUNDLE "QGroundControl QDrive Beta.app")
 
 set(QGC_DMG_WINDOW_POS 200 120)
 set(QGC_DMG_WINDOW_SIZE 640 480)
@@ -38,7 +40,7 @@ set(QGC_DMG_DROP_ICON_POS 480 220)
 message(STATUS "QGC: Building ${QGC_DMG_NAME}...")
 
 set(QGC_CREATE_DMG_ARGS
-    --volname "${QGC_TARGET_APP_NAME}"
+    --volname "QGroundControl QDrive Beta"
     --filesystem APFS
 )
 list(APPEND QGC_CREATE_DMG_ARGS --window-pos ${QGC_DMG_WINDOW_POS})
