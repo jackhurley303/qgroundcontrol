@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Imported only for its side effect: it installs the CI error and debug hooks.
 import _bootstrap as _bootstrap
-from beta.beta_spec import BETA_SPEC, DISPLAY_NAME, PACKAGE_NAME, Replace
+from beta.beta_spec import BETA_SPEC, PACKAGE_NAME, Replace
 from beta.make_beta_branch import VERSION_PATTERN
 from common.file_traversal import find_repo_root
 
@@ -135,17 +135,27 @@ def check_appimage(names: Sequence[str], metainfo: str) -> list[str]:
     return problems + check_version(match.group(1) if match else None, "AppImage metainfo release")
 
 
-def check_nsis_script(script: str) -> list[str]:
-    """Check the installer script that 7-Zip recovers from an NSIS installer."""
+def check_windows_exe(exe: bytes) -> list[str]:
+    """Check the `assemblyIdentity` element of the manifest embedded in bin/QGroundControl.exe.
+
+    It holds the package id (the beta one is set through QGC_PACKAGE_NAME) and the project version.
+    7-Zip 26.05 finds no `[NSIS].nsi` in the NSIS-3 Unicode installer, so the installer script and
+    its uninstall key are not read here. QP3 checks both uninstall entries in the registry after a
+    real install.
+    """
+    match = re.search(rb"<assemblyIdentity\b[^>]*>", exe)
+    if not match:
+        return ["QGroundControl.exe holds no assemblyIdentity manifest element"]
+    element = match.group().decode("utf-8", errors="replace")
+    name = re.search(r'\bname="([^"]*)"', element)
+    version = re.search(r'\bversion="([^"]*)"', element)
     problems: list[str] = []
-    if DISPLAY_NAME not in script:
-        problems.append(f"installer script does not name {DISPLAY_NAME!r}")
-    if re.search(r"Uninstall\\QGroundControl(?![\w ])", script):
-        problems.append(
-            "installer script holds the upstream uninstall key Uninstall\\QGroundControl"
-        )
-    match = re.search(re.escape(DISPLAY_NAME) + r"\s+\S+\s+v?(\d[\w.\-+]*)", script)
-    return problems + check_version(match.group(1) if match else None, "installer Name")
+    if not name or name.group(1) != PACKAGE_NAME:
+        found = name.group(1) if name else None
+        problems.append(f"QGroundControl.exe manifest name is {found!r}, expected {PACKAGE_NAME!r}")
+    return problems + check_version(
+        version.group(1) if version else None, "QGroundControl.exe manifest version"
+    )
 
 
 # --- Readers: pull the facts out of a real file. Tests replace them with fixtures ----------------
@@ -234,17 +244,17 @@ def read_appimage(appimage: Path) -> tuple[list[str], str]:
         return names, metainfo
 
 
-def read_nsis_script(exe: Path) -> str:
-    """Return the script 7-Zip recovers from an NSIS installer (`[NSIS].nsi`)."""
+def read_windows_exe(installer: Path) -> bytes:
+    """Return bin/QGroundControl.exe, extracted from the NSIS installer with 7-Zip."""
     sevenzip = shutil.which("7zz") or shutil.which("7z")
     if not sevenzip:
         raise CollectError("the installer check needs 7zz or 7z")
     with tempfile.TemporaryDirectory() as out:
-        _run([sevenzip, "x", "-y", f"-o{out}", str(exe), "[NSIS].nsi"])
-        script = Path(out) / "[NSIS].nsi"
-        if not script.is_file():
-            raise CollectError(f"7-Zip found no [NSIS].nsi in {exe.name}")
-        return script.read_text(errors="replace")
+        _run([sevenzip, "x", "-y", f"-o{out}", str(installer), "bin/QGroundControl.exe"])
+        exe = Path(out) / "bin" / "QGroundControl.exe"
+        if not exe.is_file():
+            raise CollectError(f"7-Zip found no bin/QGroundControl.exe in {installer.name}")
+        return exe.read_bytes()
 
 
 def check_artifact(
@@ -260,7 +270,7 @@ def check_artifact(
         if platform.key == "linux-x86_64":
             names, metainfo = r.get("linux-x86_64", read_appimage)(path)
             return check_appimage(names, metainfo)
-        return check_nsis_script(r.get("windows-x64", read_nsis_script)(path))
+        return check_windows_exe(r.get("windows-x64", read_windows_exe)(path))
     except (CollectError, OSError) as error:
         return [str(error)]
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from beta import collect_release as cr
-from beta.beta_spec import DISPLAY_NAME, PACKAGE_NAME
+from beta.beta_spec import PACKAGE_NAME
 
 VERSION = "5.2.0-beta.1"
 _REAL_RUN_INFO = cr.gh_run_info
@@ -58,7 +58,12 @@ def _badging(package: str = PACKAGE_NAME, version: str = "5.2.0") -> str:
 _METAINFO = (
     '<component><releases><release version="5.2.0" date="2026-12-01"/></releases></component>'
 )
-_NSIS = f'Name "{DISPLAY_NAME} AMD64 5.2.0"\nDeleteRegKey HKLM "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{DISPLAY_NAME}"\n'
+
+
+def _exe(name: str = PACKAGE_NAME, version: str = "5.2.0.0") -> bytes:
+    """The bytes of a QGroundControl.exe: binary noise around the embedded manifest element."""
+    manifest = f'<assemblyIdentity type="win32" name="{name}" version="{version}" processorArchitecture="*">'
+    return b"MZ\x00\x00noise\x00" + manifest.encode() + b"\x00tail"
 
 
 class TestPlist:
@@ -109,16 +114,37 @@ class TestAppImage:
         assert cr.check_appimage([f"{PACKAGE_NAME}.desktop"], "")
 
 
-class TestNsis:
-    def test_beta_script_passes(self):
-        assert cr.check_nsis_script(_NSIS) == []
+class TestWindowsExe:
+    def test_beta_exe_passes(self):
+        assert cr.check_windows_exe(_exe()) == []
 
-    def test_upstream_name_fails(self):
-        script = 'Name "QGroundControl AMD64 5.2.0"\nUninstall\\QGroundControl\n'
-        assert cr.check_nsis_script(script)
+    def test_upstream_identity_fails(self):
+        problems = cr.check_windows_exe(_exe(name="org.mavlink.qgroundcontrol"))
+        assert len(problems) == 1
+        assert "manifest name is 'org.mavlink.qgroundcontrol'" in problems[0]
+
+    def test_exe_without_beta_identity_fails(self):
+        problems = cr.check_windows_exe(b"MZ\x00\x00 QGroundControl 5.2.0.0 no manifest here")
+        assert problems == ["QGroundControl.exe holds no assemblyIdentity manifest element"]
 
     def test_zero_version_fails(self):
-        assert cr.check_nsis_script(_NSIS.replace("5.2.0", "0.0.0"))
+        problems = cr.check_windows_exe(_exe(version="0.0.0.0"))
+        assert len(problems) == 1
+        assert "manifest version" in problems[0]
+        assert "v0.0.0" in problems[0]
+
+    def test_dependency_identity_first_fails_closed(self):
+        dependency = (
+            b'<assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" '
+            b'version="6.0.0.0"/>'
+        )
+        problems = cr.check_windows_exe(dependency + _exe())
+        assert len(problems) == 1
+        assert "manifest name is 'Microsoft.Windows.Common-Controls'" in problems[0]
+
+    def test_single_quoted_manifest_fails_closed(self):
+        manifest = f"<assemblyIdentity type='win32' name='{PACKAGE_NAME}' version='5.2.0.0'>"
+        assert cr.check_windows_exe(b"MZ\x00" + manifest.encode())
 
 
 class TestVersion:
@@ -160,7 +186,7 @@ def _readers(**overrides):
         "macos": lambda _p: _plist(),
         "android": lambda _p: _badging(),
         "linux-x86_64": lambda _p: ([f"{PACKAGE_NAME}.desktop"], _METAINFO),
-        "windows-x64": lambda _p: _NSIS,
+        "windows-x64": lambda _p: _exe(),
     }
     readers.update(overrides)
     return readers
@@ -428,7 +454,35 @@ class TestReadersNeedTheirTools:
     def test_7zip_missing(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(cr.shutil, "which", lambda _n: None)
         with pytest.raises(cr.CollectError, match="7zz"):
-            cr.read_nsis_script(Path("x.exe"))
+            cr.read_windows_exe(Path("x.exe"))
+
+    def test_exe_read_from_the_extract(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(cr.shutil, "which", lambda _n: "/usr/bin/7zz")
+
+        def fake_run(cmd: list[str]) -> str:
+            out = Path(next(c for c in cmd if c.startswith("-o"))[2:])
+            (out / "bin").mkdir()
+            (out / "bin" / "QGroundControl.exe").write_bytes(b"exe-bytes")
+            return ""
+
+        monkeypatch.setattr(cr, "_run", fake_run)
+        assert cr.read_windows_exe(Path("x.exe")) == b"exe-bytes"
+
+    def test_exe_missing_from_the_extract(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(cr.shutil, "which", lambda _n: "/usr/bin/7zz")
+        monkeypatch.setattr(cr, "_run", lambda _cmd: "")
+        with pytest.raises(cr.CollectError, match=r"bin/QGroundControl\.exe"):
+            cr.read_windows_exe(Path("x.exe"))
+
+    def test_7zip_failure_propagates(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(cr.shutil, "which", lambda _n: "/usr/bin/7zz")
+
+        def failing_run(_cmd: list[str]) -> str:
+            raise cr.CollectError("7zz x failed (2): boom")
+
+        monkeypatch.setattr(cr, "_run", failing_run)
+        with pytest.raises(cr.CollectError, match="boom"):
+            cr.read_windows_exe(Path("x.exe"))
 
     def test_hdiutil_guarded_to_macos_and_never_called(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(sys, "platform", "linux")
