@@ -3,12 +3,29 @@
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
-from beta.beta_spec import BETA_SPEC, Copy, Replace
+from beta.beta_spec import (
+    BETA_SPEC,
+    ICON_BACKGROUND_ORANGE,
+    ICON_BACKGROUND_PURPLE,
+    Copy,
+    Replace,
+)
 from beta.make_beta_branch import BetaError, apply_entry, apply_spec, cut, entry_paths, main
+from beta.make_icons import (
+    ICONS,
+    ORANGE,
+    ORANGE_HEX,
+    PURPLE,
+    icns_frames,
+    ico_frames,
+    make_icons,
+)
+from PIL import Image
 
 from ._helpers import GIT_ENV, REPO_ROOT, commit_files, git
 
@@ -233,6 +250,47 @@ class TestCut:
         assert git(remote, "branch", "--list") == ""
 
 
+def _icons_here() -> tuple[tuple[str, str], ...]:
+    """The icon pairs this machine can check: the .icns needs macOS `iconutil` to unpack."""
+    if shutil.which("iconutil"):
+        return ICONS
+    return tuple(pair for pair in ICONS if not pair[1].endswith(".icns"))
+
+
+def _images(path: Path) -> dict:
+    """Frame key to RGBA image for an .ico, .icns or .png."""
+    if path.suffix == ".ico":
+        return dict(ico_frames(path))
+    if path.suffix == ".icns":
+        return dict(icns_frames(path))
+    return {"png": Image.open(path).convert("RGBA")}
+
+
+def _frames(path: Path) -> dict:
+    """Frame key to decoded pixels; an .svg is its text."""
+    if path.suffix == ".svg":
+        return {"svg": path.read_text(encoding="utf-8")}
+    return {key: (image.size, image.tobytes()) for key, image in _images(path).items()}
+
+
+def _pixels(image: Image.Image):
+    raw = image.tobytes()
+    return (tuple(raw[i : i + 4]) for i in range(0, len(raw), 4))
+
+
+def _near(a: tuple, b: tuple, radius: int) -> bool:
+    return sum((x - y) ** 2 for x, y in zip(a, b, strict=True)) <= radius**2
+
+
+def _place_copy_sources(root: Path) -> None:
+    """Put each Copy source into *root*, from the working tree (the variants may be uncommitted)."""
+    for entry in BETA_SPEC:
+        if isinstance(entry, Copy):
+            target = root / entry.src
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((REPO_ROOT / entry.src).read_bytes())
+
+
 class TestBetaSpec:
     def test_entry_ids_are_unique(self):
         ids = [entry.id for entry in BETA_SPEC]
@@ -242,6 +300,7 @@ class TestBetaSpec:
         wanted = {"I1", "I2", "I3", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"}
         wanted |= {"M1a", "M1b", "M1c", "M2", "M3", "A1", "A2", "A3", "R1", "K1", "K2"}
         wanted |= {"W9", "W10", "W11", "W12"}
+        wanted |= {"C1", "C2", "C3", "C4", "C5", "C6"}
         assert wanted == {entry.id for entry in BETA_SPEC}
 
     def test_w5_states_its_count_of_nine(self):
@@ -258,6 +317,7 @@ class TestBetaSpec:
             target = tmp_path / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(blob)
+        _place_copy_sources(tmp_path)
         lines = apply_spec(tmp_path)
         assert len(lines) == len(BETA_SPEC)
 
@@ -299,3 +359,86 @@ class TestBetaSpec:
         assert nsis.count(b'"$INSTDIR\\bin\\@CMAKE_PROJECT_NAME@.exe"') == 4
         assert b'"QGroundControl QDrive Beta.lnk"' in verify
         assert b'"QGroundControl QDrive Beta (GPU Safe Mode).lnk"' in verify
+
+    def test_every_icon_differs_from_its_mainline_file(self, tmp_path: Path):
+        """The beta tree holds each icon with bytes that differ from the mainline icon."""
+        icon_paths = {
+            "deploy/windows/WindowsQGC.ico",
+            "resources/icons/qgroundcontrol.ico",
+            "deploy/macos/qgroundcontrol.icns",
+            "deploy/linux/QGroundControl_256.png",
+            "deploy/linux/QGroundControl.svg",
+            "android/res/values/ic_launcher_colors.xml",
+        }
+        written = {entry.dest if isinstance(entry, Copy) else entry.path for entry in BETA_SPEC}
+        assert icon_paths <= written
+        mainline = {}
+        for path in icon_paths:
+            blob = subprocess.run(
+                ["git", "show", f"HEAD:{path}"], cwd=REPO_ROOT, capture_output=True, check=True
+            ).stdout
+            target = tmp_path / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+            mainline[path] = blob
+        # Entries that touch other files are out of scope here: apply only the icon entries.
+        _place_copy_sources(tmp_path)
+        for entry in BETA_SPEC:
+            if (entry.dest if isinstance(entry, Copy) else entry.path) in icon_paths:
+                apply_entry(tmp_path, entry)
+        for path in icon_paths:
+            assert (tmp_path / path).read_bytes() != mainline[path], path
+
+    def test_variant_icons_are_what_make_icons_makes(self, tmp_path: Path):
+        """The variants on disk match a fresh run, frame by frame, so a mainline change shows up.
+
+        Decoded pixels are compared, not encoded bytes, so a Pillow or zlib change does not
+        fail it. The variants are read from the working tree: that is what `make_icons.py`
+        just wrote and what the next commit takes.
+        """
+        for src, _name in _icons_here():
+            blob = subprocess.run(
+                ["git", "show", f"HEAD:{src}"], cwd=REPO_ROOT, capture_output=True, check=True
+            ).stdout
+            target = tmp_path / src
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+        for path in make_icons(tmp_path, _icons_here()):
+            checked_in = REPO_ROOT / "tools/beta/icons" / path.name
+            fresh, kept = _frames(path), _frames(checked_in)
+            assert fresh.keys() == kept.keys(), path.name
+            for key in fresh:
+                assert fresh[key] == kept[key], f"{path.name} {key}"
+
+    def test_each_variant_keeps_every_size_of_its_mainline_icon(self):
+        for src, name in _icons_here():
+            mainline = set(_frames(REPO_ROOT / src))
+            beta = set(_frames(REPO_ROOT / "tools/beta/icons" / name))
+            if name.endswith(".icns"):
+                mainline.discard(48)  # an .icns has no PNG chunk for 48x48
+            assert mainline == beta, name
+
+    def test_plate_turns_orange_and_no_purple_is_left(self, tmp_path: Path):
+        for src, name in _icons_here():
+            if name.endswith(".svg"):
+                continue
+            mainline_path = tmp_path / src.rsplit("/", 1)[-1]
+            mainline_path.write_bytes(
+                subprocess.run(
+                    ["git", "show", f"HEAD:{src}"], cwd=REPO_ROOT, capture_output=True, check=True
+                ).stdout
+            )
+            before, after = _images(mainline_path), _images(REPO_ROOT / "tools/beta/icons" / name)
+            biggest = max(after, key=lambda k: after[k].size)
+            centre = (after[biggest].size[0] // 2, after[biggest].size[1] // 2)
+            # The centre of the Q is plate: purple on mainline, exactly orange on the beta.
+            assert _near(before[biggest].getpixel(centre)[:3], PURPLE, 12), name
+            assert after[biggest].getpixel(centre)[:3] == ORANGE, name
+            for key, image in after.items():
+                for red, green, blue, alpha in _pixels(image):
+                    if alpha >= 64:  # below that, 8-bit premultiplied storage garbles the colour
+                        assert not _near((red, green, blue), PURPLE, 25), f"{name} {key}"
+
+    def test_android_background_matches_the_script_colour(self):
+        assert ICON_BACKGROUND_ORANGE == ORANGE_HEX
+        assert "#{:02X}{:02X}{:02X}".format(*PURPLE) == ICON_BACKGROUND_PURPLE

@@ -76,6 +76,11 @@ _CUSTOM_OPTIONS = "cmake/CustomOptions.cmake"
 _DMG = "cmake/install/CreateMacDMG.cmake"
 _VERIFY_INSTALLER = "deploy/windows/verify-installer.ps1"
 _ANDROID_YML = ".github/workflows/android.yml"
+_ICON_DIR = "tools/beta/icons"
+# The beta's orange plate, in the Android adaptive icon background. `make_icons.py` derives the
+# same colour from the mainline purple; a test keeps the two equal.
+ICON_BACKGROUND_PURPLE = "#4B2C6D"
+ICON_BACKGROUND_ORANGE = "#DF8540"
 
 _DMG_COPY = 'file(COPY "${QGC_STAGING_BUNDLE_PATH}" DESTINATION "${QGC_DMG_PATH}")'
 
@@ -269,5 +274,17 @@ BETA_SPEC: tuple[Entry, ...] = (
         "src/Utilities/Platform/Platform.cc",
         'QStringLiteral("%1 RunGuardKey").arg(QLatin1String(QGC_APP_NAME))',
         'QStringLiteral("%1 %2 RunGuardKey").arg(QLatin1String(QGC_ORG_NAME), QLatin1String(QGC_APP_NAME))',
+    ),
+    # Icons: the purple plate turns orange. Variants come from `tools/beta/make_icons.py`.
+    Copy("C1", f"{_ICON_DIR}/WindowsQGC.ico", "deploy/windows/WindowsQGC.ico"),
+    Copy("C2", f"{_ICON_DIR}/qgroundcontrol.ico", "resources/icons/qgroundcontrol.ico"),
+    Copy("C3", f"{_ICON_DIR}/qgroundcontrol.icns", "deploy/macos/qgroundcontrol.icns"),
+    Copy("C4", f"{_ICON_DIR}/QGroundControl_256.png", "deploy/linux/QGroundControl_256.png"),
+    Copy("C5", f"{_ICON_DIR}/QGroundControl.svg", "deploy/linux/QGroundControl.svg"),
+    _r(
+        "C6",
+        "android/res/values/ic_launcher_colors.xml",
+        f">{ICON_BACKGROUND_PURPLE}<",
+        f">{ICON_BACKGROUND_ORANGE}<",
     ),
 )

@@ -5,8 +5,8 @@ The branch is never edited by hand. A wrong beta branch means a wrong entry in
 `beta_spec.py`; fix the entry and cut again. The tool never pushes.
 
 Examples:
-    ./tools/beta/make_beta_branch.py 5.2.0-beta.1 --from HEAD --check
-    ./tools/beta/make_beta_branch.py 5.2.0-beta.1 --from plugin-infrastructure-with-qdrive
+    ./tools/beta/make_beta_branch.py 9.9.9-beta.1 --from HEAD --check
+    ./tools/beta/make_beta_branch.py 9.9.9-beta.1 --from plugin-infrastructure-with-qdrive
 
 `--check` applies the spec to a temporary worktree, reports each entry, makes no branch and
 leaves the caller's working tree and branches untouched.

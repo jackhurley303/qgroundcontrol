@@ -119,7 +119,14 @@ _MAINLINE_ONLY = (
     # The beta branch generator is fork-only: the beta branch never merges back.
     "tools/beta/beta_spec.py",
     "tools/beta/collect_release.py",
+    "tools/beta/make_icons.py",
     "tools/beta/make_beta_branch.py",
+    # The beta icon variants, made by make_icons.py; the beta branch copies them over the mainline icons.
+    "tools/beta/icons/WindowsQGC.ico",
+    "tools/beta/icons/qgroundcontrol.ico",
+    "tools/beta/icons/qgroundcontrol.icns",
+    "tools/beta/icons/QGroundControl_256.png",
+    "tools/beta/icons/QGroundControl.svg",
     "tools/tests/test_collect_release.py",
     "tools/tests/test_make_beta_branch.py",
 )
