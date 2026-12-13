@@ -41,11 +41,24 @@ if(WIN32)
 elseif(MACOS)
     install(
         TARGETS QGCPluginAPI
-        LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}.app/Contents/Frameworks" COMPONENT Runtime NAMELINK_SKIP
+        LIBRARY
+            DESTINATION "${CMAKE_PROJECT_NAME}.app/Contents/Frameworks"
+            COMPONENT Runtime
+            NAMELINK_SKIP
     )
 elseif(LINUX)
-    install(TARGETS QGCPluginAPI LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Runtime NAMELINK_SKIP)
-    set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES INSTALL_RPATH "\$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+    install(
+        TARGETS QGCPluginAPI
+        LIBRARY
+            DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            COMPONENT Runtime
+            NAMELINK_SKIP
+    )
+    set_target_properties(
+        ${CMAKE_PROJECT_NAME}
+        PROPERTIES
+            INSTALL_RPATH "\$ORIGIN/../${CMAKE_INSTALL_LIBDIR}"
+    )
 endif()
 
 # ----------------------------------------------------------------------------
