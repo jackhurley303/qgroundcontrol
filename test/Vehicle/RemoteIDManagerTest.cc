@@ -1,6 +1,7 @@
 #include "RemoteIDManagerTest.h"
 
 #include <chrono>
+#include <optional>
 
 #include <QtCore/QScopeGuard>
 
@@ -23,6 +24,7 @@ constexpr const char* kValidFullOperatorID = "FIN87astrdge12k8-xyz";
 constexpr const char* kValidPublicOperatorID = "FIN87astrdge12k8";
 
 using GPSTest::PositionSource;
+using GPSTest::ScopedPositionSource;
 
 }  // namespace
 
@@ -67,14 +69,12 @@ void RemoteIDManagerTest::_basicIDMissingFlagFollowsArmStatusError()
 {
     RemoteIDManager* manager = vehicle()->remoteIDManager();
 
-    mockLink()->setRemoteIDArmStatus(MAV_ODID_ARM_STATUS_PRE_ARM_FAIL_GENERIC,
-                                     QStringLiteral("missing basic_id message"));
+    mockLink()->setRemoteIDArmStatus(MAV_ODID_ARM_STATUS_PRE_ARM_FAIL_GENERIC, QStringLiteral("missing basic_id message"));
     QTRY_VERIFY_WITH_TIMEOUT(manager->vehicleReportsBasicIDMissing(), 10000);
     QVERIFY(!manager->armStatusGoodToArm());
 
     // Different pre-arm failure: basic ID is no longer the reported problem
-    mockLink()->setRemoteIDArmStatus(MAV_ODID_ARM_STATUS_PRE_ARM_FAIL_GENERIC,
-                                     QStringLiteral("operator location invalid"));
+    mockLink()->setRemoteIDArmStatus(MAV_ODID_ARM_STATUS_PRE_ARM_FAIL_GENERIC, QStringLiteral("operator location invalid"));
     QTRY_VERIFY_WITH_TIMEOUT(!manager->vehicleReportsBasicIDMissing(), 10000);
     QVERIFY(!manager->armStatusGoodToArm());
 
@@ -141,16 +141,13 @@ void RemoteIDManagerTest::_liveGpsFailureDiagnostics_data()
     QTest::addColumn<int>("error");
     QTest::addColumn<PositionManager::SourceStatus>("status");
     QTest::addColumn<QString>("diagnostic");
-    QTest::newRow("stale") << int(QGeoPositionInfoSource::NoError) << PositionManager::SourceStatus::Stale
-                           << QStringLiteral("Position data is stale");
+    QTest::newRow("stale") << int(QGeoPositionInfoSource::NoError) << PositionManager::SourceStatus::Stale << QStringLiteral("Position data is stale");
     QTest::newRow("inaccurate") << int(QGeoPositionInfoSource::NoError) << PositionManager::SourceStatus::InvalidFix
                                 << QStringLiteral("Position fix does not meet accuracy requirements");
-    QTest::newRow("permission-denied")
-        << int(QGeoPositionInfoSource::AccessError) << PositionManager::SourceStatus::PermissionDenied
-        << QStringLiteral("GCS GPS data error: %1").arg(QGeoPositionInfoSource::AccessError);
-    QTest::newRow("backend-unavailable")
-        << int(QGeoPositionInfoSource::ClosedError) << PositionManager::SourceStatus::BackendUnavailable
-        << QStringLiteral("GCS GPS data error: %1").arg(QGeoPositionInfoSource::ClosedError);
+    QTest::newRow("permission-denied") << int(QGeoPositionInfoSource::AccessError) << PositionManager::SourceStatus::PermissionDenied
+                                       << QStringLiteral("GCS GPS data error: %1").arg(QGeoPositionInfoSource::AccessError);
+    QTest::newRow("backend-unavailable") << int(QGeoPositionInfoSource::ClosedError) << PositionManager::SourceStatus::BackendUnavailable
+                                         << QStringLiteral("GCS GPS data error: %1").arg(QGeoPositionInfoSource::ClosedError);
 }
 
 void RemoteIDManagerTest::_liveGpsFailureDiagnostics()
@@ -167,22 +164,13 @@ void RemoteIDManagerTest::_liveGpsFailureDiagnostics()
     PositionSource source;
     ManualScheduler scheduler;
     GPSSourceHealth receiver(nullptr, &scheduler);
-    const auto saved = positioning->configuration();
-    const auto restore = qScopeGuard([&]() {
-        settings->locationType()->setRawValue(_savedLocationType);
-        positioning->setInternalPositionSource(nullptr, PositionManager::SourceStatus::NoSource);
-        positioning->setConfiguration(saved);
-    });
-    GPSPositionSourceRegistration registration;
+    std::optional<ScopedPositionSource> binding;
     if (stale) {
-        registration = positioning->registerReceiver(&receiver);
-        positioning->setConfiguration({.sourceMode = PositionManager::SourceMode::ReceiverOnly});
+        binding.emplace(*positioning, receiver);
     } else {
-        positioning->setConfiguration({.sourceMode = PositionManager::SourceMode::InternalOnly});
-        // The source reports ellipsoid heights, as Android's does, so the operator altitude raises no datum warning.
-        positioning->setInternalPositionSource(&source, PositionManager::SourceStatus::WaitingForFix, false,
-                                               GPSAltitudeDatum::Ellipsoid);
+        binding.emplace(*positioning, source, GPSAltitudeDatum::Ellipsoid);
     }
+    const auto restore = qScopeGuard([&]() { settings->locationType()->setRawValue(_savedLocationType); });
     const auto publish = [&](const QGeoPositionInfo& fix) {
         if (!stale) {
             source.publish(fix);
@@ -210,18 +198,16 @@ void RemoteIDManagerTest::_liveGpsFailureDiagnostics()
 
     mavlink_message_t message{};
     mavlink_open_drone_id_system_t system{};
-    QTRY_VERIFY_WITH_TIMEOUT(
-        ([&]() {
-            if (!mockLink()->lastReceivedMavlinkMessage(MAVLINK_MSG_ID_OPEN_DRONE_ID_SYSTEM, message)) {
-                return false;
-            }
-            mavlink_msg_open_drone_id_system_decode(&message, &system);
-            return system.operator_latitude == 470000000 && system.operator_longitude == 80000000;
-        })(),
-        5000);
+    QTRY_VERIFY_WITH_TIMEOUT(([&]() {
+                                 if (!mockLink()->lastReceivedMavlinkMessage(MAVLINK_MSG_ID_OPEN_DRONE_ID_SYSTEM, message)) {
+                                     return false;
+                                 }
+                                 mavlink_msg_open_drone_id_system_decode(&message, &system);
+                                 return system.operator_latitude == 470000000 && system.operator_longitude == 80000000;
+                             })(),
+                             5000);
 
-    expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg,
-                     QRegularExpression(QRegularExpression::escape(diagnostic)));
+    expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg, QRegularExpression(QRegularExpression::escape(diagnostic)));
     if (error != QGeoPositionInfoSource::NoError) {
         source.fail(static_cast<QGeoPositionInfoSource::Error>(error));
     } else if (stale) {
@@ -236,15 +222,14 @@ void RemoteIDManagerTest::_liveGpsFailureDiagnostics()
     QVERIFY(!manager->gcsPositionUsable());
     QVERIFY(!positioning->acceptedObservation());
 
-    QTRY_VERIFY_WITH_TIMEOUT(
-        ([&]() {
-            if (!mockLink()->lastReceivedMavlinkMessage(MAVLINK_MSG_ID_OPEN_DRONE_ID_SYSTEM, message)) {
-                return false;
-            }
-            mavlink_msg_open_drone_id_system_decode(&message, &system);
-            return system.operator_latitude == 0 && system.operator_longitude == 0;
-        })(),
-        5000);
+    QTRY_VERIFY_WITH_TIMEOUT(([&]() {
+                                 if (!mockLink()->lastReceivedMavlinkMessage(MAVLINK_MSG_ID_OPEN_DRONE_ID_SYSTEM, message)) {
+                                     return false;
+                                 }
+                                 mavlink_msg_open_drone_id_system_decode(&message, &system);
+                                 return system.operator_latitude == 0 && system.operator_longitude == 0;
+                             })(),
+                             5000);
 
     fix.setTimestamp(QDateTime::currentDateTimeUtc());
     fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 1);
@@ -266,24 +251,16 @@ void RemoteIDManagerTest::_gpsAltitudePolicy_data()
     // How each datum becomes a Remote ID altitude is GPSSourceHealthTest's; these rows cover the region rules.
     QTest::newRow("fixed") << true << true << 500.0 << qQNaN() << qQNaN() << true << GPSAltitudeDatum::Ellipsoid;
     // Without an ellipsoid height, the altitude of another datum is sent, with a warning.
-    QTest::newRow("msl-without-geoid") << false << true << 500.0 << 1.0 << qQNaN() << true
-                                       << GPSAltitudeDatum::MeanSeaLevel;
+    QTest::newRow("msl-without-geoid") << false << true << 500.0 << 1.0 << qQNaN() << true << GPSAltitudeDatum::MeanSeaLevel;
     QTest::newRow("unknown-datum") << false << true << 500.0 << 1.0 << qQNaN() << true << GPSAltitudeDatum::Unknown;
-    QTest::newRow("msl-with-ellipsoid") << false << true << 500.0 << 1.0 << 550.0 << true
-                                        << GPSAltitudeDatum::MeanSeaLevel;
-    QTest::newRow("declared-ellipsoid") << false << true << 500.0 << 1.0 << qQNaN() << true
-                                        << GPSAltitudeDatum::Ellipsoid;
+    QTest::newRow("msl-with-ellipsoid") << false << true << 500.0 << 1.0 << 550.0 << true << GPSAltitudeDatum::MeanSeaLevel;
+    QTest::newRow("declared-ellipsoid") << false << true << 500.0 << 1.0 << qQNaN() << true << GPSAltitudeDatum::Ellipsoid;
     // The ground-station position drops an altitude without a usable vertical accuracy; Remote ID still sends it.
-    QTest::newRow("poor-vertical-accuracy")
-        << false << true << 500.0 << 100.0 << qQNaN() << true << GPSAltitudeDatum::Ellipsoid;
-    QTest::newRow("no-vertical-accuracy")
-        << false << true << 500.0 << qQNaN() << qQNaN() << true << GPSAltitudeDatum::Ellipsoid;
-    QTest::newRow("ellipsoid-only") << false << true << qQNaN() << qQNaN() << 550.0 << true
-                                    << GPSAltitudeDatum::Unknown;
-    QTest::newRow("faa-missing-altitude")
-        << false << true << qQNaN() << qQNaN() << qQNaN() << false << GPSAltitudeDatum::Ellipsoid;
-    QTest::newRow("eu-missing-altitude") << false << false << qQNaN() << qQNaN() << qQNaN() << true
-                                         << GPSAltitudeDatum::Unknown;
+    QTest::newRow("poor-vertical-accuracy") << false << true << 500.0 << 100.0 << qQNaN() << true << GPSAltitudeDatum::Ellipsoid;
+    QTest::newRow("no-vertical-accuracy") << false << true << 500.0 << qQNaN() << qQNaN() << true << GPSAltitudeDatum::Ellipsoid;
+    QTest::newRow("ellipsoid-only") << false << true << qQNaN() << qQNaN() << 550.0 << true << GPSAltitudeDatum::Unknown;
+    QTest::newRow("faa-missing-altitude") << false << true << qQNaN() << qQNaN() << qQNaN() << false << GPSAltitudeDatum::Ellipsoid;
+    QTest::newRow("eu-missing-altitude") << false << false << qQNaN() << qQNaN() << qQNaN() << true << GPSAltitudeDatum::Unknown;
 }
 
 void RemoteIDManagerTest::_gpsAltitudePolicy()
@@ -295,12 +272,10 @@ void RemoteIDManagerTest::_gpsAltitudePolicy()
     QFETCH(double, ellipsoid);
     QFETCH(bool, usable);
     QFETCH(GPSAltitudeDatum, datum);
-    const bool notGeodetic =
-        !fixed && datum != GPSAltitudeDatum::Ellipsoid && qIsFinite(altitude) && !qIsFinite(ellipsoid);
+    const bool notGeodetic = !fixed && datum != GPSAltitudeDatum::Ellipsoid && qIsFinite(altitude) && !qIsFinite(ellipsoid);
     auto* settings = SettingsManager::instance()->remoteIDSettings();
     auto* manager = vehicle()->remoteIDManager();
     auto* positioning = GPSManager::instance()->positionManager();
-    const auto saved = positioning->configuration();
     const auto savedLatitude = settings->latitudeFixed()->rawValue();
     const auto savedLongitude = settings->longitudeFixed()->rawValue();
     const auto savedAltitude = settings->altitudeFixed()->rawValue();
@@ -309,14 +284,11 @@ void RemoteIDManagerTest::_gpsAltitudePolicy()
         settings->latitudeFixed()->setRawValue(savedLatitude);
         settings->longitudeFixed()->setRawValue(savedLongitude);
         settings->altitudeFixed()->setRawValue(savedAltitude);
-        positioning->setConfiguration(saved);
     });
     ManualScheduler scheduler;
     GPSSourceHealth health(nullptr, &scheduler);
-    auto registration = positioning->registerReceiver(&health, 7);
-    positioning->setConfiguration({.sourceMode = PositionManager::SourceMode::ReceiverOnly});
-    settings->region()->setRawValue(
-        int(faa ? RemoteIDSettings::RegionOperation::FAA : RemoteIDSettings::RegionOperation::EU));
+    const ScopedPositionSource binding(*positioning, health, 7);
+    settings->region()->setRawValue(int(faa ? RemoteIDSettings::RegionOperation::FAA : RemoteIDSettings::RegionOperation::EU));
     settings->locationType()->setRawValue(fixed ? RemoteIDManager::FIXED : RemoteIDManager::LiveGNSS);
     if (fixed) {
         settings->latitudeFixed()->setRawValue(47);
@@ -337,8 +309,7 @@ void RemoteIDManagerTest::_gpsAltitudePolicy()
             observation.altitudeEllipsoidMeters = ellipsoid;
         }
         if (notGeodetic) {
-            expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg,
-                             QRegularExpression(QStringLiteral("not a WGS84 ellipsoid height")));
+            expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg, QRegularExpression(QStringLiteral("not a WGS84 ellipsoid height")));
         }
         health.updateObservation(observation);
         QVERIFY(positioning->acceptedObservation(GPSObservation::PositionUse::RemoteID));
@@ -347,8 +318,7 @@ void RemoteIDManagerTest::_gpsAltitudePolicy()
         }
     }
     if (!usable) {
-        expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg,
-                         QRegularExpression(QStringLiteral("Altitude data is mandatory for FAA regions")));
+        expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg, QRegularExpression(QStringLiteral("Altitude data is mandatory for FAA regions")));
     }
     QVERIFY(QMetaObject::invokeMethod(manager, "_sendMessages", Qt::DirectConnection));
     QCOMPARE(manager->gcsPositionUsable(), usable);
@@ -367,9 +337,11 @@ void RemoteIDManagerTest::_gpsAltitudePolicy()
             }
             mavlink_open_drone_id_system_t system{};
             mavlink_msg_open_drone_id_system_decode(&message, &system);
+            // clang-format off
             return system.operator_latitude == (usable ? 470000000 : 0) &&
                    system.operator_longitude == (usable ? 80000000 : 0) &&
                    system.operator_altitude_geo == expectedAltitude;
+            // clang-format on
         })(),
         TestTimeout::mediumMs());
 }
@@ -388,16 +360,11 @@ void RemoteIDManagerTest::_liveGpsArrivalBudget()
     auto* settings = SettingsManager::instance()->remoteIDSettings();
     auto* manager = vehicle()->remoteIDManager();
     auto* positioning = GPSManager::instance()->positionManager();
-    const auto saved = positioning->configuration();
-    const auto restore = qScopeGuard([&]() {
-        settings->locationType()->setRawValue(_savedLocationType);
-        positioning->setConfiguration(saved);
-    });
+    const auto restore = qScopeGuard([&]() { settings->locationType()->setRawValue(_savedLocationType); });
     ManualScheduler scheduler;
     GPSSourceHealth health(nullptr, &scheduler);
     health.setFreshnessTimeout(60000ms);
-    auto registration = positioning->registerReceiver(&health);
-    positioning->setConfiguration({.sourceMode = PositionManager::SourceMode::ReceiverOnly});
+    const ScopedPositionSource binding(*positioning, health);
     settings->region()->setRawValue(int(RemoteIDSettings::RegionOperation::FAA));
     settings->locationType()->setRawValue(RemoteIDManager::LiveGNSS);
     GPSObservation observation;
@@ -417,10 +384,8 @@ void RemoteIDManagerTest::_liveGpsArrivalBudget()
 
     QVERIFY(scheduler.advanceBy(std::chrono::milliseconds{1}));
     QVERIFY(positioning->acceptedObservation(GPSObservation::PositionUse::RemoteID));
-    QVERIFY(
-        !positioning->acceptedObservation(GPSObservation::PositionUse::RemoteID, GPSSourceHealth::FRESHNESS_TIMEOUT));
-    expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("GCS GPS data is not valid")));
+    QVERIFY(!positioning->acceptedObservation(GPSObservation::PositionUse::RemoteID, GPSSourceHealth::FRESHNESS_TIMEOUT));
+    expectLogMessage("Vehicle.RemoteIDManager", QtWarningMsg, QRegularExpression(QStringLiteral("GCS GPS data is not valid")));
     QVERIFY(QMetaObject::invokeMethod(manager, "_sendMessages", Qt::DirectConnection));
     verifyExpectedLogMessage();
     QVERIFY(!manager->gcsPositionUsable());

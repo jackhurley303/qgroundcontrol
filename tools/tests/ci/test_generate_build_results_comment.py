@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,13 +18,14 @@ from common.analysis_diagnostics import load_unique_warnings
 
 from .._helpers import write_files
 from ..test_junit import ASAN_FAILURE, QT_FAILURE, TIMEOUT_OUTPUT, junit_xml
+from .test_cmake_helper import FLAKY, merged_junit, passed
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from syrupy.assertion import SnapshotAssertion
 
-NOW = datetime(2026, 2, 17, 12, 0, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 2, 17, 12, 0, 0, tzinfo=UTC)
 HEAD = "0123456789abcdef0123456789abcdef01234567"
 BASE = "a" * 40
 # GitHub's merge of HEAD into the base branch, which Code Analysis checks out.
@@ -361,7 +362,7 @@ def write_scenario(base: Path, scenario: str) -> dict[str, str]:
         _workflow("Android", "success", 9904, seconds=1324),
         _workflow("iOS", "success", 9907, seconds=2314),
     ]
-    precommit = _workflow("pre-commit", "success", 9905, seconds=110)
+    precommit = _workflow("pre-commit-required", "success", 9905, seconds=110)
     analysis = _workflow("Code Analysis", "success", 9906, seconds=372)
     others = list(OTHERS)
     env = {
@@ -452,7 +453,7 @@ def write_scenario(base: Path, scenario: str) -> dict[str, str]:
             ),
         )
         precommit = _workflow(
-            "pre-commit",
+            "pre-commit-required",
             "failure",
             9905,
             seconds=131,
@@ -595,7 +596,7 @@ def test_verdicts(tmp_path: Path) -> None:
     assert _verdict(passed).endswith("· 5 of 5 platform workflows done")
     failed = generate_comment(write_scenario(tmp_path / "f", "failures"), tmp_path / "f", NOW)
     assert _verdict(failed).startswith(
-        "❌ **4 workflows failed** (Linux, Windows, pre-commit, CI Scripts)"
+        "❌ **4 workflows failed** (Linux, Windows, pre-commit-required, CI Scripts)"
     )
     pending = generate_comment(write_scenario(tmp_path / "p", "pending"), tmp_path / "p", NOW)
     assert _verdict(pending).startswith("⏳ **Builds in progress**")
@@ -603,6 +604,19 @@ def test_verdicts(tmp_path: Path) -> None:
         "2 of 5 platform workflows done (1 skipped by change detection, 3 pending)"
         " · 1 other check still running"
     )
+
+
+@pytest.mark.parametrize("workflow", ["pre-commit-required-wip", "pre-commit-optional"])
+def test_advisory_failures_are_visible_without_failing_the_verdict(
+    tmp_path: Path, workflow: str
+) -> None:
+    env = write_scenario(tmp_path, "all-passed")
+    status = _status(tmp_path)
+    status["others"] = [_workflow(workflow, "failure", 9911)]
+    _write_status(tmp_path, status)
+    comment = generate_comment(env, tmp_path, NOW)
+    assert _verdict(comment).startswith("✅ **All builds passed**")
+    assert workflow in comment
 
 
 @pytest.mark.parametrize(
@@ -621,7 +635,7 @@ def test_verdict_for_skipped_cancelled_and_unapproved_runs(
         "platforms": [
             _workflow(f"P{index}", state, 9000 + index) for index, state in enumerate(states)
         ],
-        "precommit": _workflow("pre-commit", "success", 9905),
+        "precommit": _workflow("pre-commit-required", "success", 9905),
     }
     write_files(tmp_path, {"build-status.json": json.dumps(status)})
     comment = generate_comment({"COMMIT_SHA": HEAD}, tmp_path, NOW)
@@ -689,7 +703,7 @@ def test_failures_list_failed_steps_lost_runners_tests_and_hooks_first(tmp_path:
         "- **Windows** · Build arm64 Release: runner lost during `Build Setup` "
         f"(started 11:02 UTC, ended 11:05 UTC), no logs; re-run · [log]({RUNS}/9902/job/4)"
     ) in comment
-    assert "- **pre-commit** · failed hooks: `clang-format`, `ruff check`" in comment
+    assert "- **pre-commit-required** · failed hooks: `clang-format`, `ruff check`" in comment
     assert (
         "- **CI Scripts** · Test CI Scripts \\(py3.12\\): failed at "
         f"[`Run CI script tests`]({RUNS}/9911/job/1#step:8:1)"
@@ -736,7 +750,7 @@ def test_duration_shows_the_attempt_and_total_wall_time(tmp_path: Path) -> None:
 
 def test_precommit_details_appear_only_for_failures(tmp_path: Path) -> None:
     passed = generate_comment(write_scenario(tmp_path / "a", "all-passed"), tmp_path / "a", NOW)
-    assert "| pre-commit | ✅ Passed | 1m 50s | hooks: 41 passed, 17 skipped |" in passed
+    assert "| pre-commit-required | ✅ Passed | 1m 50s | hooks: 41 passed, 17 skipped |" in passed
     assert "<summary>Pre-commit" not in passed
     failed = generate_comment(write_scenario(tmp_path / "f", "failures"), tmp_path / "f", NOW)
     assert "<details><summary>Pre-commit: 39 passed, 2 failed, 17 skipped</summary>" in failed
@@ -756,7 +770,7 @@ def test_untrusted_names_cannot_inject_markup_or_mentions(tmp_path: Path) -> Non
             "build-status.json": json.dumps(
                 {
                     "platforms": [],
-                    "precommit": _workflow("pre-commit", "failure", 9905),
+                    "precommit": _workflow("pre-commit-required", "failure", 9905),
                     "others": [{"name": "@octocat<b>", "state": "failure", "url": "javascript:1"}],
                 }
             ),
@@ -804,6 +818,27 @@ def test_unreadable_junit_is_skipped(tmp_path: Path, caplog: pytest.LogCaptureFi
     comment = generate_comment({}, tmp_path, NOW)
     assert "Failed to parse JUnit results" in caplog.text
     assert "<details><summary>Tests:" not in comment
+
+
+def test_tests_that_passed_on_retry_are_flagged_not_failed(tmp_path: Path) -> None:
+    env = write_scenario(tmp_path, "all-passed")
+    integration = _passing("Integration", 60, 4.0)
+    write_files(
+        tmp_path,
+        {
+            "artifacts/test-results-linux-coverage-integration/junit.xml": merged_junit(
+                [*integration, FLAKY], [passed(FLAKY)]
+            )
+        },
+    )
+    comment = generate_comment(env, tmp_path, NOW)
+    assert _verdict(comment).startswith("✅ **All builds passed**")
+    assert "| Linux | ✅ Passed | 26m 50s | 878 passed, ⚠️ 1 passed on retry |" in comment
+    assert (
+        "<details><summary>Tests: 1,327 passed, 0 failed, 1 skipped in 7 suites; "
+        "1 passed on retry; 1 added, 1 removed vs base</summary>"
+    ) in comment
+    assert "Passed on retry: `MissionControllerTest` (linux-coverage-integration)" in comment
 
 
 def test_tests_added_and_removed_versus_the_base_build(tmp_path: Path) -> None:
@@ -977,6 +1012,65 @@ def test_analysis_reports_warnings_on_changed_lines_once_across_shards(tmp_path:
     assert "Most frequent checks" not in comment
 
 
+def test_analysis_lists_likely_bugs_first_and_counts_every_changed_line_warning_by_check(
+    tmp_path: Path,
+) -> None:
+    env = write_scenario(tmp_path, "all-passed")
+    # 46 warnings of 14 checks; the most frequent check is first by path and is not bug-class.
+    tidy = {
+        "src/A.cc": [
+            [line, 1, "warning", "performance-unnecessary-value-param"] for line in range(1, 31)
+        ],
+        "src/M.cc": [[n + 1, 1, "warning", f"performance-x{n:02d}"] for n in range(10)],
+        "src/Z.cc": [
+            [1, 1, "warning", "clang-analyzer-core.CallAndMessage"],
+            *([line, 1, "warning", "bugprone-narrowing-conversions"] for line in (2, 3, 4)),
+        ],
+    }
+    clazy = {"src/B.cc": [[line, 1, "warning", "-Wclazy-range-loop-detach"] for line in (1, 2)]}
+    for report in tmp_path.glob("analysis-artifacts/**/*-diagnostics.json"):
+        report.unlink()
+    shard = "analysis-artifacts/clang-tidy-clazy-output-1"
+    write_files(
+        tmp_path,
+        {
+            f"{shard}/clang-tidy-diagnostics.json": _diagnostics("clang-tidy", tidy, tidy),
+            f"{shard}/clazy-diagnostics.json": _diagnostics("clazy", clazy, clazy),
+        },
+    )
+    collected = mod.collect_report(env, tmp_path, NOW)
+
+    full, smaller, smallest = (mod.render_analysis(collected, limits) for limits in mod.LIMIT_STEPS)
+
+    listed = re.findall(r"^- \[`(src/\S+)`\]\S* `(\S+)` ", full, re.M)
+    assert listed[:5] == [
+        ("src/Z.cc:1", "clang-analyzer-core.CallAndMessage"),
+        ("src/Z.cc:2", "bugprone-narrowing-conversions"),
+        ("src/Z.cc:3", "bugprone-narrowing-conversions"),
+        ("src/Z.cc:4", "bugprone-narrowing-conversions"),
+        ("src/A.cc:1", "performance-unnecessary-value-param"),
+    ]
+    assert len(listed) == 20
+    assert "- …and 26 more\n\n" in full
+    assert (
+        "By check: `performance-unnecessary-value-param` 30, `bugprone-narrowing-conversions` 3,"
+        " `-Wclazy-range-loop-detach` 2, `clang-analyzer-core.CallAndMessage` 1,"
+        " `performance-x00` 1, `performance-x01` 1, `performance-x02` 1, `performance-x03` 1,"
+        " `performance-x04` 1, `performance-x05` 1, …and 4 more checks\n\n"
+    ) in full
+    # The smaller limit sets shorten the list and the counts together.
+    assert "- …and 36 more\n\n" in smaller
+    assert (
+        "`clang-analyzer-core.CallAndMessage` 1, `performance-x00` 1, …and 9 more checks" in smaller
+    )
+    assert "- …and 41 more\n\n" in smallest
+    assert (
+        "By check: `performance-unnecessary-value-param` 30, `bugprone-narrowing-conversions` 3,"
+        " `-Wclazy-range-loop-detach` 2, …and 11 more checks\n\n"
+    ) in smallest
+    assert len(smallest) < len(smaller) < len(full)
+
+
 @pytest.mark.parametrize(
     "commits",
     [
@@ -1071,7 +1165,7 @@ def test_malformed_and_empty_size_snapshots(tmp_path: Path) -> None:
 def test_missing_status_still_renders(tmp_path: Path) -> None:
     comment = generate_comment({"TRIGGERED_BY": "Linux"}, tmp_path, NOW)
     assert comment.startswith("## Build Results\n\n✅ **All builds passed**\n\n| Workflow |")
-    assert "| pre-commit | ⚪ Not run | — | — | — | — |" in comment
+    assert "| pre-commit-required | ⚪ Not run | — | — | — | — |" in comment
     assert comment.endswith("<sub>Updated 2026-02-17 12:00 UTC · triggered by Linux</sub>\n")
 
 

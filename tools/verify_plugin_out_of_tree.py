@@ -112,9 +112,8 @@ GUARANTEED_QT_COMPONENTS = frozenset(
         "Gui",
         "HttpServer",
         "LinguistTools",
-        "Location",
-        "LocationPrivate",
         "Multimedia",
+        "MultimediaPrivate",
         "MultimediaQuickPrivate",
         "Network",
         "OpenGL",
@@ -147,7 +146,6 @@ GUARANTEED_QML_MODULES = (
     "Qt",
     "QtCore",
     "QtGraphs",
-    "QtLocation",
     "QtMultimedia",
     "QtPositioning",
     "QtQml",
@@ -2379,7 +2377,8 @@ def run_gate(args: argparse.Namespace) -> int:
         temporary = None
     else:
         temporary = tempfile.mkdtemp(prefix="plugin-out-of-tree.")
-        work_dir = Path(temporary)
+        # Resolved like --work: qmllint resolves paths itself, and macOS puts the temp dir behind a symlink
+        work_dir = Path(temporary).resolve()
 
     # Every child build runs against a scratch HOME. A plugin's CMake may deploy itself on
     # POST_BUILD — the dual-mode reference plugin does, and so does the in-tree helper it

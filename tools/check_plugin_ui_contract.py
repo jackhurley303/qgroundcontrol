@@ -21,13 +21,13 @@ Tier membership for the qmldir's .qml/singleton entries comes from the roster's
 own `# ---...---`-delimited section headers ("Frozen tier" / "Unstable tier"),
 which are the single source of truth carried into both the host and SDK
 qmldirs. An unrecognized or missing header raises rather than silently
-inheriting the previous section's tier — see _tier_by_name. The four C++
+inheriting the previous section's tier — see _tier_by_name. The C++
 types (src/PluginSystem/CMakeLists.txt's QGC_PLUGIN_UI_CPP_TYPES) carry no such
 comment — they are re-registered under the second URI, not roster lines — so
 their tier is declared here directly, mirroring
 ../docs/plugin-architecture-end-state.md Part 3b (the canonical tier roster):
 QGCPalette, QGCFileDialogController and QGCPluginUIGlobal are frozen;
-PlanMasterController is the one C++ type in the unstable map/mission tier.
+PlanMasterController and the GeoMap types are in the unstable map/mission tier.
 
 Usage:
     python3 tools/check_plugin_ui_contract.py \
@@ -49,10 +49,12 @@ from derive_plugin_ui_sdk import QmlDir, TypeEntry, _split_components, parse_qml
 QMLDIR_NAME = "QGroundControl.PluginUI.qmldir"
 QMLTYPES_NAME = "QGroundControl.PluginUI.qmltypes"
 
-# Part 3b: the one C++ type in the unstable map/mission tier. Every other C++
+# Part 3b: the C++ types in the unstable map/mission tier. Every other C++
 # type re-registered under this module (QGCPalette, QGCFileDialogController,
 # QGCPluginUIGlobal) is frozen tier.
-UNSTABLE_CPP_TYPES = frozenset({"PlanMasterController"})
+UNSTABLE_CPP_TYPES = frozenset(
+    {"PlanMasterController", "GeoMapItem", "GeoMapCamera", "GeoScene", "SurfacePatchModel"}
+)
 
 
 _DIVIDER = "# " + "-" * 75

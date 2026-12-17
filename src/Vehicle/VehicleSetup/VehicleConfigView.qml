@@ -276,6 +276,15 @@ Rectangle {
         }
     }
 
+    Connections {
+        target:                 panelLoader.item
+        ignoreUnknownSignals:   true
+
+        function onComponentRequested(vehicleComponent) {
+            showVehicleComponentPanel(vehicleComponent)
+        }
+    }
+
     Component {
         id: noComponentsVehicleSummaryComponent
         Rectangle {
@@ -287,8 +296,7 @@ Rectangle {
                 horizontalAlignment:    Text.AlignHCenter
                 wrapMode:               Text.WordWrap
                 font.pointSize:         ScreenTools.mediumFontPointSize
-                text:                   qsTr("%1 does not currently support configuration of your vehicle. ").arg(QGroundControl.appName) +
-                                        "If your vehicle is already configured you can still Fly."
+                text:                   qsTr("%1 does not currently support configuration of your vehicle. If your vehicle is already configured you can still Fly.").arg(QGroundControl.appName)
             }
         }
     }
@@ -411,7 +419,7 @@ Rectangle {
                     objectName:         "vehicleConfig_summary"
                     icon.source:        "/qmlimages/VehicleSummaryIcon.png"
                     checked:            vehicleConfigView._selectedSpecial === "summary"
-                    text:               qsTr("Summary")
+                    text:               qsTr("Overview")
                     Layout.fillWidth:   true
                     visible:            vehicleConfigView._searchQuery.trim() === ""
 

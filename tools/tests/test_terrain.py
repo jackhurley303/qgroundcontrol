@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import email.message
 import functools
+import hashlib
+import json
 import os
 import subprocess
 import sys
-from concurrent.futures import Future
+import threading
+import urllib.error
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from terrain import cli, copernicus, jobs, metadata, tilemath, upload
+
+from terrain import cli, copernicus, jobs, metadata, published, tilemath, upload
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
 
 TileKey = tilemath.TileKey
 
@@ -223,12 +233,28 @@ def test_production_uploads_must_explain_the_update_to_users(tmp_path: Path) -> 
         )
 
 
-@pytest.mark.parametrize(
-    ("severity", "text"), [("urgent", "Coastal heights fixed"), ("info", ""), ("critical", "  ")]
-)
-def test_notice_needs_known_severity_and_text(severity: str, text: str) -> None:
+@pytest.mark.parametrize("text", ["", "  "])
+def test_notice_needs_text(text: str) -> None:
     with pytest.raises(ValueError):
-        metadata.Notice(severity, text).validate()
+        metadata.Notice(text).validate()
+
+
+class _FakeSync:
+    """Stands in for the ``aws s3 sync`` process: its stdout lines and exit status.
+
+    Like Popen, it has no exit status until the ``with`` block waits for the process.
+    """
+
+    def __init__(self, lines: Iterable[str], returncode: int = 0) -> None:
+        self.stdout = iter(lines)
+        self.returncode: int | None = None
+        self._exit_status = returncode
+
+    def __enter__(self) -> _FakeSync:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.returncode = self._exit_status
 
 
 @pytest.mark.parametrize(
@@ -246,7 +272,7 @@ def test_upload_publishes_metadata_only_after_invalidation_completes(
     invalidation_returncode: int,
     expected: list[str],
 ) -> None:
-    (tmp_path / "terrarium").mkdir()
+    (tmp_path / "terrarium" / "0" / "0").mkdir(parents=True)
     files = [
         metadata.MetadataFile(tmp_path / "ATTRIBUTION.txt", "text/plain; charset=utf-8"),
         metadata.MetadataFile(tmp_path / "tilejson.json", "application/json"),
@@ -261,18 +287,194 @@ def test_upload_publishes_metadata_only_after_invalidation_completes(
         returncode = invalidation_returncode if command[2] == "create-invalidation" else 0
         return subprocess.CompletedProcess(command, returncode, stdout="I123\n", stderr="")
 
+    def popen(command: list[str], **_kwargs: object) -> _FakeSync:
+        steps.append(command[2])
+        return _FakeSync([])
+
     monkeypatch.setattr(upload.subprocess, "run", run)
+    monkeypatch.setattr(upload.subprocess, "Popen", popen)
     returncode = upload.upload(
         tmp_path,
         None,
         data_version="1.0.0",
-        notice=metadata.Notice("info", "Initial terrain data"),
+        notice=metadata.Notice("Initial terrain data"),
         mirror=False,
         profile=None,
         dryrun=False,
     )
     assert steps == expected
     assert returncode == invalidation_returncode
+
+
+def test_a_dry_run_lists_every_tile_it_would_transfer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "terrarium").mkdir()
+    monkeypatch.setattr(upload, "write_metadata", lambda *_args: [])
+    ran: list[list[str]] = []
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        ran.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    def popen(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("a dry run must not reduce the sync's output to a count")
+
+    monkeypatch.setattr(upload.subprocess, "run", run)
+    monkeypatch.setattr(upload.subprocess, "Popen", popen)
+    returncode = upload.upload(
+        tmp_path,
+        "validation",
+        data_version="0.1.0",
+        notice=None,
+        mirror=False,
+        profile=None,
+        dryrun=True,
+    )
+    assert returncode == 0
+    assert [command[2] for command in ran] == ["sync"]
+    assert ran[0][-1] == "--dryrun"
+
+
+def tile_tree(out: Path, *directories: str) -> Path:
+    for directory in directories:
+        (out / "terrarium" / directory).mkdir(parents=True)
+    return out
+
+
+def synced_directories(commands: list[list[str]], out: Path) -> list[str]:
+    return sorted(
+        Path(command[3]).relative_to(out / "terrarium").as_posix() for command in commands
+    )
+
+
+def test_tile_sync_runs_one_process_per_tile_directory_and_prints_a_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tile_tree(tmp_path, "0/0", "1/0", "1/1")
+    lines = [
+        "upload: a.png to s3://qgc-terrain-assets/a.png\n",
+        "delete: s3://qgc-terrain-assets/b.png\n",
+        "Anything else the sync prints\n",
+    ]
+    commands: list[list[str]] = []
+
+    def popen(command: list[str], **_kwargs: object) -> _FakeSync:
+        commands.append(command)
+        return _FakeSync(lines)
+
+    monkeypatch.setattr(upload.subprocess, "Popen", popen)
+    assert upload._sync_tiles(out, "validation", mirror=False, profile=None, workers=2) == 0
+    assert synced_directories(commands, out) == ["0/0", "1/0", "1/1"]
+    assert {command[4] for command in commands} == {
+        f"s3://qgc-terrain-assets/validation/terrarium/{directory}"
+        for directory in ("0/0", "1/0", "1/1")
+    }
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[0] == "aws s3 sync of 3 tile directories, 2 at a time"
+    assert printed[1] == f"The first: {' '.join(min(commands, key=lambda command: command[4]))}"
+    assert printed[2:-1] == [lines[2].rstrip()] * 3
+    assert printed[-1].startswith("[summary] 6 tiles in ")
+
+
+@pytest.mark.parametrize(
+    ("failing", "synced", "message"),
+    [
+        # One bad directory: the others still upload, and the failure is listed for a rerun.
+        (["1/0"], ["0/0", "1/0", "1/1"], "1 of 3 sync(s) failed; rerun upload to retry: 1/0\n"),
+        # Nothing works (credentials, the bucket): the rest are not started.
+        (
+            ["0/0", "1/0", "1/1"],
+            ["0/0"],
+            "Every sync of the first batch failed; not starting the rest\n",
+        ),
+    ],
+)
+def test_a_failed_tile_sync_withholds_the_invalidation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failing: list[str],
+    synced: list[str],
+    message: str,
+) -> None:
+    out = tile_tree(tmp_path, "0/0", "1/0", "1/1")
+    monkeypatch.setattr(upload, "write_metadata", lambda *_args: [])
+    commands: list[list[str]] = []
+
+    def popen(command: list[str], **_kwargs: object) -> _FakeSync:
+        commands.append(command)
+        return _FakeSync([], 3 if synced_directories([command], out)[0] in failing else 0)
+
+    def run(command: list[str], **_kwargs: object) -> None:
+        raise AssertionError(f"ran {command[1:3]} after a failed tile sync")
+
+    monkeypatch.setattr(upload.subprocess, "Popen", popen)
+    monkeypatch.setattr(upload.subprocess, "run", run)
+    returncode = upload.upload(
+        out,
+        "validation",
+        data_version="0.1.0",
+        notice=None,
+        mirror=False,
+        profile=None,
+        dryrun=False,
+        workers=1,
+    )
+    assert returncode == 3
+    assert synced_directories(commands, out) == synced
+    printed = capsys.readouterr().out
+    assert f"aws s3 sync of {failing[0]} exited with 3\n" in printed
+    assert message in printed
+
+
+def test_a_mirror_syncs_the_whole_tree_in_one_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tile_tree(tmp_path, "0/0", "1/0")
+    commands: list[list[str]] = []
+
+    def popen(command: list[str], **_kwargs: object) -> _FakeSync:
+        commands.append(command)
+        return _FakeSync([])
+
+    monkeypatch.setattr(upload.subprocess, "Popen", popen)
+    assert upload._sync_tiles(out, "validation", mirror=True, profile=None, workers=4) == 0
+    # Per-directory syncs would leave remote directories that no longer exist locally.
+    assert [command[3:5] for command in commands] == [
+        [str(out / "terrarium"), "s3://qgc-terrain-assets/validation/terrarium"]
+    ]
+    assert "--delete" in commands[0]
+    assert capsys.readouterr().out.splitlines()[0] == " ".join(commands[0])
+
+
+def test_tile_sync_reports_progress_while_aws_prints_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    progressed = threading.Event()
+    print_line = jobs.print_line
+
+    def note_progress(text: str) -> None:
+        print_line(text)
+        progressed.set()
+
+    def silent_until_progress_was_reported() -> Iterator[str]:
+        assert progressed.wait(timeout=30)
+        yield "upload: out/terrarium/0/0/0.png to s3://qgc-terrain-assets/terrarium/0/0/0.png\n"
+
+    monkeypatch.setattr(jobs, "print_line", note_progress)
+    monkeypatch.setattr(upload, "PROGRESS_INTERVAL_S", 0.001)
+    monkeypatch.setattr(
+        upload.subprocess,
+        "Popen",
+        lambda *_args, **_kwargs: _FakeSync(silent_until_progress_was_reported()),
+    )
+    out = tile_tree(tmp_path, "0/0")
+    assert upload._sync_tiles(out, None, mirror=False, profile=None, workers=1) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[2].startswith("[progress] 0 tiles in ")
+    assert printed[2].endswith("; 0 tiles/s")
+    assert printed[-1].startswith("[summary] 1 tiles in ")
 
 
 def job_key(x: int, y: int) -> TileKey:
@@ -448,23 +650,208 @@ def test_published_version_fails_when_the_bucket_cannot_be_read(
         upload.published_version(profile=None)
 
 
-def test_notice_severity_needs_notice_text(tmp_path: Path) -> None:
+def _built(out: Path, tiles: dict[str, bytes]) -> None:
+    for name, data in tiles.items():
+        path = out / "terrarium" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
+def _verify(out: Path, prefix: str | None, workers: int = 1) -> int:
+    # In threads, so that the patched subprocess.run is the one the comparison calls.
+    return upload.verify_upload(
+        out, prefix, profile=None, workers=workers, executor_factory=ThreadPoolExecutor
+    )
+
+
+def _raise(error: Exception) -> Callable[[str], bytes]:
+    def fetch(_url: str) -> bytes:
+        raise error
+
+    return fetch
+
+
+def _listing(prefix: str, tiles: dict[str, bytes]) -> str:
+    return json.dumps(
+        [
+            [f"{prefix}/{name}", f'"{hashlib.md5(data, usedforsecurity=False).hexdigest()}"']
+            for name, data in tiles.items()
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("uploaded", "returncode", "expected"),
+    [
+        ({"13/5/1.png": b"one", "13/5/2.png": b"two", "13/6/1.png": b"three"}, 0, []),
+        # A tile of an earlier upload to a test prefix is reported, not held against this one.
+        (
+            {
+                "13/5/1.png": b"one",
+                "13/5/2.png": b"two",
+                "13/5/9.png": b"x",
+                "13/6/1.png": b"three",
+            },
+            0,
+            ["1 not in the build: 13/5/9.png"],
+        ),
+        (
+            {"13/5/1.png": b"one", "13/5/2.png": b"stale"},
+            1,
+            ["1 missing: 13/6/1.png", "1 different: 13/5/2.png"],
+        ),
+        # A copy nested below the directory is not the tile, whatever its name and content.
+        (
+            {"13/5/1.png": b"one", "13/5/old/2.png": b"two", "13/6/1.png": b"three"},
+            1,
+            ["1 missing: 13/5/2.png", "1 not in the build: 13/5/old/2.png"],
+        ),
+    ],
+    ids=["same", "extra", "missing-and-stale", "nested"],
+)
+def test_verify_upload_compares_each_tile_with_the_etag_of_its_object(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    uploaded: dict[str, bytes],
+    returncode: int,
+    expected: list[str],
+) -> None:
+    _built(tmp_path, {"13/5/1.png": b"one", "13/5/2.png": b"two", "13/6/1.png": b"three"})
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        prefix = command[command.index("--prefix") + 1]
+        directory = prefix.removeprefix("validation/terrarium/").rstrip("/")
+        listed = {name: data for name, data in uploaded.items() if name.startswith(directory)}
+        # aws prints null, not an empty list, when nothing is under the prefix.
+        stdout = _listing("validation/terrarium", listed) if listed else "null\n"
+        return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(upload.subprocess, "run", run)
+    assert _verify(tmp_path, "validation", workers=2) == returncode
+    printed = capsys.readouterr().out.splitlines()
+    assert [line for line in printed if line[:1].isdigit()] == expected
+    assert any(line.startswith("[summary] 3 tiles in ") for line in printed)
+
+
+def test_verify_upload_lists_the_first_few_of_many_faults_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _built(tmp_path, {f"13/{x}/{y}.png": b"tile" for x in (5, 6, 7) for y in range(10)})
+    nothing = subprocess.CompletedProcess([], 0, stdout="null\n", stderr="")
+    monkeypatch.setattr(upload.subprocess, "run", lambda *_args, **_kwargs: nothing)
+    assert _verify(tmp_path, None, workers=3) == 1
+    names = sorted(f"13/{x}/{y}.png" for x in (5, 6, 7) for y in range(10))
+    listed = " ".join(names[: upload.MAX_LISTED_FAILURES])
+    assert f"30 missing: {listed} ... and 10 more" in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize("directories", [[], ["13/5"]], ids=["no-directory", "empty-directory"])
+def test_verify_upload_fails_on_a_build_without_tiles(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    directories: list[str],
+) -> None:
     (tmp_path / "terrarium").mkdir()
-    with pytest.raises(SystemExit, match="--notice"):
-        cli.main(
-            [
-                "upload",
-                "--out",
-                str(tmp_path),
-                "--prefix",
-                "validation",
-                "--data-version",
-                "1.0.0",
-                "--notice-severity",
-                "critical",
-                "--dryrun",
-            ]
-        )
+    for directory in directories:
+        (tmp_path / "terrarium" / directory).mkdir(parents=True)
+    nothing = subprocess.CompletedProcess([], 0, stdout="null\n", stderr="")
+    monkeypatch.setattr(upload.subprocess, "run", lambda *_args, **_kwargs: nothing)
+    assert _verify(tmp_path, None) == 1
+    assert "nothing was compared" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or os.geteuid() == 0, reason="needs a directory it may not read"
+)
+def test_verify_upload_fails_on_a_tile_directory_it_cannot_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tiles = {"13/5/1.png": b"one", "13/6/1.png": b"three"}
+    _built(tmp_path, tiles)
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        directory = command[command.index("--prefix") + 1].removeprefix("terrarium/").rstrip("/")
+        listed = {name: data for name, data in tiles.items() if name.startswith(directory)}
+        return subprocess.CompletedProcess(command, 0, stdout=_listing("terrarium", listed))
+
+    monkeypatch.setattr(upload.subprocess, "run", run)
+    unreadable = tmp_path / "terrarium" / "13" / "5"
+    unreadable.chmod(0)
+    try:
+        assert _verify(tmp_path, None) == 1
+    finally:
+        unreadable.chmod(0o755)
+    assert "1 of 2 directories not compared" in capsys.readouterr().out
+
+
+def test_verify_upload_fails_when_a_directory_cannot_be_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _built(tmp_path, {"13/5/1.png": b"one"})
+    denied = subprocess.CompletedProcess([], 254, stdout="", stderr="An error occurred (403)")
+    monkeypatch.setattr(upload.subprocess, "run", lambda *_args, **_kwargs: denied)
+    assert _verify(tmp_path, None) == 1
+    printed = capsys.readouterr().out
+    assert "Could not compare 13/5: An error occurred (403)" in printed
+    assert "1 of 1 directories not compared" in printed
+
+
+def test_fetch_marks_a_job_only_when_every_published_tile_arrived(tmp_path: Path) -> None:
+    job, other = tilemath.TileKey(9, 267, 182), tilemath.TileKey(9, 268, 182)
+    base = "https://terrain.assets.qgroundcontrol.com/validation/terrarium"
+    republished = False
+    forbidden: set[str] = {f"{base}/13/{268 * 16 + 3}/{182 * 16 + 4}.png"}
+
+    def fetch(url: str) -> bytes:
+        if url in forbidden:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", email.message.Message(), None)
+        return f"{url} {republished}".encode()
+
+    problems = published.fetch_jobs(tmp_path, [job, other], "validation", 4, fetch)
+    assert problems == [f"13/{268 * 16 + 3}/{182 * 16 + 4}: HTTP Error 403: Forbidden"]
+    assert jobs.completed_jobs(tmp_path) == {job: published.FETCHED_STATUS}
+
+    # A job is downloaded again: what was fetched before may since have been republished.
+    republished = True
+    first = jobs.tile_path(tmp_path, tilemath.TileKey(13, 267 * 16, 182 * 16))
+    assert published.fetch_jobs(tmp_path, [job], "validation", 4, fetch) == []
+    assert first.read_bytes() == f"{base}/13/{267 * 16}/{182 * 16}.png True".encode()
+
+    # One that no longer arrives whole loses its marker with it.
+    forbidden.add(f"{base}/13/{267 * 16}/{182 * 16}.png")
+    assert len(published.fetch_jobs(tmp_path, [job], "validation", 4, fetch)) == 1
+    assert jobs.completed_jobs(tmp_path) == {}
+
+
+@pytest.mark.parametrize("left", ["job", "job-generated-since", "tiles", "another-prefix"])
+def test_fetch_refuses_a_directory_holding_other_tiles(tmp_path: Path, left: str) -> None:
+    job = tilemath.TileKey(9, 1, 1)
+    if left == "job":
+        jobs.mark_done(tmp_path, tilemath.TileKey(9, 267, 182), "4 cells, 0 void px filled")
+    elif left == "job-generated-since":
+        # The directory was fetched from here, but generate has since written a job into it.
+        assert published.fetch_jobs(tmp_path, [], None, 1) == []
+        jobs.mark_done(tmp_path, tilemath.TileKey(9, 267, 182), "4 cells, 0 void px filled")
+    elif left == "tiles":
+        # A generation interrupted before its first job completed has no marker to tell by.
+        _built(tmp_path, {"13/5/1.png": b"generated"})
+    else:
+        # Nor has a fetch whose every job failed, so the directory itself records its source.
+        gone = urllib.error.HTTPError("", 403, "Forbidden", email.message.Message(), None)
+        assert published.fetch_jobs(tmp_path, [job], "validation", 1, _raise(gone))
+        assert jobs.completed_jobs(tmp_path) == {}
+    refused = r"holds (tiles that were not fetched|tiles fetched from|generated jobs)"
+    with pytest.raises(ValueError, match=refused):
+        published.fetch_jobs(tmp_path, [job], None, 1, lambda _url: b"")
+    assert not jobs.tile_path(tmp_path, tilemath.TileKey(13, 16, 16)).exists()
+
+
+def test_generate_refuses_a_directory_of_fetched_tiles(tmp_path: Path) -> None:
+    assert published.fetch_jobs(tmp_path, [], None, 1) == []
+    with pytest.raises(SystemExit, match="holds fetched tiles"):
+        cli.main(["generate", "--out", str(tmp_path), "--area", "alps"])
 
 
 @pytest.mark.parametrize(
@@ -476,6 +863,7 @@ def test_notice_severity_needs_notice_text(tmp_path: Path) -> None:
         (["generate", "--area", "alps", "--workers"], "workers"),
         (["check", "--workers"], "workers"),
         (["diff", "--against", "old", "--workers"], "workers"),
+        (["upload", "--prefix", "validation", "--data-version", "0.1.0", "--workers"], "workers"),
     ],
 )
 @pytest.mark.parametrize(("value", "accepted"), [("1", True), ("0", False), ("-1", False)])
@@ -490,19 +878,44 @@ def test_cli_counts_must_be_at_least_one(
             parse()
 
 
+def test_generate_retries_may_be_zero_but_not_negative() -> None:
+    parse = cli.build_parser().parse_args
+    argv = ["generate", "--all", "--out", "out"]
+    assert parse(argv).retries == 0
+    assert parse([*argv, "--retries", "3"]).retries == 3
+    with pytest.raises(SystemExit):
+        parse([*argv, "--retries", "-1"])
+
+
+def test_validate_takes_tiles_of_any_zoom_instead_of_jobs() -> None:
+    parse = cli.build_parser().parse_args
+    argv = ["validate", "--out", "out", "--tile"]
+    assert parse([*argv, "6/18/10", "--tile", "13/6033/3419"]).tile == [
+        TileKey(6, 18, 10),
+        TileKey(13, 6033, 3419),
+    ]
+    for rejected in (["14/0/0"], ["9/512/0"], ["9/1"], ["9/1/2", "--job", "9/1/2"]):
+        with pytest.raises(SystemExit):
+            parse([*argv, *rejected])
+
+
 def test_validate_defaults_to_one_worker() -> None:
     assert cli.build_parser().parse_args(["validate", "--out", "out"]).workers == 1
 
 
-def test_upload_needs_none_of_the_terrain_dependencies(tmp_path: Path) -> None:
+def test_upload_and_a_fetch_of_named_jobs_need_none_of_the_terrain_dependencies(
+    tmp_path: Path,
+) -> None:
     script = """
 import sys
 from pathlib import Path
 for name in ("numpy", "rasterio", "PIL"):
     sys.modules[name] = None
-from terrain import cli, metadata
+from terrain import cli, metadata, published
 cli.build_parser()
 metadata.write_metadata(Path(sys.argv[1]), "https://example.test", None, "1.0.0")
+published.fetch_jobs = lambda *_args: []
+assert cli.main(["fetch", "--out", sys.argv[1], "--job", "9/267/182"]) == 0
 """
     tools_dir = Path(__file__).resolve().parents[1]
     result = subprocess.run(

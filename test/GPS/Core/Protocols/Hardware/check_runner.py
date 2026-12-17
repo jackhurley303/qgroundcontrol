@@ -119,9 +119,14 @@ def check_record_and_replay(binary: str) -> None:
     capture = fixtures / "synthetic-gga.nmea"
     report = run(binary, ["--replay", str(capture), *passive], 0)
     assert report["evidence_origin"] == "recording" and report["outcome"] == "replayed", report
-    assert (
-        report["positions"]["messages"] > 0 and report["positions"]["fix_types"]["rtk-fixed"] == 1
-    )
+    # All talkers in this fixture report the same time. Only the first one's position is published.
+    assert report["positions"]["fix_types"] == {"3d": 1, "none": 2}, report
+    with TemporaryDirectory(prefix="gps-fix-", dir=Path.cwd()) as directory:
+        fixed_gga = Path(directory) / "fixed.nmea"
+        sentences = capture.read_bytes().splitlines(keepends=True)
+        fixed_gga.write_bytes(next(line for line in sentences if line.startswith(b"$GAGGA,")))
+        report = run(binary, ["--replay", str(fixed_gga), *passive], 0)
+    assert report["positions"]["fix_types"]["rtk-fixed"] == 1, report
     # Summaries only: no coordinate field, and none of the synthetic fixes' coordinates.
     assert "latitude" not in json.dumps(report) and "longitude" not in json.dumps(report), report
     assert not {12.5, -12.5, 45.25, -45.25} & set(numbers(report)), report
@@ -248,9 +253,17 @@ def main() -> None:
         )
         assert report["requested"]["role"] == "passive"
         assert "base_mode" not in report["requested"]
+        assert report["deadlines"]["open_and_configure_ms"] == 15000
         run(binary, [*endpoint, "--family", "unicore"], 2)
         run(binary, [*endpoint, "--family", "quectel", "--base-mode", "receiver-averaging"], 2)
-        run(binary, [*endpoint, "--family", "passive", "--role", "passive"], 2)
+        # Without a rate, a passive receiver's is found by listening; a rate no receiver has is refused.
+        auto = [*endpoint, "--family", "passive", "--role", "passive"]
+        report = run(binary, auto, 0)
+        assert report["requested"]["role"] == "passive"
+        assert report["deadlines"]["open_and_configure_ms"] == 15000 + 9 * 2200
+        report = run(binary, [*auto, "--timeout-ms", "1000"], 0)
+        assert report["deadlines"]["open_and_configure_ms"] == 1000
+        run(binary, [*auto, "--baud", "100"], 2)
         run(binary, [*endpoint, "--family", "unicore", "--base-mode", "fixed"], 2)
         report = run(binary, [*endpoint, "--family", "quectel", "--allow-save"], 0)
         assert report["requested"]["allow_persistent_changes"] is True
@@ -343,6 +356,38 @@ def main() -> None:
     )
     checks = {item["name"]: item for item in absent["stages"][0]["checks"]}
     assert checks["fresh_survey"]["status"] == "inconclusive"
+
+    # The scripted receiver measures 47.4 N, 8.5 E at 500 m.
+    fixed = [
+        "--action",
+        "configure",
+        "--base-mode",
+        "fixed",
+        "--longitude",
+        "8.5",
+        "--altitude",
+        "500",
+        "--observe-ms",
+        "20",
+    ]
+    near = run(binary, [*fixed, "--latitude", "47.4001"], 3)
+    checks = {item["name"]: item for item in near["stages"][0]["checks"]}
+    assert checks["fixed_base_position"]["status"] == "passed", near
+    assert "11.1 m" in checks["fixed_base_position"]["detail"], near
+    assert "fresh_survey" not in checks, near
+    assert near["deadlines"]["open_and_configure_ms"] == 45000
+    unchecked = run(
+        binary,
+        [*fixed, "--latitude", "47.4", "--fault", "nak", "--timeout-ms", "3000"],
+        3,
+    )
+    assert unchecked["deadlines"]["open_and_configure_ms"] == 3000
+    checks = {item["name"]: item for item in unchecked["stages"][0]["checks"]}
+    assert checks["fixed_base_position"]["status"] == "inconclusive", unchecked
+    far = run(binary, [*fixed, "--latitude=-47.4"], 1)
+    checks = {item["name"]: item for item in far["stages"][0]["checks"]}
+    assert checks["fixed_base_position"]["status"] == "failed", far
+    assert far["stages"][0]["outcome"] == "failed", far
 
     for fault in ("nak", "wrong-readback", "cancel"):
         failed = run(

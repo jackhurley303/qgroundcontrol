@@ -10,20 +10,24 @@ private slots:
     void init();
     void cleanup();
 
-    void _bootLogDetectionCancel_test();
-    void _bootLogDetectionSave_test();
-    void _bootLogDetectionZeroLength_test();
-    void _connectLogNoArm_test();
-    void _connectLogArm_test();
-    void _deleteTempLogFiles_test();
-
-signals:
-    void checkForLostLogFiles();
+    void _disconnectNotArmed_test_data();
+    void _disconnectNotArmed_test();
+    void _armedLogSavedWhileConnected_test();
+    void _saveTurnedOnWhileConnected_test();
+    void _saveTurnedOffWhileConnected_test();
+    void _replayArmedStateNotInherited_test();
+    void _foreignArmedHeartbeatIgnored_test();
+    void _saveDirectoryMissing_test();
+    void _savedNameCollision_test();
+    void _removeOrphanedLogFiles_test();
+    void _pluginControlledLogDecision_test_data();
+    void _pluginControlledLogDecision_test();
+    void _pluginControlledLogPendingAfterDisconnect_test();
+    void _pluginTakesControlWhileRecording_test();
+    void _pluginControlledLogStartsAfterError_test();
 
 private:
-    void _createTempLogFile(bool zeroLength);
-    void _connectLogWorker(bool arm);
-
-    static constexpr const char* _tempLogFileTemplate = "FlightDataXXXXXX";       ///< Template for temporary log file
-    static constexpr const char* _logFileExtension = "mavlink";                   ///< Extension for log files
+    void _connectAndArm();
+    /// Connects with a plugin in control of logging and records at least one message
+    void _connectAndRecordForPlugin();
 };

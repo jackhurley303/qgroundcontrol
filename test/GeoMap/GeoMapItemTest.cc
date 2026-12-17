@@ -1,12 +1,12 @@
 #include "GeoMapItemTest.h"
 
+#include <cmath>
+
 #include <QtCore/QPointer>
 #include <QtQml/QQmlComponent>
 #include <QtQml/QQmlEngine>
 #include <QtQuick/QQuickItem>
 #include <QtTest/QSignalSpy>
-
-#include <cmath>
 
 #include "GeoMapCamera.h"
 #include "GeoMapItem.h"
@@ -26,11 +26,9 @@ void setupCamera(GeoMapCamera& camera, qreal tilt = 0)
     camera.lookAt(kCenter, 0, tilt, 2000);
 }
 
-QPointF expectedScreen(const GeoMapCamera& camera, const GeoScene& scene, const QGeoCoordinate& coordinate,
-                       double altitude)
+QPointF expectedScreen(const GeoMapCamera& camera, const GeoScene& scene, const QGeoCoordinate& coordinate, double altitude)
 {
-    const auto screen =
-        camera.worldToScreen(TileMath::geoToWorld(coordinate), altitude * scene.verticalScale() * scene.terrainScale());
+    const auto screen = camera.worldToScreen(TileMath::geoToWorld(coordinate), altitude * scene.verticalScale() * scene.terrainScale());
     return screen.value();
 }
 
@@ -229,8 +227,7 @@ void GeoMapItemTest::_scenePositionShiftsOnReanchor()
 
     const QPointF world = TileMath::geoToWorld(kCenter);
     const QPointF origin = scene.sceneOrigin();
-    const QVector3D expected(static_cast<float>(world.x() - origin.x()), static_cast<float>(world.y() - origin.y()),
-                             0.0f);
+    const QVector3D expected(static_cast<float>(world.x() - origin.x()), static_cast<float>(world.y() - origin.y()), 0.0f);
     QCOMPARE_LT((item.scenePosition() - expected).length(), 0.01f);
 }
 
@@ -281,10 +278,22 @@ void GeoMapItemTest::_delegate3DLifecycle()
     scene.setTerrainScale(0.0);
     QCOMPARE(node->property("opacity").toReal(), 1.0);
 
+    // Dimming applies on top of the crossfade, and is kept within 0..1
+    item.setNode3DOpacity(0.5);
+    QCOMPARE(node->property("opacity").toReal(), 0.5);
+    item.setNode3DOpacity(7.0);
+    QCOMPARE(item.node3DOpacity(), 1.0);
+    item.setNode3DOpacity(0.5);
+
     // Re-enabling restores the crossfade at the current terrainScale
     item.setCrossfade3D(true);
     QCOMPARE(node->property("opacity").toReal(), 0.0);
     QCOMPARE(item.contentOpacity2D(), 1.0);
+    scene.setTerrainScale(0.5);
+    QCOMPARE(node->property("opacity").toReal(), 0.25);
+    item.setNode3DOpacity(1.0);
+    QCOMPARE(node->property("opacity").toReal(), 0.5);
+    scene.setTerrainScale(0.0);
 
     // Clearing the delegate destroys the node and restores 2D opacity
     item.setDelegate3D(nullptr);
@@ -363,4 +372,4 @@ void GeoMapItemTest::_node3DVisibilityTracksItem()
     QVERIFY(node->property("visible").toBool());
 }
 
-UT_REGISTER_TEST_LIGHTWEIGHT(GeoMapItemTest, TestLabel::Unit)
+UT_REGISTER_TEST(GeoMapItemTest, TestLabel::Unit)

@@ -1,10 +1,7 @@
 #pragma once
 
-#include <QtStateMachine/QFinalState>
 #include <QtCore/QString>
-
-class QGCStateMachine;
-class Vehicle;
+#include <QtStateMachine/QFinalState>
 
 /// \brief Final state for a QGCStateMachine with logging support
 ///
@@ -18,6 +15,4 @@ public:
     explicit QGCFinalState(QState* parent = nullptr);
 
     QString stateName() const;
-    QGCStateMachine* machine() const;
-    Vehicle* vehicle() const;
 };

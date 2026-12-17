@@ -1,24 +1,30 @@
 #include "AppSettings.h"
-#include "QGCFileHelper.h"
-#include "QGCPalette.h"
+
 #include "AppMessages.h"
 #include "FirmwarePluginManager.h"
+#include "LinkManager.h"
 #include "QGCApplication.h"
+#include "QGCFileHelper.h"
 #include "QGCLoggingCategory.h"
 #include "QGCMAVLink.h"
-#include "LinkManager.h"
+#include "QGCPalette.h"
 
 #ifdef Q_OS_ANDROID
 #include "AndroidInterface.h"
 #endif
 
-#include <QtCore/QStandardPaths>
+#include <ranges>
+
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
+#include <QtCore/QFileInfo>
 #include <QtCore/QSettings>
+#include <QtCore/QStandardPaths>
 
 QGC_LOGGING_CATEGORY(AppSettingsLog, "Settings.AppSettings")
 
 // Release languages are 90%+ complete
+// clang-format off
 QList<QLocale::Language> AppSettings::_rgReleaseLanguages = {
     QLocale::English,
     QLocale::Azerbaijani,
@@ -28,12 +34,14 @@ QList<QLocale::Language> AppSettings::_rgReleaseLanguages = {
     QLocale::Portuguese,
     QLocale::Russian,
 };
+// clang-format on
 
 // Partial languages are 40%+ complete
 QList<QLocale::Language> AppSettings::_rgPartialLanguages = {
     QLocale::Ukrainian,
 };
 
+// clang-format off
 AppSettings::LanguageInfo_t AppSettings::_rgLanguageInfo[] = {
     { QLocale::AnyLanguage,     "System" },                     // Must be first
     { QLocale::Azerbaijani,     "Azerbaijani (Azerbaijani)" },
@@ -57,22 +65,87 @@ AppSettings::LanguageInfo_t AppSettings::_rgLanguageInfo[] = {
     { QLocale::Swedish,         "Svenska (Swedish)" },
     { QLocale::Turkish,         "Türk (Turkish)" }
 };
+// clang-format on
+
+#ifdef Q_OS_ANDROID
+static bool androidSaveRootUsable(const QString& rootPath)
+{
+    return !rootPath.isEmpty() && QDir(rootPath).exists() && QFileInfo(rootPath).isWritable();
+}
+
+static QString androidAppSpecificSaveRoot()
+{
+    // Not GenericDataLocation, which before Android 11 is the root of shared storage. The app's directory on shared
+    // storage is listed after its internal one, and is the one a user can reach.
+    const QStringList appDataPaths = QStandardPaths::standardLocations(QStandardPaths::AppDataLocation);
+    for (const QString& appDataPath : appDataPaths | std::views::reverse) {
+        if (androidSaveRootUsable(appDataPath)) {
+            return appDataPath;
+        }
+    }
+
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+}
+
+void AppSettings::updateAndroidSavePath()
+{
+    QString rootPath;
+
+    if (!androidDontSaveToSDCard()->rawValue().toBool()) {
+        // Without the storage permission this returns empty and launches the system permission UI. The result
+        // comes back through AndroidInterface, which calls here again on a grant and turns the setting off on a
+        // denial.
+        rootPath = AndroidInterface::getSDCardPath();
+        qCDebug(AppSettingsLog) << "AndroidInterface::getSDCardPath()" << rootPath;
+        if (rootPath.isEmpty() || !QDir(rootPath).exists()) {
+            rootPath.clear();
+            qCWarning(AppSettingsLog) << "Save to SD card specified for application data. But no SD card present or "
+                                         "permissions not granted. Using Documents folder.";
+        } else if (!QFileInfo(rootPath).isWritable()) {
+            rootPath.clear();
+            if (QNativeInterface::QAndroidApplication::sdkVersion() < 30) {
+                // Android 9 and 10 only let system apps write to the root of an SD card. Turning the setting off
+                // keeps this from showing at every start.
+                QGC::showAppMessage(
+                    tr("This version of Android does not allow saving to the SD card. Application "
+                       "data is saved in the Documents folder."));
+                androidDontSaveToSDCard()->setRawValue(true);
+            } else {
+                QGC::showAppMessage(
+                    tr("Save to SD card specified for application data. But SD card is write protected. Using Documents "
+                       "folder."));
+            }
+        }
+    }
+
+    if (rootPath.isEmpty()) {
+        rootPath = AndroidInterface::getDocumentsPath();
+        qCDebug(AppSettingsLog) << "AndroidInterface::getDocumentsPath()" << rootPath;
+        if (!androidSaveRootUsable(rootPath)) {
+            rootPath = androidAppSpecificSaveRoot();
+            qCWarning(AppSettingsLog) << "Documents folder is not writable. Using app-specific storage:" << rootPath;
+        }
+    }
+
+    savePath()->setRawValue(QDir(rootPath).filePath(QCoreApplication::applicationName()));
+}
+#endif
 
 DECLARE_SETTINGGROUP(App, "")
 {
     // Don't offer firmware classes whose plugin factory is not registered in this build
     const QList<QGCMAVLink::FirmwareClass_t> supportedFirmwareClasses = FirmwarePluginManager::instance()->supportedFirmwareClasses();
-    const auto isSupported = [&supportedFirmwareClasses](const QVariant &value) {
+    const auto isSupported = [&supportedFirmwareClasses](const QVariant& value) {
         return supportedFirmwareClasses.contains(static_cast<QGCMAVLink::FirmwareClass_t>(value.toUInt()));
     };
-    for (const char *factName : { preferredFirmwareClassName, offlineEditingFirmwareClassName }) {
-        FactMetaData *const metaData = _nameToMetaDataMap.value(factName);
+    for (const char* factName : {preferredFirmwareClassName, offlineEditingFirmwareClassName}) {
+        FactMetaData* const metaData = _nameToMetaDataMap.value(factName);
         if (!metaData) {
             qCWarning(AppSettingsLog) << "Missing metadata for fact" << factName;
             continue;
         }
         const QVariantList enumValues = metaData->enumValues();
-        for (const QVariant &enumValue : enumValues) {
+        for (const QVariant& enumValue : enumValues) {
             if (!isSupported(enumValue)) {
                 metaData->removeEnumInfo(enumValue);
             }
@@ -80,7 +153,7 @@ DECLARE_SETTINGGROUP(App, "")
     }
 
     // A previously stored value (or even the default) may no longer be supported by this build
-    for (Fact *const fact : { preferredFirmwareClass(), offlineEditingFirmwareClass() }) {
+    for (Fact* const fact : {preferredFirmwareClass(), offlineEditingFirmwareClass()}) {
         if (!isSupported(fact->rawValue())) {
             if (isSupported(fact->rawDefaultValue())) {
                 fact->setRawValue(fact->rawDefaultValue());
@@ -95,7 +168,6 @@ DECLARE_SETTINGGROUP(App, "")
     // Instantiate savePath so we can check for override and setup default path if needed
 
     SettingsFact* savePathFact = qobject_cast<SettingsFact*>(savePath());
-    QString appName = QCoreApplication::applicationName();
 #if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
     // Mobile builds always use the runtime generated location for savePath.
     bool userHasModifiedSavePath = false;
@@ -104,32 +176,14 @@ DECLARE_SETTINGGROUP(App, "")
 #endif
 
     if (!userHasModifiedSavePath) {
-#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
-    #ifdef Q_OS_IOS
+#if defined(Q_OS_ANDROID)
+        updateAndroidSavePath();
+        savePathFact->setUserVisible(false);
+#elif defined(Q_OS_IOS)
         // This will expose the directories directly to the File iOs app
         QDir rootDir = QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
         savePathFact->setRawValue(rootDir.absolutePath());
-    #else
-        QString rootDirPath;
-        #ifdef Q_OS_ANDROID
-            if (!androidDontSaveToSDCard()->rawValue().toBool()) {
-                rootDirPath = AndroidInterface::getSDCardPath();
-                qCDebug(AppSettingsLog) << "AndroidInterface::getSDCardPath()" << rootDirPath;
-                if (rootDirPath.isEmpty() || !QDir(rootDirPath).exists()) {
-                    rootDirPath.clear();
-                    qCWarning(AppSettingsLog) << "Save to SD card specified for application data. But no SD card present or permissions not granted. Using internal storage.";
-                } else if (!QFileInfo(rootDirPath).isWritable()) {
-                    rootDirPath.clear();
-                    QGC::showAppMessage(AppSettings::tr("Save to SD card specified for application data. But SD card is write protected. Using internal storage."));
-                }
-            }
-        #endif
-        if (rootDirPath.isEmpty()) {
-            rootDirPath = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-        }
-        savePathFact->setRawValue(QDir(rootDirPath).filePath(appName));
-    #endif
-    savePathFact->setUserVisible(false);
+        savePathFact->setUserVisible(false);
 #else
         QDir rootDir;
         if (QGC::runningUnitTests() || qgcApp()->simpleBootTest()) {
@@ -137,30 +191,16 @@ DECLARE_SETTINGGROUP(App, "")
         } else {
             rootDir = QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
         }
-        savePathFact->setRawValue(rootDir.filePath(appName));
+        savePathFact->setRawValue(rootDir.filePath(QCoreApplication::applicationName()));
 #endif
     }
 
-    connect(savePathFact, &Fact::rawValueChanged, this, &AppSettings::savePathsChanged);
+    // Before savePathsChanged, whose listeners read the child directories
     connect(savePathFact, &Fact::rawValueChanged, this, &AppSettings::_checkSavePathDirectories);
+    connect(savePathFact, &Fact::rawValueChanged, this, &AppSettings::savePathsChanged);
 
 #ifdef Q_OS_ANDROID
-    // React to runtime toggling of the SD card setting
-    connect(androidDontSaveToSDCard(), &Fact::rawValueChanged, this, [this, appName](QVariant value) {
-        Fact* const fact = savePath();
-        if (value.toBool()) {
-            const QString internalBasePath = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-            fact->setRawValue(QDir(internalBasePath).filePath(appName));
-        } else {
-            // If permission is already granted this returns the SD card root and we set the path here.
-            // If not, it returns empty and launches the system permission UI. The result comes back through
-            // jniStoragePermissionsResult, which sets the SD card save path (or reverts this setting on denial).
-            const QString sdRootPath = AndroidInterface::getSDCardPath();
-            if (!sdRootPath.isEmpty() && QDir(sdRootPath).exists() && QFileInfo(sdRootPath).isWritable()) {
-                fact->setRawValue(QDir(sdRootPath).filePath(appName));
-            }
-        }
-    });
+    connect(androidDontSaveToSDCard(), &Fact::rawValueChanged, this, &AppSettings::updateAndroidSavePath);
 #endif
 
     _checkSavePathDirectories();
@@ -232,21 +272,21 @@ DECLARE_SETTINGSFACT_NO_FUNC(AppSettings, qLocaleLanguage)
         _qLocaleLanguageFact = _createSettingsFact(qLocaleLanguageName);
         connect(_qLocaleLanguageFact, &Fact::rawValueChanged, this, &AppSettings::_qLocaleLanguageChanged);
 
-        FactMetaData*   metaData            = _qLocaleLanguageFact->metaData();
-        QStringList     rgEnumStrings;
-        QVariantList    rgEnumValues;
+        FactMetaData* metaData = _qLocaleLanguageFact->metaData();
+        QStringList rgEnumStrings;
+        QVariantList rgEnumValues;
 
         // System is always an available selection
         rgEnumStrings.append(_rgLanguageInfo[0].languageName);
         rgEnumValues.append(_rgLanguageInfo[0].languageId);
 
-        for (const auto& languageInfo: _rgLanguageInfo) {
+        for (const auto& languageInfo : _rgLanguageInfo) {
             if (_rgReleaseLanguages.contains(languageInfo.languageId)) {
                 rgEnumStrings.append(languageInfo.languageName);
                 rgEnumValues.append(languageInfo.languageId);
             }
         }
-        for (const auto& languageInfo: _rgLanguageInfo) {
+        for (const auto& languageInfo : _rgLanguageInfo) {
             if (_rgPartialLanguages.contains(languageInfo.languageId)) {
                 rgEnumStrings.append(QString(languageInfo.languageName) + AppSettings::tr(" (Partial)"));
                 rgEnumValues.append(languageInfo.languageId);
@@ -254,7 +294,7 @@ DECLARE_SETTINGSFACT_NO_FUNC(AppSettings, qLocaleLanguage)
         }
 #ifdef QGC_DAILY_BUILD
         // Only daily builds include full set of languages for testing purposes
-        for (const auto& languageInfo: _rgLanguageInfo) {
+        for (const auto& languageInfo : _rgLanguageInfo) {
             if (!_rgReleaseLanguages.contains(languageInfo.languageId) && !_rgPartialLanguages.contains(languageInfo.languageId)) {
                 rgEnumStrings.append(QString(languageInfo.languageName) + AppSettings::tr(" (Test Only)"));
                 rgEnumValues.append(languageInfo.languageId);
@@ -374,7 +414,7 @@ QList<int> AppSettings::firstRunPromptsIdsVariantToList(const QVariant& firstRun
 
     QStringList strIdList = firstRunPromptIds.toString().split(",", Qt::SkipEmptyParts);
 
-    for (const QString& strId: strIdList) {
+    for (const QString& strId : strIdList) {
         rgIds.append(strId.toInt());
     }
     return rgIds;
@@ -383,7 +423,7 @@ QList<int> AppSettings::firstRunPromptsIdsVariantToList(const QVariant& firstRun
 QVariant AppSettings::firstRunPromptsIdsListToVariant(const QList<int>& rgIds)
 {
     QStringList strList;
-    for (int id: rgIds) {
+    for (int id : rgIds) {
         strList.append(QString::number(id));
     }
     return QVariant(strList.join(","));
@@ -409,7 +449,7 @@ QLocale::Language AppSettings::_qLocaleLanguageEarlyAccess(void)
 
     // Note that the AppSettings group has no group name
     QLocale::Language localeLanguage = static_cast<QLocale::Language>(settings.value(qLocaleLanguageName).toInt());
-    for (auto& languageInfo: _rgLanguageInfo) {
+    for (auto& languageInfo : _rgLanguageInfo) {
         if (languageInfo.languageId == localeLanguage) {
             return localeLanguage;
         }

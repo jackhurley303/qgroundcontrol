@@ -1,14 +1,21 @@
-#include "QmlObjectListModel.h"
 #include "FactValueGrid.h"
-#include "InstrumentValueData.h"
-#include "AppMessages.h"
-#include "QGCCorePlugin.h"
-#include "MultiVehicleManager.h"
-#include "Vehicle.h"
 
 #include <QtCore/QCoreApplication>
-#include <QtCore/QSettings>
 #include <QtCore/QDir>
+#include <QtCore/QSettings>
+
+#include "AppMessages.h"
+#include "InstrumentValueData.h"
+#include "MultiVehicleManager.h"
+#include "QGCCorePlugin.h"
+#include "QmlObjectListModel.h"
+#include "Vehicle.h"
+
+FactValueGridLayouts* FactValueGridLayouts::instance()
+{
+    static FactValueGridLayouts layouts;
+    return &layouts;
+}
 
 QStringList FactValueGrid::_iconNames;
 
@@ -16,13 +23,13 @@ QList<FactValueGrid*> FactValueGrid::_vehicleCardInstanceList;
 
 FactValueGrid::FactValueGrid(QQuickItem* parent)
     : QQuickItem(parent)
-    , _columns      (new QmlObjectListModel(this))
+    , _columns(new QmlObjectListModel(this))
     , _fontSizeNames({
-        QCoreApplication::translate("FactValueGrid", "Default"),
-        QCoreApplication::translate("FactValueGrid", "Small"),
-        QCoreApplication::translate("FactValueGrid", "Medium"),
-        QCoreApplication::translate("FactValueGrid", "Large"),
-    })
+          QCoreApplication::translate("FactValueGrid", "Default"),
+          QCoreApplication::translate("FactValueGrid", "Small"),
+          QCoreApplication::translate("FactValueGrid", "Medium"),
+          QCoreApplication::translate("FactValueGrid", "Large"),
+      })
 {
     if (_iconNames.isEmpty()) {
         QDir iconDir(":/InstrumentValueIcons/");
@@ -49,6 +56,36 @@ void FactValueGrid::componentComplete(void)
         }
         _initForNewVehicle(_activeVehicle);
     }
+}
+
+QList<FactValueGrid::LayoutFact> FactValueGrid::layoutFacts(const QString& settingsGroup)
+{
+    MultiVehicleManager* const multiVehicleManager = MultiVehicleManager::instance();
+    Vehicle* vehicle = multiVehicleManager->activeVehicle();
+    if (!vehicle) {
+        vehicle = multiVehicleManager->offlineEditingVehicle();
+    }
+    if (!vehicle) {
+        return {};
+    }
+
+    // A layout loads into a grid, which the core plugin fills with the defaults: one that is never shown.
+    FactValueGrid grid;
+    grid._settingsGroup = settingsGroup;
+    grid._activeVehicle = vehicle;
+    grid._resetFromSettings();
+
+    QList<LayoutFact> facts;
+    for (int colIndex = 0; colIndex < grid._columns->count(); colIndex++) {
+        const QmlObjectListModel* const column = grid._columns->value<const QmlObjectListModel*>(colIndex);
+        for (int rowIndex = 0; rowIndex < column->count(); rowIndex++) {
+            const InstrumentValueData* const value = column->value<InstrumentValueData*>(rowIndex);
+            if (value->fact()) {
+                facts.append({value->factGroupName(), value->factName()});
+            }
+        }
+    }
+    return facts;
 }
 
 void FactValueGrid::_initForNewVehicle(Vehicle* vehicle)
@@ -117,10 +154,10 @@ void FactValueGrid::setFontSize(FontSize fontSize)
 
 void FactValueGrid::_saveValueData(QSettings& settings, InstrumentValueData* value)
 {
-    settings.setValue(_textKey,         value->text());
-    settings.setValue(_showUnitsKey,    value->showUnits());
-    settings.setValue(_iconKey,         value->icon());
-    settings.setValue(_rangeTypeKey,    value->rangeType());
+    settings.setValue(_textKey, value->text());
+    settings.setValue(_showUnitsKey, value->showUnits());
+    settings.setValue(_iconKey, value->icon());
+    settings.setValue(_rangeTypeKey, value->rangeType());
 
     if (value->rangeType() != InstrumentValueData::NoRangeInfo) {
         settings.setValue(_rangeValuesKey, value->rangeValues());
@@ -130,18 +167,18 @@ void FactValueGrid::_saveValueData(QSettings& settings, InstrumentValueData* val
     case InstrumentValueData::NoRangeInfo:
         break;
     case InstrumentValueData::ColorRange:
-        settings.setValue(_rangeColorsKey,      value->rangeColors());
+        settings.setValue(_rangeColorsKey, value->rangeColors());
         break;
     case InstrumentValueData::OpacityRange:
-        settings.setValue(_rangeOpacitiesKey,   value->rangeOpacities());
+        settings.setValue(_rangeOpacitiesKey, value->rangeOpacities());
         break;
     case InstrumentValueData::IconSelectRange:
-        settings.setValue(_rangeIconsKey,       value->rangeIcons());
+        settings.setValue(_rangeIconsKey, value->rangeIcons());
         break;
     }
 
-    settings.setValue(_factGroupNameKey,    value->factGroupName());
-    settings.setValue(_factNameKey,         value->factName());
+    settings.setValue(_factGroupNameKey, value->factGroupName());
+    settings.setValue(_factNameKey, value->factName());
 }
 
 void FactValueGrid::_loadValueData(QSettings& settings, InstrumentValueData* value)
@@ -151,10 +188,10 @@ void FactValueGrid::_loadValueData(QSettings& settings, InstrumentValueData* val
         value->setFact(settings.value(_factGroupNameKey).toString(), factName);
     }
 
-    value->setText      (settings.value(_textKey).toString());
-    value->setShowUnits (settings.value(_showUnitsKey, true).toBool());
-    value->setIcon      (settings.value(_iconKey).toString());
-    value->setRangeType (settings.value(_rangeTypeKey, InstrumentValueData::NoRangeInfo).value<InstrumentValueData::RangeType>());
+    value->setText(settings.value(_textKey).toString());
+    value->setShowUnits(settings.value(_showUnitsKey, true).toBool());
+    value->setIcon(settings.value(_iconKey).toString());
+    value->setRangeType(settings.value(_rangeTypeKey, InstrumentValueData::NoRangeInfo).value<InstrumentValueData::RangeType>());
 
     if (value->rangeType() != InstrumentValueData::NoRangeInfo) {
         value->setRangeValues(settings.value(_rangeValuesKey).value<QVariantList>());
@@ -176,24 +213,23 @@ void FactValueGrid::_loadValueData(QSettings& settings, InstrumentValueData* val
 
 void FactValueGrid::_connectSaveSignals(InstrumentValueData* value)
 {
-    connect(value, &InstrumentValueData::factNameChanged,       this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::factGroupNameChanged,  this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::textChanged,           this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::showUnitsChanged,      this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::iconChanged,           this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::rangeTypeChanged,      this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::rangeValuesChanged,    this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::rangeColorsChanged,    this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::factNameChanged, this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::factGroupNameChanged, this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::textChanged, this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::showUnitsChanged, this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::iconChanged, this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::rangeTypeChanged, this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::rangeValuesChanged, this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::rangeColorsChanged, this, &FactValueGrid::_saveSettings);
     connect(value, &InstrumentValueData::rangeOpacitiesChanged, this, &FactValueGrid::_saveSettings);
-    connect(value, &InstrumentValueData::rangeIconsChanged,     this, &FactValueGrid::_saveSettings);
+    connect(value, &InstrumentValueData::rangeIconsChanged, this, &FactValueGrid::_saveSettings);
 }
 
 void FactValueGrid::appendRow(void)
 {
-    for (int colIndex=0; colIndex<_columns->count(); colIndex++) {
+    for (int colIndex = 0; colIndex < _columns->count(); colIndex++) {
         QmlObjectListModel* list = _columns->value<QmlObjectListModel*>(colIndex);
         list->append(_createNewInstrumentValueWorker(list));
-
     }
     _rowCount++;
     emit rowCountChanged(_rowCount);
@@ -205,7 +241,7 @@ void FactValueGrid::deleteLastRow(void)
     if (_rowCount <= 1) {
         return;
     }
-    for (int colIndex=0; colIndex<_columns->count(); colIndex++) {
+    for (int colIndex = 0; colIndex < _columns->count(); colIndex++) {
         QmlObjectListModel* list = _columns->value<QmlObjectListModel*>(colIndex);
         list->removeAt(list->count() - 1)->deleteLater();
     }
@@ -221,7 +257,7 @@ QmlObjectListModel* FactValueGrid::appendColumn(void)
 
     // If this is the first row then we automatically add the first column as well
     int cRowsToAdd = qMax(_rowCount, 1);
-    for (int i=0; i<cRowsToAdd; i++) {
+    for (int i = 0; i < cRowsToAdd; i++) {
         newList->append(_createNewInstrumentValueWorker(newList));
     }
 
@@ -250,7 +286,6 @@ InstrumentValueData* FactValueGrid::_createNewInstrumentValueWorker(QObject* par
     value->setText(value->fact()->shortDescription());
     _connectSaveSignals(value);
     return value;
-
 }
 
 void FactValueGrid::_saveSettings(void)
@@ -259,24 +294,24 @@ void FactValueGrid::_saveSettings(void)
         return;
     }
 
-    QSettings   settings;
-    QString     groupNameFormat("%1-%2");
+    QSettings settings;
+    QString groupNameFormat("%1-%2");
 
     settings.beginGroup(_settingsKey());
-    settings.remove(""); // Remove any previous settings
+    settings.remove("");  // Remove any previous settings
 
-    settings.setValue(_versionKey,  1);
+    settings.setValue(_versionKey, 1);
     settings.setValue(_fontSizeKey, _fontSize);
     settings.setValue(_rowCountKey, _rowCount);
 
     settings.beginWriteArray(_columnsKey);
-    for (int colIndex=0; colIndex<_columns->count(); colIndex++) {
+    for (int colIndex = 0; colIndex < _columns->count(); colIndex++) {
         QmlObjectListModel* columns = _columns->value<QmlObjectListModel*>(colIndex);
 
         settings.setArrayIndex(colIndex);
         settings.beginWriteArray(_rowsKey);
 
-        for (int rowIndex=0; rowIndex<columns->count(); rowIndex++) {
+        for (int rowIndex = 0; rowIndex < columns->count(); rowIndex++) {
             InstrumentValueData* value = columns->value<InstrumentValueData*>(rowIndex);
             settings.setArrayIndex(rowIndex);
             _saveValueData(settings, value);
@@ -285,6 +320,8 @@ void FactValueGrid::_saveSettings(void)
         settings.endArray();
     }
     settings.endArray();
+
+    emit FactValueGridLayouts::instance() -> saved(_settingsGroup);
 
     // If this settings change was set from a Vehicle card, this makes so the changes are
     // immediately applied to the other Vehicle cards.
@@ -308,11 +345,11 @@ void FactValueGrid::_resetFromSettings(void)
 
     _columns->deleteLater();
 
-    _columns    = new QmlObjectListModel(this);
-    _rowCount   = 0;
+    _columns = new QmlObjectListModel(this);
+    _rowCount = 0;
 
-    QSettings   settings;
-    QString     groupNameFormat("%1-%2");
+    QSettings settings;
+    QString groupNameFormat("%1-%2");
 
     if (settings.childGroups().contains(_settingsKey())) {
         // Load from settings
@@ -327,23 +364,23 @@ void FactValueGrid::_resetFromSettings(void)
         _fontSize = settings.value(_fontSizeKey, DefaultFontSize).value<FontSize>();
 
         // Initial setup of empty items
-        int cRows       = settings.value(_rowCountKey).toInt();
+        int cRows = settings.value(_rowCountKey).toInt();
         int cModelLists = settings.beginReadArray(_columnsKey);
         if (cModelLists && cRows) {
             appendColumn();
-            for (int rowIndex=1; rowIndex<cRows; rowIndex++) {
+            for (int rowIndex = 1; rowIndex < cRows; rowIndex++) {
                 appendRow();
             }
-            for (int colIndex=1; colIndex<cModelLists; colIndex++) {
+            for (int colIndex = 1; colIndex < cModelLists; colIndex++) {
                 appendColumn();
             }
         }
 
         // Fill in the items from settings
-        for (int colIndex=0; colIndex<cModelLists; colIndex++) {
+        for (int colIndex = 0; colIndex < cModelLists; colIndex++) {
             settings.setArrayIndex(colIndex);
             int cItems = settings.beginReadArray(_rowsKey);
-            for (int itemIndex=0; itemIndex<cItems; itemIndex++) {
+            for (int itemIndex = 0; itemIndex < cItems; itemIndex++) {
                 QmlObjectListModel* list = _columns->value<QmlObjectListModel*>(colIndex);
                 InstrumentValueData* value = list->value<InstrumentValueData*>(itemIndex);
                 settings.setArrayIndex(itemIndex);

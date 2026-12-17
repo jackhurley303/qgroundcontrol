@@ -11,7 +11,10 @@ private slots:
     void _sourcesShareAcceptance();
     void _deviceAltitudeDatum_data();
     void _deviceAltitudeDatum();
+    void _registrationReplacementAndSessions_data();
     void _registrationReplacementAndSessions();
+    void _registrationDuringNotification();
+    void _scopedSourceRestoresSelection();
     void _producerLoss_data();
     void _producerLoss();
     void _selectionStatusMatchesPublication_data();
@@ -19,6 +22,10 @@ private slots:
     void _automaticRejectionMatchesPublication_data();
     void _automaticRejectionMatchesPublication();
     void _automaticFailoverAndRecovery();
+    void _deviceSelectionIgnoresReceiverChanges();
+    void _deviceFallbackStatus();
+    void _positionReceiverIsTheOnlyReceiverSource_data();
+    void _positionReceiverIsTheOnlyReceiverSource();
     void _standbyReportsDoNotRepublish();
     void _consumerMaximumAge();
     void _policySelectionGates();
@@ -30,6 +37,6 @@ private slots:
     void _accuracyNotifiesOnlyChanges();
     void _destructionStopsDevice();
     void _qmlPositionProperties();
-    void _initUsesPlatformSourceFactory();
+    void _permissionGatesPlatformSourceFactory();
     void _shutdownReleasesSources();
 };

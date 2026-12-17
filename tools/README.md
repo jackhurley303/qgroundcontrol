@@ -23,14 +23,12 @@ condensed day-to-day workflow.
 
 ## Quick Start
 
-Install uv, then the locked `dev` Python profile into `tools/.venv`; the profile includes `just`:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then the locked `dev` Python
+profile into `tools/.venv`; the profile includes `just`. uv installs the Python the tools run on
+([Python Environment](#python-environment)), so the system Python is not used:
 
 ```bash
-# Linux/macOS; on Windows install uv from https://docs.astral.sh/uv/getting-started/installation/
-python3 tools/setup/install_uv.py
-export PATH="$HOME/.local/bin:$PATH"
-
-python3 tools/setup/install_python.py dev   # Windows: python tools/setup/install_python.py dev
+uv run --frozen --project tools python tools/setup/install_python.py dev
 . tools/.venv/bin/activate                  # PowerShell: . tools/.venv/Scripts/Activate.ps1
 ```
 
@@ -41,7 +39,7 @@ Everyday loop:
 
 ```bash
 just             # List all recipes
-just setup       # First-time: deps + configure + build
+just setup       # First-time: deps + Qt + configure + build
 just build       # Incremental build
 just check       # lint + Python tooling tests + application tests — run before declaring done
 ```
@@ -56,6 +54,7 @@ tools/
 ├── check_deps.py            # Check for outdated dependencies
 ├── check_plugin_ui_contract.py # Diff the PluginUI QML contract against its golden snapshot
 ├── check_pr_routing.py      # Audit upstream PR routing coverage, read-only
+├── ci_script_index.py       # Generate the CI script index in ci/README.md from module docstrings
 ├── clean.py                 # Clean build artifacts and caches
 ├── configure.py             # CMake configuration wrapper
 ├── coverage_report.py       # Code coverage reports
@@ -65,6 +64,7 @@ tools/
 ├── pack_plugin.py           # Package a plugin as a .qgcplugin archive
 ├── pre_commit.py            # Pre-commit runner with CI summaries
 ├── terrain_tiles.py         # Terrarium elevation tiles from Copernicus GLO-30 (GeoMap)
+├── update_gstreamer.py      # Pin a GStreamer SDK release (versions and package checksums) in build-config.json
 ├── update_px4_metadata.py   # Refresh the bundled PX4 airframe and parameter metadata
 ├── validate_cmake_presets.py # CMake presets against the locked cmake package's schema (hook)
 ├── validate_configs.py      # Cross-field checks for build-config.json and link exceptions
@@ -105,10 +105,11 @@ versions from `.github/build-config.json` ([Centralized Configuration](#centrali
 
 ### Setup
 
-| Recipe            | Description                                                    |
-| ----------------- | -------------------------------------------------------------- |
-| `just deps`       | Auto-detect and install system build dependencies              |
-| `just vscode`     | Install missing VS Code workspace files from tracked templates |
+| Recipe           | Description                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `just deps`      | Auto-detect and install system build dependencies                                             |
+| `just qt [ARGS]` | Install the configured Qt into `~/Qt` unless configure already finds it; `--dry-run` previews |
+| `just vscode`    | Install missing VS Code workspace files from tracked templates                                |
 
 ### Build
 
@@ -119,21 +120,22 @@ versions from `.github/build-config.json` ([Centralized Configuration](#centrali
 | `just release`      | Configure and build in Release mode (testing disabled)                                           |
 | `just clean [ARGS]` | Clean the build directory; forwards `ARGS` to `tools/clean.py` (`--cache`, `--all`, `--dry-run`) |
 | `just rebuild`      | `clean` + `configure` + `build`                                                                  |
-| `just setup`        | Full first-time setup: `deps` + `configure` + `build`                                            |
+| `just setup`        | Full first-time setup: `deps` + `qt` + `configure` + `build`                                     |
 
 ### Quality
 
-| Recipe                  | Description                                                                                           |
-| ----------------------- | ----------------------------------------------------------------------------------------------------- |
-| `just test`             | Run application tests via CTest; defaults to labels `Unit`/`Integration`, excluding `Flaky`/`Network` |
-| `just test-python`      | Run the Python tooling tests (`tools/tests`, incl. `tools/tests/ci`) in parallel, in random order     |
-| `just lint [ARGS]`      | Run non-manual hooks on all files with prek (`prek run --all-files`); `ARGS` select hooks/stages      |
-| `just lint-docs [ARGS]` | Lint English docs with only the docs hooks (every page; `--changed` for branch changes)               |
-| `just format`           | Check clang-format on lines changed since the default branch (no changes)                             |
-| `just format-fix`       | Apply clang-format to lines changed since the default branch                                          |
-| `just analyze`          | Run static analysis (`tools/analyze.py`, default tool clang-tidy)                                     |
-| `just coverage`         | Build with coverage instrumentation, run tests, generate report                                       |
-| `just check`            | `lint` + `test-python` + `test` — run before declaring a task done                                    |
+| Recipe                          | Description                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `just test`                     | Run application tests via CTest; defaults to labels `Unit`/`Integration`, excluding `Flaky`/`Network`     |
+| `just test-python [ARGS]`       | Run the Python tooling tests (`tools/tests`) with CI's dependency groups, in parallel, in random order    |
+| `just lint [ARGS]`              | Run required hooks on all files with prek (`prek run --all-files`); `ARGS` select hooks/stages            |
+| `just lint-docs [ARGS]`         | Lint English docs with only the docs hooks (every page; `--changed` for branch changes)                   |
+| `just format`                   | Check clang-format on lines changed since the default branch (no changes)                                 |
+| `just format-fix`               | Apply clang-format to lines changed since the default branch                                              |
+| `just format-fix-python [ARGS]` | Apply Ruff's lint fixes and formatting (Python files, Python blocks in Markdown), or only to `ARGS` paths |
+| `just analyze`                  | Run static analysis (`tools/analyze.py`, default tool clang-tidy)                                         |
+| `just coverage`                 | Build with coverage instrumentation, run tests, generate report                                           |
+| `just check`                    | `lint` + `test-python` + `test` — run before declaring a task done                                        |
 
 Override `test` label filters via environment variables or positional args:
 
@@ -158,7 +160,8 @@ just test "Slow" "Network"             # override via positional args (labels, e
 | `just info`              | Print resolved build configuration (Qt version/dir, CMake min, GStreamer, jobs, ...)                  |
 | `just check-deps`        | Check Qt, GStreamer, Python, and build tool versions (`tools/check_deps.py`)                          |
 | `just check-gstreamer`   | Check the latest GStreamer patch common to all SDK platforms                                          |
-| `just translations`      | Update translation sources (`tools/translations/qgc_lupdate.py`)                                      |
+| `just update-gstreamer`  | Pin the GStreamer SDK release given as argument ([update_gstreamer.py](#update_gstreamerpy))          |
+| `just translations`      | Update translation sources (`tools/translations/qgc_lupdate.py`); `--check` only reports bad `tr()`   |
 | `just distclean`         | Clean build, caches, generated files, and `node_modules/`                                             |
 | `just validate-configs`  | Validate build settings and link exceptions ([Centralized Configuration](#centralized-configuration)) |
 | `just release-notes TAG` | Print draft release notes for a `vX.Y.Z` tag ([Release notes](#release-notes))                        |
@@ -175,7 +178,9 @@ Repository configure/build/test/workflow presets are rooted at [`../CMakePresets
 Use `CMakeUserPresets.json` for machine-local paths or derived presets; it is ignored by Git and
 preserved by `just clean`. `tools/configure.py` (behind `just configure`) requires the Qt kit's
 `qt-cmake`, found through `--qt-root` (`QT_DIR` for `just`), `QT_ROOT_DIR`, or the newest standard
-Qt install for the host architecture. Use `--no-qt-cmake` only when supplying an explicit target
+Qt install for the host architecture (`~/Qt`, then `/opt/Qt` on Linux and `/Applications/Qt` on
+macOS; `C:/Qt`, then `~/Qt` on Windows). `just qt` installs the configured Qt into `~/Qt`
+([Qt installer](#qt-installer)). Use `--no-qt-cmake` only when supplying an explicit target
 toolchain, as Android CI does. `configure.py` configures into the selected preset's `binaryDir`,
 where `cmake --build --preset` and `ctest --preset` look for the tree; `-B` overrides it.
 
@@ -205,7 +210,7 @@ never rewrites), `vehicle-null-check`, `qt-translate-noop-check`.
 Without paths or `--all`, files changed since the merge base with the default branch (or
 `PR_BASE_SHA`; in GitHub's merge checkout of `PR_HEAD_SHA`, its first parent) are analyzed,
 including uncommitted and untracked files; without a usable base every file is. For clang-format the
-selection narrows to changed lines, matching the pre-commit hook: deletion-only changes are skipped
+selection narrows to changed lines, unlike the whole-file pre-commit hook: deletion-only changes are skipped
 and new or untracked files are checked in full. `--all` or explicit paths check (or `--fix`) whole
 files for intentional reformatting. `--advisory` keeps warnings informational; error-level
 diagnostics and tool or compiler invocation errors still fail.
@@ -217,11 +222,14 @@ diagnostics and tool or compiler invocation errors still fail.
 then build only `cmake --build <dir> --target qgc-analysis-headers` (`autogen` is needed only for
 IWYU). Repeating `--tool` shares one file selection and dependency scan; `--cache-dir <dir>`
 replays unchanged results and needs `clang-scan-deps`. `tools/setup/build_clazy.py` builds the
-Clazy that CI uses. `--tool clang-tidy --fix` applies the selected translation units' fixes with
+Clazy that CI uses; `tools/setup/install_analysis_tools.py` installs CI's clang-tidy and Clazy
+toolchain (the analysis LLVM, the pinned clang-tidy wheel, and Clazy, but not IWYU), as the
+devcontainer image does; `source .cache/analysis-tools/env.sh` (its default prefix) before running
+`tools/analyze.py`. `--tool clang-tidy --fix` applies the selected translation units' fixes with
 `clang-apply-replacements` ([analyzers/README.md](analyzers/README.md#clang-tidy-fixes)); CI never
-applies fixes. The clang-tidy and Clazy pre-commit hooks run only with `--hook-stage manual`;
-fast hooks remain the required PR gate. CI sharding and result caching are described in
-[ci-overview.md](../.github/ci-overview.md); output files and profiling in
+applies fixes. clang-tidy and Clazy run separately in Code Analysis, not as pre-commit hooks.
+CI sharding and result caching are described in the
+[Code Analysis notes](../.github/ci-notes/platforms.md#code-analysis); output files and profiling in
 [analyzers/README.md](analyzers/README.md).
 
 **QML:** `--tool qmllint --qml-build` checks QML against the generated `<build-dir>/qml` type
@@ -232,12 +240,15 @@ source-only hook keeps its limited checks. `just lint-qml-build` runs it on ever
 ### pre_commit.py
 
 Runs the [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) hooks with
-[prek](https://github.com/j178/prek) and CI-friendly summaries; the pre-commit workflow calls it
-with `--ci --changed --results-dir`. A `--changed` run whose docs lint configuration changed also
-runs the docs hooks over every English page.
+[prek](https://github.com/j178/prek) and CI-friendly summaries. The three pre-commit workflows
+select a category with `--ci --changed --category`; changes to docs lint configuration also
+recheck every English page with the applicable docs hooks.
 
 ```bash
 python tools/pre_commit.py --changed                             # Files changed vs PR_BASE_SHA or the default branch
+python tools/pre_commit.py --changed --category required         # Clean required checks
+python tools/pre_commit.py --changed --category required-wip     # Checks being cleaned up
+python tools/pre_commit.py --changed --category optional         # Advisory prose checks
 python tools/pre_commit.py --changed --hook ruff --hook pyright  # Only these hooks (repeatable)
 python tools/pre_commit.py --docs --changed                      # English docs with only the docs hooks (just lint-docs)
 python tools/pre_commit.py --changed --needs-qt                  # Whether the selection has QML (qmllint needs Qt)
@@ -246,21 +257,52 @@ python tools/pre_commit.py --prepare-cache                       # Install the h
 ```
 
 The selected hooks run in one `prek run` call; its output streams to the console and, with
-`--results-dir`, into `pre-commit-output.txt`. `--ci` skips the local-only `trufflehog` hook unless
-`SKIP` is already set. `--prepare-cache` installs every hook environment except
-`CACHE_SKIPPED_HOOKS` (TruffleHog and the Renovate validator) and then runs `prek cache gc`; the
-pre-commit workflow runs it on pushes that miss the prek cache, and saves the cache only when the
-install succeeded.
+`--results-dir`, into `pre-commit-output.txt`. A failed run ends with the command that repeats it
+and, for the report-only Ruff and clang-format hooks, a suggested fix recipe
+(`just format-fix-python`, `just format-fix`); the CI job summary shows the same text.
+`just format-fix` formats changed lines only; to format whole files, run
+`uv run --frozen --project tools --group lint python tools/analyzers/clang_format.py --fix FILE...`.
+`--ci` skips the local-only `trufflehog` hook unless `SKIP` is already set. The WIP and optional
+checks run separately from required checks; maintainers decide whether findings warrant action.
+The optional job summary includes its advisory output, with the full output in the job log.
+TruffleHog remains manual-only pending review of its verification behavior. `--prepare-cache` installs
+every hook environment except `CACHE_SKIPPED_HOOKS` (TruffleHog and the Renovate validator) and
+then runs `prek cache gc`; the pre-commit workflow runs it on pushes that miss the prek cache, and
+saves the cache only when the install succeeded
+([workflow notes](../.github/ci-notes/platforms.md#lint-docs-and-security-workflows)).
 
 The `precommit` group pins prek, which also accepts pre-commit's commands and options
 (`prek run <id> --hook-stage manual --files <paths>`, `SKIP=<id>`). The configuration stays
 compatible with stock pre-commit, which the group keeps as a fallback runner for one release.
 `editorconfig-checker` enforces [`.editorconfig`](../.editorconfig) with the exclusions and relaxed
 checks in `configs/editorconfig-checker.json`; `cmake-presets-schema` validates `CMakePresets.json` and
-`cmake/presets/*.json` offline against the schema shipped in the locked `cmake` package.
-Manual-stage hooks run only on request: `clang-tidy`, `clazy`, the CI validators that download pinned
-tools (`renovate-config-validator`, `packer-validate`, `runs-on-lint`, which `pre_commit.py --ci` also
-runs on the changed files), and
+`cmake/presets/*.json` offline against the schema shipped in the locked `cmake` package;
+`check-renovate` schema-checks `.github/renovate.json`. The C++ formatting hook checks each
+selected file in full. `prek install` also installs a
+`commit-msg` hook enforcing Conventional Commits; `default_stages` keeps the other hooks out of
+that stage.
+
+Most hooks check only the changed files, so a changed configuration or locked tool version
+rechecks everything it governs: `ruff-check-tree` and `ruff-format-tree` run over the whole tree
+when `ruff.toml`, `tools/pyproject.toml`, or `tools/uv.lock` change; Pyright, which always checks
+the whole project, also runs for `pyrightconfig.json`, `tools/pyproject.toml`, and
+`tools/uv.lock`; and import-linter for `tools/pyproject.toml` and `tools/uv.lock`. A changed docs
+lint configuration (`.vale.ini`, `.markdownlint*`, `.typos.toml`, `.pre-commit-config.yaml`,
+`tools/pre_commit.py`) likewise rechecks every English page with the docs hooks.
+
+The trailing-whitespace hook preserves patch files and the bundled OGC KML schema. The end-of-file
+hook preserves the PX4 parameter metadata copied from upstream.
+
+The RunsOn validator runs as a required hook on Linux, macOS, and Windows when its inputs change.
+Its `build-config.json`-pinned CLI is verified and cached in `.cache/tools/`.
+
+The required QML hook runs `qmllint` from `PATH` on selected QML files. CI installs Qt only when
+the selection includes QML.
+
+Manual-stage hooks include Vale and the validators
+`renovate-config-validator` and `packer-validate`, which the WIP workflow runs only when their
+inputs change. Packer is pinned in `build-config.json`, verified, and cached in `.cache/tools/`.
+They also include
 three formatter trials that report differences without rewriting files: `gersemi` (CMake,
 `configs/gersemirc.yaml`), `yamlfmt` (`configs/yamlfmt.yaml`), and `qmlformat` (`analyzers/qmlformat.py`,
 `.qmlformat.ini`). For example, `just lint gersemi --hook-stage manual` checks every CMake file.
@@ -272,7 +314,7 @@ Clean build artifacts and caches. Underlies `just clean` and `just distclean`.
 ```bash
 python tools/clean.py              # Clean build directory
 python tools/clean.py --all        # Clean everything (build, caches, node_modules/, Python bytecode outside venvs)
-python tools/clean.py --cache      # Clean only repo-local caches (.cache, incl. ccache and the clangd index, plus a legacy .ccache)
+python tools/clean.py --cache      # Clean only repo-local caches (.cache, incl. ccache and the clangd index; pytest's tools/.cache; a legacy .ccache)
 python tools/clean.py --dry-run    # Show what would be removed
 ```
 
@@ -309,7 +351,7 @@ Content-addressed cache for Qt's moc, wired in through `AUTOMOC_EXECUTABLE` whil
 `tools/moccache/__pycache__`. A moc run loads only `core.py`; `trim.py` (LRU eviction) and `stats.py`
 (hit/miss reports) are imported only for their subcommands or a due auto-trim, keeping each cache
 hit's startup short. The stats and trim commands run through the launcher too
-(`python3 tools/moccache_launcher.py --show-stats ...`).
+(`python tools/moccache_launcher.py --show-stats ...`).
 Misses fall through to the real moc and never fail the build. The
 [dev guide Build Caching section](../docs/en/qgc-dev-guide/getting_started/index.md#build-caching)
 covers the cache key, environment variables, and stats commands. Tests:
@@ -360,6 +402,14 @@ python tools/check_deps.py --qt         # Check Qt version
 python tools/check_deps.py --gstreamer  # Find latest patch common to all SDK platforms
 ```
 
+### update_gstreamer.py
+
+Pins a GStreamer SDK release: `just update-gstreamer 1.28.9` sets `gstreamer.version.sdk` in
+`.github/build-config.json` and replaces `gstreamer.checksums` with the SHA-256 of the release's six packages, read
+from the `.sha256sum` file upstream publishes beside each. It writes nothing unless upstream has every package. Review
+the diff like any other pin: configure then holds each SDK download to these checksums, and `mirror-gstreamer.yml`
+copies the packages to the S3 mirror once the change reaches `master`.
+
 ### API documentation (Doxygen)
 
 Run Doxygen from the repository root, as the Doxygen workflow does; HTML goes to `docs/api/html/`.
@@ -386,6 +436,18 @@ just release-notes v5.1.5                                # Notes for an existing
 python tools/ci/publish/release_notes.py v5.2.0          # Same script; v5.2.0 not tagged yet
 ```
 
+### ci_script_index.py
+
+Regenerates the script index in [`ci/README.md`](ci/README.md#script-index) from the module
+docstrings of `tools/ci/` and from the workflows, actions, hooks, and recipes that name each
+script. Run it after adding, moving, or redescribing a CI script; `--check`, which the Python
+tests run, fails when the committed index is out of date.
+
+```bash
+python tools/ci_script_index.py           # Rewrite the index
+python tools/ci_script_index.py --check   # Verify it
+```
+
 ### PX4 metadata
 
 `px4-metadata.yml` runs `update_px4_metadata.py` daily and opens a pull request when the bundled PX4
@@ -394,81 +456,150 @@ changes upstream. It retries both downloads from artifacts.px4.io and replaces n
 both are valid: well-formed airframe XML without a DTD, and xz-compressed JSON that lists parameters.
 
 ```bash
-python3 tools/update_px4_metadata.py
+python tools/update_px4_metadata.py
 ```
 
 ## Setup Scripts
 
 Scripts in `setup/` configure development environments and read versions from
-`.github/build-config.json`. They need only the standard library, so they also run with the host
-`python3` before `tools/.venv` exists. `install_dependencies` is a package
+`.github/build-config.json`. They need only the standard library, so they also run before
+`tools/.venv` has any packages: `uv run --frozen --project tools python` runs them on a fresh
+checkout, as does a host `python3` of the [required version](#python-environment).
+`install_dependencies` is a package
 (`tools/setup/install_dependencies/`) run through its `__main__.py`; without `--platform` it
 detects the host. `build_gstreamer.py` is the entry for the `setup/gstreamer/` package: `config`
-(build settings, Meson options and plugins), `host` (commands, host arch and jobs), `meson` (Linux,
-macOS, Windows), `cerbero` (Android, iOS) and `cli` (arguments, CI defaults and arch/prefix
-outputs). The Build GStreamer workflow first runs `setup/gstreamer/ci_plan.py`, which rejects an
-architecture the dispatch's runner cannot build and outputs the runner's Qt and apt category.
+(build settings, and the Meson options, one per plugin of `gstreamer.plugins`), `host` (commands, host arch and jobs), `meson` (Linux,
+macOS, Windows), `cerbero` (Android, iOS) and `cli` (arguments and defaults). Configure uses the
+official SDKs (or the system GStreamer on Linux) unless `GStreamer_ROOT_DIR` points it at another
+install prefix, such as a source build's.
 
 | Script                                    | Platform              | Description                                                                            |
 | ----------------------------------------- | --------------------- | -------------------------------------------------------------------------------------- |
 | `install_dependencies --platform debian`  | Linux (Debian/Ubuntu) | Install build dependencies via apt                                                     |
 | `install_dependencies --platform fedora`  | Linux (Fedora/RHEL)   | Install build dependencies via dnf                                                     |
 | `install_dependencies --platform arch`    | Linux (Arch)          | Install build dependencies via pacman                                                  |
-| `install_dependencies --platform macos`   | macOS                 | Install dependencies via Homebrew + GStreamer                                          |
-| `install_dependencies --platform windows` | Windows               | Install GStreamer (optional `--vulkan`, `--msvc`, `--msvc-arm64`, `--nsis`)            |
+| `install_dependencies --platform macos`   | macOS                 | Install build dependencies via Homebrew                                                |
+| `install_dependencies --platform windows` | Windows               | Install on request: `--msvc`, `--msvc-arm64`, `--nsis`, `--vulkan`                     |
 | `install_uv.py`                           | Linux, macOS          | Install the uv release named by `required-version` when `uv` is not on `PATH`          |
 | `install_python.py`                       | All                   | Install locked Python tool groups via uv ([Python Environment](#python-environment))   |
-| `install_qt.py`                           | All                   | Install Qt with [QGC's installer or aqtinstall](#qt-installer) (CI: `plan`/`ensure`)   |
+| `install_qt.py`                           | All                   | Install Qt with [QGC's installer or aqtinstall](#qt-installer) (`just qt`: `local`)    |
 | `setup_vscode.py`                         | All                   | Install missing VS Code workspace files from tracked templates                         |
 | `read_config.py`                          | All                   | Read `.github/build-config.json`                                                       |
 | `build_gstreamer.py`                      | All                   | Build GStreamer from source (optional)                                                 |
 | `build_android_openssl.py`                | Android               | Cross-compile OpenSSL for Android; configure builds only the build type's variant      |
 | `build_clazy.py`                          | Linux                 | Build the pinned `clazy-standalone` against the analysis LLVM, as CI does              |
+| `install_analysis_tools.py`               | Debian 13+/Ubuntu 24+ | Install the analysis LLVM, pinned clang-tidy and Clazy, as CI and the devcontainer     |
+| `install_ccache.py`                       | Linux                 | Install the ccache release pinned in `build-config.json`, as CI and the devcontainer   |
 
 Linux `--category` limits the install to `core`, `qt`, `gstreamer`, `sdl`, `audio` or `misc`.
 On Debian, `android` is `core` plus the OpenJDK for `android.java_version` in `build-config.json`;
 the Docker Android image uses it, while CI's Android jobs install `core` and get the JDK from
 `setup-java`. Debian's `gstreamer_build` and `gstreamer_build_android`, outside the full set, hold
-what `build_gstreamer.py` needs for a Linux source build and an Android (Cerbero) build; the Build
-GStreamer workflow installs them.
+what `build_gstreamer.py` needs for a Linux source build and an Android (Cerbero) build.
 `--list [--platform NAME]` lists each platform's packages by category and
 `--print-packages [--category NAME]` prints one list on a single line; neither installs anything.
 Locally, the Linux installers also sync the locked `build` group (CMake, Ninja, `just`, ...) into
 `tools/.venv` and print how to activate it; CI build jobs instead use the `build.cmake_version` and
 `build.ninja_version` pins in `build-config.json`, which `build-setup` installs.
 
-On macOS, the GStreamer runtime and development packages come from the official server, falling
-back to QGroundControl's public S3 mirror. Both sources are verified against the SHA-256 checksums
-pinned in `.github/build-config.json`; installation stops if either package cannot be verified.
+On macOS and Windows the script installs no GStreamer: CMake downloads the SDK when it configures
+([details](../src/VideoManager/GStreamer/README.md#macos--windows--ios)).
+
+`build_gstreamer.py --platform linux`, `macos` and `windows` build GStreamer with Meson, from its
+monorepo at the tag of the GStreamer version, into `--prefix`: the `GStreamer_ROOT_DIR` to configure
+QGC with.
+
+- The build is a minimal one (`auto_features=disabled`): the plugins of `gstreamer.plugins` in
+  `build-config.json`, the libraries QGC links (the RTSP server and check libraries among them),
+  `gst-plugin-scanner` and the command-line tools. It adds the `videotestsrc` and `mpegtsmux`
+  plugins (`gstreamer_plugin_policy.mock_server_debug`), which a Debug QGC's MockLink video server
+  and QGC's tests make their streams with and QGC never installs. Its `libav` plugin holds an
+  FFmpeg built without GPL parts that decodes H.264, H.265, MPEG-2, MPEG-4 and H.263 video,
+  encodes MPEG-2 video for one of the tests, and has no other codec (`FFMPEG_FEATURES` in
+  `config.py`): FFmpeg's Meson port makes each codec an option, which that setting turns off.
+- **Linux** links the system's libraries (GLib, libva, libdrm, the X11, Wayland and GL
+  libraries, libjpeg, libvpx, OpenH264), so its VA decoders find the system's drivers. Debian's
+  `gstreamer_build` category installs them, and configure stops at a missing one. Only orc and
+  FFmpeg are built with GStreamer. Everything installed has the prefix's `lib/` as its run path:
+  without one, a program built against the prefix loads the libraries it does not link itself
+  (`libgstaudio`, for one) from the system's GStreamer.
+- **macOS and Windows** build every dependency GStreamer has a fallback for into the prefix. A
+  Windows build also copies the `pkg-config.exe` that GStreamer's build downloads into `bin/`, where
+  QGC's configure runs it. On macOS `--arch universal`, the default, builds x86_64 and arm64 for
+  the prefix and merges their libraries, plugins and programs into it with `lipo`; headers and
+  other files are the arm64 build's.
+
+Only the Linux build has been run (GStreamer 1.28.9, x86_64, Ubuntu 24.04 with only the
+`gstreamer_build` packages). A Debug QGC built against its prefix loads every GStreamer library from
+it, and its video tests skip only what the build leaves out: the H.265 streams MockLink's server
+encodes with the GPL `x265enc`, and the decoder table rows of decoders the build doesn't have. The
+macOS and Windows builds have not been run.
+
+`build_gstreamer.py --platform android` and `--platform ios` build the SDK that the official package
+holds, with [Cerbero](https://gitlab.freedesktop.org/gstreamer/cerbero) at the tag of the GStreamer
+version, for a debug or patched SDK. Cerbero leaves package files, which the script unpacks into
+`--prefix`: that directory is then the `GStreamer_ROOT_DIR` to configure QGC with.
+
+- **Android** (`--arch arm64`, `armv7`, `x86`, `x86_64` or `universal`, the default): one ABI's SDK
+  tree, or for `universal` one tree per ABI, of which configure uses the build's.
+- **iOS** (on a Mac with Xcode): a `GStreamer.xcframework`. `--arch universal`, the default, builds
+  the device (arm64) and the simulator (arm64 and x86_64) and combines them, as the official SDK
+  does; `--arch arm64` builds the device alone, and `--simulator` the simulator alone (`arm64`,
+  `x86_64` or `universal`).
+- `--type debug` builds without optimization (Cerbero keeps debug symbols either way), and
+  `--jobs N` limits each recipe's compile jobs, and the recipes Cerbero handles at once, to N.
+- The script replaces `--prefix`, so it refuses one that holds anything but an earlier build's SDK.
+  The Cerbero checkout and its packages stay in `--work-dir` (`cerbero/`, `cerbero-packages/`).
+- A build takes hours and tens of gigabytes. Cerbero downloads the NDK and a Rust toolchain, installs
+  system packages with `sudo`, and runs only on the Linux distributions it knows: not on Linux Mint
+  22.3, for one.
+
+No Cerbero build has been run through the script. Its unpacking has been run on the official
+Android package, which Cerbero makes with the same command, and QGC builds for Android against the
+result; its iOS steps have not been run.
 
 ```bash
 # Linux: Install all dependencies
-python3 tools/setup/install_dependencies --platform debian
+uv run --frozen --project tools python tools/setup/install_dependencies --platform debian
 
 # Linux: build tools plus Gradle's JDK only, for Android builds
-python3 tools/setup/install_dependencies --platform debian --category android
+uv run --frozen --project tools python tools/setup/install_dependencies --platform debian --category android
 
 # macOS: Install all dependencies
-python3 tools/setup/install_dependencies --platform macos
+uv run --frozen --project tools python tools/setup/install_dependencies --platform macos
 
 # Windows (as Admin):
-python .\tools\setup\install_dependencies --platform windows
+uv run --frozen --project tools python tools/setup/install_dependencies --platform windows
 
-# Install Qt from the configured version and modules
-python3 tools/setup/install_qt.py install --from-config --host linux --arch linux_gcc_64
+# Install the configured Qt for this machine into ~/Qt, where configure looks (just qt)
+uv run --frozen --project tools --group build python tools/setup/install_qt.py local
 
-# Build GStreamer from source (optional — CMake auto-downloads pre-built SDKs)
-python3 tools/setup/install_dependencies --platform debian --category gstreamer_build
-python3 tools/setup/build_gstreamer.py --platform linux --prefix /opt/gstreamer
+# Install a chosen kit of the configured Qt; without --outdir it lands in ./.qt, which configure does not search
+uv run --frozen --project tools --group build python tools/setup/install_qt.py install --from-config --host linux --arch linux_gcc_64 --outdir ~/Qt
+
+# Build GStreamer from source for Linux, then configure QGC with -DGStreamer_ROOT_DIR=$HOME/gst/gst-linux-x86_64
+uv run --frozen --project tools python tools/setup/install_dependencies --platform debian --category gstreamer_build
+uv run --frozen --project tools python tools/setup/build_gstreamer.py --platform linux --work-dir ~/gst
+
+# Build the Android SDK for one ABI from source, then configure QGC with -DGStreamer_ROOT_DIR=$HOME/gst/gst-android-x86_64
+uv run --frozen --project tools python tools/setup/install_dependencies --platform debian --category gstreamer_build_android
+uv run --frozen --project tools python tools/setup/build_gstreamer.py --platform android --arch x86_64 --work-dir ~/gst
 
 # Build Clazy like the Code Analysis workflow; then put .cache/clazy/bin on PATH
-python3 tools/setup/build_clazy.py --prefix .cache/clazy
+uv run --frozen --project tools python tools/setup/build_clazy.py --prefix .cache/clazy
 
 # Read build config values
-python3 tools/setup/read_config.py --get qt.version
+uv run --frozen --project tools python tools/setup/read_config.py --get qt.version
 ```
 
 ### Qt installer
+
+`install_qt.py local` (`just qt`) installs the Qt version and modules in
+`.github/build-config.json` for the host's desktop kit into `~/Qt`, the first directory
+`tools/configure.py` searches outside Windows. It installs nothing when configure already finds
+that version in a standard install directory or through `QT_ROOT_DIR` or `--qt-root`, or when one
+of those two selects another Qt, and it names the kit configure selects when that is not the
+installed one. CI's `qt-install` action calls `plan` and `ensure` instead.
 
 `install_qt.py` installs Qt with one of two tools, chosen by `--installer` or `QGC_QT_INSTALLER`:
 
@@ -494,23 +625,40 @@ installer, so neither tool restores the other's tree.
 `install_python.py` installs dependency groups defined in `tools/pyproject.toml`:
 `scripts`, `precommit`, `test`, `qt`, `coverage`, `build`, `dev` (default), `lint`, `terrain`,
 `simulation`, `release`, and `all`. Groups compose smaller profiles: `dev` includes the build, Qt,
-lint, test, and release (git-cliff) tools. `build` adds CMake, Ninja, Meson, `just`, prek (with
-pre-commit), and gcovr; `simulation` adds pymavlink for the `simulation/` MAVLink tools. The Pyright
+lint, test, release (git-cliff), and simulation tools. It leaves out `terrain`: rasterio has wheels
+only for macOS 15 or newer, glibc 2.28 or newer, and Windows, and builds from source against GDAL
+elsewhere. `just test-python` adds `terrain` to run the Python tests as CI does; without the
+release, terrain, and simulation groups the release-notes, terrain, and mock-vehicle tests skip.
+`test` also installs the `cmake` package for the preset schema tests; `build` sets its range.
+`build` adds CMake, Ninja, Meson, `just`, prek (with
+pre-commit), and gcovr; its CMake requirement is `cmake>=3.28,<5`, and `tools/uv.lock` holds the
+major version of CI's `build.cmake_version` pin (`test_cmake_version_alignment.py` ties the two),
+which the `just` recipes run through `uv run --group build`. `simulation` adds pymavlink for the
+`simulation/` MAVLink tools. The Pyright
 hook also syncs `terrain` so it can type-check `tools/terrain`. `--list-groups` prints each group's packages. `[tool.uv] required-version` in
-`tools/pyproject.toml` is the single uv version: CI, `install_uv.py`, and the Docker image install
+`tools/pyproject.toml` is the single uv version: CI, `install_uv.py`, and the builder and fuzzing images install
 exactly that floor, and older uv releases refuse the project (run `uv self update`).
+
+`tools/.python-version` names the one Python the tools run on. uv reads it wherever it is given the
+project (`--project tools`): it builds `tools/.venv`, CI's environment, and the Docker and Vagrant
+environments on that version, downloading it when the host has none, and rebuilds an environment
+left on another version. `requires-python`, Ruff's `target-version`, and Pyright's `pythonVersion`
+follow it (`just validate-configs` checks them), so no tools code needs to run on an older Python.
+uv is therefore the only prerequisite; a host `python3` is used only when a script is run with it
+directly, and then it must be at least that version.
 
 All Python dependencies are resolved in `tools/uv.lock`. Setup requires uv and uses
 `uv sync --frozen --inexact` into `tools/.venv`, so repeating it with a smaller group preserves
 installed tools. Use `--replace` only to deliberately replace the profile; `--check` validates the
-running interpreter's installed versions and Python/platform markers without installing. CMake,
-VS Code, and CI use the same environment; CMake creates it with the `scripts` group when it is
-missing (`QGC_AUTO_PYTHON_VENV`).
+running interpreter's version, installed versions, and Python/platform markers without installing.
+CMake, VS Code, and CI use the same environment; CMake creates it with uv and the `scripts` group
+when it is missing, and repairs one that fails `--check` (`QGC_AUTO_PYTHON_VENV`).
 
 For an image-owned environment, set `QGC_TOOLS_PROJECT` to the directory containing
 `pyproject.toml` and `uv.lock`, and `QGC_PYTHON_ENV` to the environment directory.
-Docker uses `/opt/qgc-tools` and `/opt/qgc-venv`. Qt installs that fall back to aqtinstall use
-the locked `qt` group ([Qt installer](#qt-installer)).
+Docker uses `/opt/qgc-tools` and `/opt/qgc-venv`, with uv's Python in `/opt/qgc-python`
+(`UV_PYTHON_INSTALL_DIR`) so the non-root build user can run it. Qt installs that fall back to
+aqtinstall use the locked `qt` group ([Qt installer](#qt-installer)).
 
 `common/` contains low-level utilities ([module index](common/README.md)); `qgc_tools/` holds
 shared policy such as the Python environment, configure-preset selection, Docker variants, and
@@ -547,7 +695,7 @@ helpers:
 ## Static Analyzers
 
 `analyzers/` holds the `analyze.py` backends, whose `clang_format.py` also runs as the
-changed-region `clang-format` pre-commit hook and `qmlformat.py` as the manual-stage `qmlformat`
+whole-file `clang-format` pre-commit hook and `qmlformat.py` as the manual-stage `qmlformat`
 check, and two QGC-specific checks that also run as
 pre-commit hooks: `vehicle_null_check.py` detects `activeVehicle()` results dereferenced without a
 null check, and `qt_translate_noop_check.py` detects `QT_TRANSLATE_NOOP`/`QT_TR_NOOP` results used
@@ -600,7 +748,9 @@ These areas have their own READMEs:
 
 - [ci/](ci/README.md) — the GitHub Actions entrypoints, in subpackages such as `planning/`,
   `cache/`, `compile/`, `publish/`, and `reporting/`; workflows run them by path, and their tests
-  live in `tests/ci/` (workflow and action contracts in `tests/ci/contracts/`).
+  live in `tests/ci/` (workflow and action contracts in `tests/ci/contracts/`). The
+  [CI overview](../.github/ci-overview.md) describes what runs on a pull request and how to change
+  CI.
 - [simulation/](simulation/README.md) — `mock_vehicle.py`, a lightweight MAVLink vehicle on
   UDP 14550, `run_arducopter_sitl.py`, ArduCopter SITL in Docker or from a local build on
   `tcp://localhost:5760`, `fly_plan.py`, which flies a `.plan` in ArduPilot or PX4 SITL and
@@ -608,7 +758,8 @@ These areas have their own READMEs:
   `127.0.0.1:2101` for testing RTK corrections, and `rc_transmitter.py`, a web page of RC channel
   sliders for PX4 SITL.
 - [translations/](translations/README.md) — `just translations` runs `qgc_lupdate.py` (lupdate,
-  the JSON string extractor, and `pseudo_loc.py`); `check_placeholders.py` guards translation
+  the JSON string extractor, and `pseudo_loc.py`); with `--check` it only reports the `tr()` calls
+  lupdate rejects or cannot extract, as Linux CI does. `check_placeholders.py` guards translation
   placeholders.
 - [terrain/](terrain/README.md) — `terrain_tiles.py` builds, validates, and uploads the
   terrarium elevation tiles GeoMap renders; it needs the `terrain` group.
@@ -643,17 +794,23 @@ files. Open the repository in VS Code and install the recommended extensions.
 
 ## Centralized Configuration
 
-Version numbers and build settings are centralized in `.github/build-config.json`, grouped into
-`qt`, `android`, `apple`, `build`, `gstreamer`, and `analysis` objects (schema:
-`.github/build-config.schema.json`). Scripts read it so local development and CI use the same
+Version numbers and build settings are centralized in `.github/build-config.json`. Its sections,
+and every key, type, and required field, are defined by
+[`.github/build-config.schema.json`](../.github/build-config.schema.json); read the schema rather
+than a list here. Scripts and CMake read the file so local development and CI use the same
 versions. Read a value with its dotted path, e.g. `read_config.py --get qt.version` or
-`--get android.ndk_full_version`; exported env vars and CI outputs derive from the path
-(`android.ndk_full_version` → `ANDROID_NDK_FULL_VERSION` / `android_ndk_full_version`).
+`--get android.ndk_full_version`, with `common.build_config.get_build_config_value()`, or, as CI
+step outputs, with `read_config.py --github-output <dotted.path>...` (dots become underscores);
+exported env vars and CI outputs derive from the path (`android.ndk_full_version` →
+`ANDROID_NDK_FULL_VERSION` / `android_ndk_full_version`). How the pins are updated (Renovate,
+digests by hand) is described in the
+[dependency notes](../.github/ci-notes/dependencies.md) and the
+[CI overview](../.github/ci-overview.md#bump-a-pinned-tool).
 
 Run `just validate-configs` after changing build versions, schemas, or link exceptions.
 It validates required fields, minimum versions, SDK ordering, checksum coverage, and exception expiry.
 The pre-commit gate triggers on schema-only edits too. External link exceptions in `configs/lychee.toml`
 are exact URLs with a review deadline. Docs builds check English internal links without
 exceptions; the all-locale build allows a finite list of existing translation links in
-`docs/.vitepress/config.mjs`. CI's documentation checks are described in
-[ci-overview.md](../.github/ci-overview.md).
+`docs/.vitepress/config.mjs`. CI's documentation checks are described in the
+[workflow notes](../.github/ci-notes/platforms.md#lint-docs-and-security-workflows).

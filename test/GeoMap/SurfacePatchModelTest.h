@@ -19,11 +19,14 @@ private slots:
     void _tileKeyAndHeightFieldExposedToDelegates();
     void _terrainHeightAt();
     void _terrainDataChangedOnlyOnFieldChanges();
+    void _terrainRefetchedWhenItsDataIsReplaced();
     void _segmentBelowTerrain_data();
     void _segmentBelowTerrain();
     void _surfacePickFlatMatchesPlanePick();
     void _surfacePickLandsOnPlateau();
     void _surfacePickOccludesGroundBehindRidge();
+    void _surfaceHidesPointBehindIt_data();
+    void _surfaceHidesPointBehindIt();
     void _surfacePickSkyInvalid();
     void _surfacePickZeroZScaleMatchesPlanePick();
 };

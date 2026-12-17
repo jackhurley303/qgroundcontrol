@@ -1,23 +1,7 @@
 #include "MockLink.h"
-#include "MAVLinkLib.h"
-#include "LinkManager.h"
-#include "MAVLinkProtocol.h"
-#include "MAVLinkSigning.h"
-#include "SecureMemory.h"
-#include "MockLinkCamera.h"
-#include "MockLinkFTP.h"
-#include "MockLinkGimbal.h"
-#include "MockLinkWorker.h"
-#include "QGCLoggingCategory.h"
-#include "FirmwarePlugin.h"
-#include "FactMetaData.h"
-#include "ParameterManager.h"
-#include "AppMessages.h"
-#include "QGCMath.h"
 
-#ifdef QGC_GST_STREAMING
-#include "MockVideoStreamServer.h"
-#endif
+#include <cmath>
+#include <cstring>
 
 #include <QtCore/QFile>
 #include <QtCore/QJsonArray>
@@ -25,14 +9,28 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QLatin1StringView>
 #include <QtCore/QMutexLocker>
-#include <QtCore/QSet>
 #include <QtCore/QRandomGenerator>
+#include <QtCore/QSet>
 #include <QtCore/QTemporaryFile>
 #include <QtCore/QThread>
 #include <QtCore/QTimer>
 
-#include <cmath>
-#include <cstring>
+#include "AppMessages.h"
+#include "FactMetaData.h"
+#include "FirmwarePlugin.h"
+#include "LinkManager.h"
+#include "MAVLinkLib.h"
+#include "MAVLinkProtocol.h"
+#include "MAVLinkSigning.h"
+#include "MockLinkCamera.h"
+#include "MockLinkFTP.h"
+#include "MockLinkGimbal.h"
+#include "MockLinkWorker.h"
+#include "MockVideoStreamServer.h"
+#include "ParameterManager.h"
+#include "QGCLoggingCategory.h"
+#include "QGCMath.h"
+#include "SecureMemory.h"
 
 QGC_LOGGING_CATEGORY(MockLinkLog, "Comms.MockLink.MockLink")
 QGC_LOGGING_CATEGORY(MockLinkVerboseLog, "Comms.MockLink.MockLink:verbose")
@@ -43,6 +41,7 @@ namespace {
 
 // Parameters PX4 hasn't looked up because nothing uses them: serial port settings no function uses (see
 // PX4MockLink.params for the ones in use) and a second battery the board has no power input for
+// clang-format off
 constexpr std::pair<const char*, int32_t> kPX4UnusedParams[] = {
     {"BAT2_SOURCE", 1},       {"GPS_2_PROTOCOL", 1},     {"MAV_0_BROADCAST", 1},   {"MAV_0_REMOTE_PRT", 14550},
     {"MAV_0_UDP_PRT", 14556}, {"MAV_1_BROADCAST", 0},    {"MAV_1_FLOW_CTRL", 2},   {"MAV_1_FORWARD", 0},
@@ -51,9 +50,14 @@ constexpr std::pair<const char*, int32_t> kPX4UnusedParams[] = {
     {"SER_RC_BAUD", 0},       {"SER_TEL2_BAUD", 921600}, {"SER_TEL3_BAUD", 57600}, {"SER_TEL4_BAUD", 57600},
     {"SER_URT6_BAUD", 57600}, {"SER_WIFI_BAUD", 1},
 };
+// clang-format on
+
+// Use the reserved (deleted RTGS) AUTO sub-mode so QGC has no name for it.
+constexpr uint32_t kUnavailablePX4CustomMode = static_cast<uint32_t>(PX4_CUSTOM_MAIN_MODE_AUTO << 16 | (PX4_CUSTOM_SUB_MODE_AUTO_RESERVED_DO_NOT_USE << 24));
 
 }  // namespace
 
+// clang-format off
 QList<MockLink::FlightMode_t> MockLink::_availableFlightModes = {
     // Mode Name                Standard Mode               Custom Mode                         CanBeSet    adv
     { "Manual",                 0,                          PX4CustomMode::MANUAL,              true,       true },
@@ -70,14 +74,32 @@ QList<MockLink::FlightMode_t> MockLink::_availableFlightModes = {
     { "Precision Landing",      0,                          PX4CustomMode::AUTO_PRECLAND,       true,       true },
     { "Takeoff",                MAV_STANDARD_MODE_TAKEOFF,  PX4CustomMode::AUTO_TAKEOFF,        false,      false},
     { "MockLink Mode",          0,                          PX4CustomMode::RATTITUDE,           true,       false},
-    // Deliberately uses the reserved (deleted RTGS) AUTO sub-mode so QGC has no name for it
-    { "(Mode not available)",   0,                          static_cast<uint32_t>(PX4_CUSTOM_MAIN_MODE_AUTO << 16 | (PX4_CUSTOM_SUB_MODE_AUTO_RESERVED_DO_NOT_USE << 24)), false, false},
+    { "(Mode not available)",   0,                          kUnavailablePX4CustomMode,          false,      false},
     { "MockLink Mode (delayed)",0,                          PX4CustomMode::AUTO_FOLLOW_TARGET,  true,       false},
 };
+// clang-format on
+
+// clang-format off
+QList<MockLink::FlightMode_t> MockLink::_betaflightAvailableFlightModes = {
+    // Mode Name    Standard Mode                       Custom Mode CanBeSet    adv
+    { "Acro",       MAV_STANDARD_MODE_NON_STANDARD,     0,          true,       false },
+    { "Angle",      MAV_STANDARD_MODE_NON_STANDARD,     1,          true,       false },
+    { "Horizon",    MAV_STANDARD_MODE_NON_STANDARD,     2,          true,       false },
+    { "Alt Hold",   MAV_STANDARD_MODE_ALTITUDE_HOLD,    3,          true,       false },
+    { "Pos Hold",   MAV_STANDARD_MODE_POSITION_HOLD,    4,          true,       false },
+    { "Autopilot",  MAV_STANDARD_MODE_MISSION,          5,          true,       false },
+    { "RTL",        MAV_STANDARD_MODE_SAFE_RECOVERY,    6,          true,       false },
+    { "Failsafe",   MAV_STANDARD_MODE_SAFE_RECOVERY,    7,          false,      false },
+    { "Guided",     MAV_STANDARD_MODE_NON_STANDARD,     8,          true,       false },
+    { "Takeoff",    MAV_STANDARD_MODE_TAKEOFF,          9,          false,      false },
+    { "Land",       MAV_STANDARD_MODE_LAND,             10,         true,       false },
+};
+// clang-format on
 
 // The ArduPilot lists below mirror the availableFlightModes lists in the corresponding
 // firmware plugins (names and custom mode values must match) so that StandardModes streaming
 // results in the same mode names the plugins use.
+// clang-format off
 QList<MockLink::FlightMode_t> MockLink::_apmCopterAvailableFlightModes = {
     // Mode Name          Standard Mode   Custom Mode     CanBeSet    adv
     { "Stabilize",        0,              0,              true,       true },
@@ -107,7 +129,9 @@ QList<MockLink::FlightMode_t> MockLink::_apmCopterAvailableFlightModes = {
     { "AutoRTL",          0,              27,             true,       true },
     { "Turtle",           0,              28,             true,       true },
 };
+// clang-format on
 
+// clang-format off
 QList<MockLink::FlightMode_t> MockLink::_apmPlaneAvailableFlightModes = {
     // Mode Name              Standard Mode   Custom Mode     CanBeSet    adv
     { "Manual",               0,              0,              true,       true },
@@ -137,7 +161,9 @@ QList<MockLink::FlightMode_t> MockLink::_apmPlaneAvailableFlightModes = {
     { "Loiter to QLand",      0,              25,             true,       true },
     { "Autoland",             0,              26,             true,       true },
 };
+// clang-format on
 
+// clang-format off
 QList<MockLink::FlightMode_t> MockLink::_apmRoverAvailableFlightModes = {
     // Mode Name          Standard Mode   Custom Mode     CanBeSet    adv
     { "Manual",           0,              0,              true,       true },
@@ -156,7 +182,9 @@ QList<MockLink::FlightMode_t> MockLink::_apmRoverAvailableFlightModes = {
     { "Guided",           0,              15,             true,       true },
     { "Initializing",     0,              16,             false,      true },
 };
+// clang-format on
 
+// clang-format off
 QList<MockLink::FlightMode_t> MockLink::_apmSubAvailableFlightModes = {
     // Mode Name          Standard Mode   Custom Mode     CanBeSet    adv
     { "Manual",           0,              19,             true,       true },
@@ -171,6 +199,7 @@ QList<MockLink::FlightMode_t> MockLink::_apmSubAvailableFlightModes = {
     { "Motor Detection",  0,              20,             false,      true },
     { "Surftrak",         0,              21,             true,       true },
 };
+// clang-format on
 
 MockLink::MockLink(SharedLinkConfigurationPtr& config, QObject* parent)
     : LinkInterface(config, parent)
@@ -186,10 +215,11 @@ MockLink::MockLink(SharedLinkConfigurationPtr& config, QObject* parent)
     , _stayMavlinkV1(_mockConfig->stayMavlinkV1())
     , _ftpCapability(_mockConfig->ftpCapability())
     , _sendRadioStatusEnabled(_mockConfig->sendRadioStatus())
-    , _vehicleSystemId(
-          _mockConfig->systemId()
-              ? _mockConfig->systemId()
-              : (_mockConfig->incrementVehicleId() ? _nextVehicleSystemId++ : static_cast<int>(_nextVehicleSystemId)))
+    // clang-format off
+    , _vehicleSystemId(_mockConfig->systemId()
+                           ? _mockConfig->systemId()
+                           : (_mockConfig->incrementVehicleId() ? _nextVehicleSystemId++ : static_cast<int>(_nextVehicleSystemId)))
+    // clang-format on
     , _vehicleLatitude(_defaultVehicleLatitude + ((static_cast<int>(_vehicleSystemId & 0xFF) - 128) * 0.0001))
     , _vehicleLongitude(_defaultVehicleLongitude + ((static_cast<int>(_vehicleSystemId & 0xFF) - 128) * 0.0001))
     , _boardVendorId(_mockConfig->boardVendorId())
@@ -197,19 +227,14 @@ MockLink::MockLink(SharedLinkConfigurationPtr& config, QObject* parent)
     , _missionItemHandler(new MockLinkMissionItemHandler(this))
     , _mockLinkCamera(
           _enableCamera
-              ? new MockLinkCamera(this, _mockConfig->cameraCaptureVideo(), _mockConfig->cameraCaptureImage(),
-                                   _mockConfig->cameraHasModes(), _mockConfig->cameraHasVideoStream(),
-                                   _mockConfig->cameraCanCaptureImageInVideoMode(),
-                                   _mockConfig->cameraCanCaptureVideoInImageMode(), _mockConfig->cameraHasBasicZoom(),
-                                   _mockConfig->cameraHasTrackingPoint(), _mockConfig->cameraHasTrackingRectangle())
+              ? new MockLinkCamera(this, _mockConfig->cameraCaptureVideo(), _mockConfig->cameraCaptureImage(), _mockConfig->cameraHasModes(), _mockConfig->cameraHasVideoStream(),
+                                   _mockConfig->cameraCanCaptureImageInVideoMode(), _mockConfig->cameraCanCaptureVideoInImageMode(), _mockConfig->cameraHasBasicZoom(),
+                                   _mockConfig->cameraHasTrackingPoint(), _mockConfig->cameraHasTrackingRectangle(), _mockConfig->cameraThermalStreamEnum())
               : nullptr)
-    , _mockLinkGimbal(_enableGimbal
-                          ? new MockLinkGimbal(this, _mockConfig->gimbalHasRollAxis(),
-                                               _mockConfig->gimbalHasPitchAxis(), _mockConfig->gimbalHasYawAxis(),
-                                               _mockConfig->gimbalHasYawFollow(), _mockConfig->gimbalHasYawLock(),
-                                               _mockConfig->gimbalHasRetract(), _mockConfig->gimbalHasNeutral(),
-                                               static_cast<uint8_t>(_mockConfig->gimbalDeviceId()))
-                          : nullptr)
+    , _mockLinkGimbal(_enableGimbal ? new MockLinkGimbal(this, _mockConfig->gimbalHasRollAxis(), _mockConfig->gimbalHasPitchAxis(), _mockConfig->gimbalHasYawAxis(),
+                                                         _mockConfig->gimbalHasYawFollow(), _mockConfig->gimbalHasYawLock(), _mockConfig->gimbalHasRetract(),
+                                                         _mockConfig->gimbalHasNeutral(), static_cast<uint8_t>(_mockConfig->gimbalDeviceId()))
+                                    : nullptr)
     , _mockLinkPX4Calibration(new MockLinkPX4Calibration(this))
     , _mockLinkFTP(new MockLinkFTP(_vehicleSystemId, _vehicleComponentId, this))
     , _requestedVideoStreamType(_mockConfig->videoStreamTypeEnum())
@@ -220,6 +245,10 @@ MockLink::MockLink(SharedLinkConfigurationPtr& config, QObject* parent)
         setArmed(true);
     }
 
+    if (_firmwareType == MAV_AUTOPILOT_BETAFLIGHT) {
+        _mavCustomMode = static_cast<uint32_t>(BetaflightCustomMode::Angle);
+    }
+
     if (_mockConfig->preloadMission()) {
         _missionItemHandler->loadSimpleMultirotorMission();
     }
@@ -228,7 +257,7 @@ MockLink::MockLink(SharedLinkConfigurationPtr& config, QObject* parent)
     _adsbVehicles.reserve(_numberOfVehicles);
     for (int i = 0; i < _numberOfVehicles; ++i) {
         ADSBVehicle vehicle{};
-        vehicle.angle = i * 72.0; // Different starting directions (angles 0, 72, 144, 216, 288)
+        vehicle.angle = i * 72.0;  // Different starting directions (angles 0, 72, 144, 216, 288)
 
         // Set initial coordinates slightly offset from the default coordinates
         const double latOffset = 0.001 * i;
@@ -285,13 +314,13 @@ bool MockLink::_connect()
         // High latency links are exempt: QGC doesn't transmit on them, so the upgrade could never happen.
         // Note: high latency takes precedence over OptionStayMavlinkV1 (the two are not meant to be combined).
         _mavlinkV2Upgraded = linkConfiguration()->isHighLatency() || _vehicleSystemId > UINT8_MAX;
-        mavlink_status_t *const outgoingStatus = mavlink_get_channel_status(_outgoingMavlinkChannel);
+        mavlink_status_t* const outgoingStatus = mavlink_get_channel_status(_outgoingMavlinkChannel);
         if (_mavlinkV2Upgraded) {
             outgoingStatus->flags &= ~MAVLINK_STATUS_FLAG_OUT_MAVLINK1;
         } else {
             outgoingStatus->flags |= MAVLINK_STATUS_FLAG_OUT_MAVLINK1;
         }
-        mavlink_status_t *const incomingStatus = mavlink_get_channel_status(_incomingMavlinkChannel);
+        mavlink_status_t* const incomingStatus = mavlink_get_channel_status(_incomingMavlinkChannel);
         incomingStatus->flags &= ~MAVLINK_STATUS_FLAG_OUT_MAVLINK1;
 
         _startVideoStreamServer();
@@ -353,10 +382,8 @@ void MockLink::disconnect()
 
 void MockLink::_startVideoStreamServer()
 {
-#ifdef QGC_GST_STREAMING
     // Only serve a stream when a camera advertising a video stream is present and a type was requested.
-    if (_videoStreamServer || !_mockLinkCamera || !_mockConfig->cameraHasVideoStream()
-            || _requestedVideoStreamType == MockConfiguration::VideoStreamNone) {
+    if (_videoStreamServer || !_mockLinkCamera || !_mockConfig->cameraHasVideoStream() || _requestedVideoStreamType == MockConfiguration::VideoStreamNone) {
         return;
     }
 
@@ -387,7 +414,7 @@ void MockLink::_startVideoStreamServer()
         return;
     }
 
-    auto *server = new MockVideoStreamServer();
+    auto* server = new MockVideoStreamServer();
     if (!server->start(serverType, QStringLiteral("127.0.0.1"), port)) {
         qCWarning(MockLinkLog) << "Failed to start mock video stream server for type" << _requestedVideoStreamType;
         delete server;
@@ -401,12 +428,10 @@ void MockLink::_startVideoStreamServer()
         _videoStreamUri = server->servedUri();
     }
     qCDebug(MockLinkLog) << "Mock video stream server serving" << server->servedUri();
-#endif
 }
 
 void MockLink::_stopVideoStreamServer()
 {
-#ifdef QGC_GST_STREAMING
     // Clear the served-stream snapshot first so observers (servedVideoStream) stop
     // advertising the URI before the server actually goes away.
     {
@@ -418,10 +443,14 @@ void MockLink::_stopVideoStreamServer()
         delete _videoStreamServer;
         _videoStreamServer = nullptr;
     }
-#endif
 }
 
-void MockLink::servedVideoStream(MockConfiguration::VideoStreamType &type, QString &uri) const
+bool MockLink::cameraStreamTransmitted(uint8_t compId, uint8_t streamId) const
+{
+    return _mockLinkCamera && _mockLinkCamera->streamTransmitted(compId, streamId);
+}
+
+void MockLink::servedVideoStream(MockConfiguration::VideoStreamType& type, QString& uri) const
 {
     QMutexLocker locker(&_videoStreamMutex);
     type = _servedVideoStreamType;
@@ -624,15 +653,17 @@ void MockLink::_loadParams()
     if (_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) {
         if (_vehicleType == MAV_TYPE_FIXED_WING) {
             paramFile.setFileName(":/FirmwarePlugin/APM/Plane.OfflineEditing.params");
-        } else if (_vehicleType == MAV_TYPE_SUBMARINE ) {
+        } else if (_vehicleType == MAV_TYPE_SUBMARINE) {
             paramFile.setFileName(":/FirmwarePlugin/APM/Sub.OfflineEditing.params");
-        } else if (_vehicleType == MAV_TYPE_GROUND_ROVER ) {
+        } else if (_vehicleType == MAV_TYPE_GROUND_ROVER) {
             paramFile.setFileName(":/FirmwarePlugin/APM/Rover.OfflineEditing.params");
         } else {
             paramFile.setFileName(":/FirmwarePlugin/APM/Copter.OfflineEditing.params");
         }
     } else if (_firmwareType == MAV_AUTOPILOT_GENERIC) {
         paramFile.setFileName(":/MockLink/GenericMockLink.params");
+    } else if (_firmwareType == MAV_AUTOPILOT_BETAFLIGHT) {
+        paramFile.setFileName(":/MockLink/BetaflightMockLink.params");
     } else {
         paramFile.setFileName(":/MockLink/PX4MockLink.params");
     }
@@ -675,16 +706,16 @@ void MockLink::_loadParams()
             paramValue = QVariant(valStr.toInt());
             break;
         case MAV_PARAM_TYPE_UINT16:
-            paramValue = QVariant((quint16)valStr.toUInt());
+            paramValue = QVariant((quint16) valStr.toUInt());
             break;
         case MAV_PARAM_TYPE_INT16:
-            paramValue = QVariant((qint16)valStr.toInt());
+            paramValue = QVariant((qint16) valStr.toInt());
             break;
         case MAV_PARAM_TYPE_UINT8:
-            paramValue = QVariant((quint8)valStr.toUInt());
+            paramValue = QVariant((quint8) valStr.toUInt());
             break;
         case MAV_PARAM_TYPE_INT8:
-            paramValue = QVariant((qint8)valStr.toUInt());
+            paramValue = QVariant((qint8) valStr.toUInt());
             break;
         default:
             qCCritical(MockLinkVerboseLog) << "Unknown type" << paramType;
@@ -699,8 +730,8 @@ void MockLink::_loadParams()
     }
 
     if (_hasNonDefaultParamComponent()) {
-        auto &values = _mapParamName2Value[_nonDefaultParamComponentId];
-        auto &types = _mapParamName2MavParamType[_nonDefaultParamComponentId];
+        auto& values = _mapParamName2Value[_nonDefaultParamComponentId];
+        auto& types = _mapParamName2MavParamType[_nonDefaultParamComponentId];
         values[QStringLiteral("CAN_TERMINATE")] = QVariant(static_cast<qint32>(0));
         types[QStringLiteral("CAN_TERMINATE")] = MAV_PARAM_TYPE_INT32;
         values[QLatin1StringView(_nonDefaultFailParam)] = QVariant(static_cast<qint32>(8));
@@ -710,7 +741,7 @@ void MockLink::_loadParams()
         values[QStringLiteral("OPTIONS")] = QVariant(static_cast<qint32>(0));
         types[QStringLiteral("OPTIONS")] = MAV_PARAM_TYPE_INT32;
         // Sort after the four above so their indices stay fixed for the shared-index failure mode
-        for (const char *name: {"TEMP1_ADDR", "TEMP1_TYPE", "TEMP2_ADDR", "TEMP2_TYPE", "TEMP3_ADDR", "TEMP3_TYPE", "UAVCAN_NODE_ID", "UAVCAN_RATE", "VOLT_MULT", "VOLT_PIN"}) {
+        for (const char* name : {"TEMP1_ADDR", "TEMP1_TYPE", "TEMP2_ADDR", "TEMP2_TYPE", "TEMP3_ADDR", "TEMP3_TYPE", "UAVCAN_NODE_ID", "UAVCAN_RATE", "VOLT_MULT", "VOLT_PIN"}) {
             values[QLatin1StringView(name)] = QVariant(static_cast<qint32>(0));
             types[QLatin1StringView(name)] = MAV_PARAM_TYPE_INT32;
         }
@@ -780,7 +811,7 @@ void MockLink::_resetParamsToDefaults()
 
     QHash<QString, QVariant> defaults;
     const QJsonArray parameters = doc.object().value(QStringLiteral("parameters")).toArray();
-    for (const QJsonValue &parameter : parameters) {
+    for (const QJsonValue& parameter : parameters) {
         const QJsonObject paramObject = parameter.toObject();
         if (paramObject.contains(QStringLiteral("default"))) {
             defaults[paramObject.value(QStringLiteral("name")).toString()] = paramObject.value(QStringLiteral("default")).toVariant();
@@ -790,7 +821,7 @@ void MockLink::_resetParamsToDefaults()
     for (auto compIt = _mapParamName2Value.begin(); compIt != _mapParamName2Value.end(); ++compIt) {
         const int compId = compIt.key();
         for (auto paramIt = compIt.value().begin(); paramIt != compIt.value().end(); ++paramIt) {
-            const QString &paramName = paramIt.key();
+            const QString& paramName = paramIt.key();
             if (!_resetSysAutostartOnParamReset && (paramName == QLatin1String("SYS_AUTOSTART"))) {
                 continue;
             }
@@ -836,22 +867,36 @@ void MockLink::_applyAPMFreshFlashState()
     // Compass and accel offsets to 0 (uncalibrated)
     _resetParamsToDefaults();
 
-    auto &paramMap = _mapParamName2Value[MAV_COMP_ID_AUTOPILOT1];
-    const auto &paramTypeMap = _mapParamName2MavParamType[MAV_COMP_ID_AUTOPILOT1];
+    auto& paramMap = _mapParamName2Value[MAV_COMP_ID_AUTOPILOT1];
+    const auto& paramTypeMap = _mapParamName2MavParamType[MAV_COMP_ID_AUTOPILOT1];
 
     // Set an integer param preserving the storage type used by _loadParams()
-    auto setIntParam = [&paramMap, &paramTypeMap](const QString &paramName, int value) {
+    auto setIntParam = [&paramMap, &paramTypeMap](const QString& paramName, int value) {
         if (!paramMap.contains(paramName)) {
             return;
         }
         switch (paramTypeMap.value(paramName)) {
-        case MAV_PARAM_TYPE_UINT32: paramMap[paramName] = QVariant(static_cast<quint32>(value)); break;
-        case MAV_PARAM_TYPE_INT32:  paramMap[paramName] = QVariant(value); break;
-        case MAV_PARAM_TYPE_UINT16: paramMap[paramName] = QVariant(static_cast<quint16>(value)); break;
-        case MAV_PARAM_TYPE_INT16:  paramMap[paramName] = QVariant(static_cast<qint16>(value)); break;
-        case MAV_PARAM_TYPE_UINT8:  paramMap[paramName] = QVariant(static_cast<quint8>(value)); break;
-        case MAV_PARAM_TYPE_INT8:   paramMap[paramName] = QVariant(static_cast<qint8>(value)); break;
-        default:                    paramMap[paramName] = QVariant(value); break;
+        case MAV_PARAM_TYPE_UINT32:
+            paramMap[paramName] = QVariant(static_cast<quint32>(value));
+            break;
+        case MAV_PARAM_TYPE_INT32:
+            paramMap[paramName] = QVariant(value);
+            break;
+        case MAV_PARAM_TYPE_UINT16:
+            paramMap[paramName] = QVariant(static_cast<quint16>(value));
+            break;
+        case MAV_PARAM_TYPE_INT16:
+            paramMap[paramName] = QVariant(static_cast<qint16>(value));
+            break;
+        case MAV_PARAM_TYPE_UINT8:
+            paramMap[paramName] = QVariant(static_cast<quint8>(value));
+            break;
+        case MAV_PARAM_TYPE_INT8:
+            paramMap[paramName] = QVariant(static_cast<qint8>(value));
+            break;
+        default:
+            paramMap[paramName] = QVariant(value);
+            break;
         }
     };
 
@@ -865,7 +910,7 @@ void MockLink::_applyAPMFreshFlashState()
         QStringLiteral("RCMAP_YAW"),
         QStringLiteral("RCMAP_THROTTLE"),
     };
-    for (const QString &mapParam : rcMapParams) {
+    for (const QString& mapParam : rcMapParams) {
         if (!paramMap.contains(mapParam)) {
             continue;
         }
@@ -884,15 +929,12 @@ void MockLink::_sendHeartBeat()
 
     mavlink_message_t msg{};
     (void) mavlink_msg_heartbeat_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        _vehicleType,       // MAV_TYPE
-        _firmwareType,      // MAV_AUTOPILOT
-        _mavBaseMode,       // MAV_MODE
-        _mavCustomMode,     // custom mode
-        mavState            // MAV_STATE
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        _vehicleType,    // MAV_TYPE
+        _firmwareType,   // MAV_AUTOPILOT
+        _mavBaseMode,    // MAV_MODE
+        _mavCustomMode,  // custom mode
+        mavState         // MAV_STATE
     );
     respondWithMavlinkMessage(msg);
 }
@@ -900,8 +942,8 @@ void MockLink::_sendHeartBeat()
 void MockLink::_sendCompanionHeartBeat()
 {
     mavlink_message_t msg{};
-    (void) mavlink_msg_heartbeat_pack_chan(_vehicleSystemId, _companionComponentId, _outgoingMavlinkChannel, &msg,
-                                           MAV_TYPE_ONBOARD_CONTROLLER, MAV_AUTOPILOT_INVALID, 0, 0, MAV_STATE_ACTIVE);
+    (void) mavlink_msg_heartbeat_pack_chan(
+        _vehicleSystemId, _companionComponentId, _outgoingMavlinkChannel, &msg, MAV_TYPE_ONBOARD_CONTROLLER, MAV_AUTOPILOT_INVALID, 0, 0, MAV_STATE_ACTIVE);
     respondWithMavlinkMessage(msg);
 }
 
@@ -914,35 +956,30 @@ void MockLink::_sendHighLatency2()
 
     mavlink_message_t msg{};
     (void) mavlink_msg_high_latency2_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        0,                          // timestamp
-        _vehicleType,               // MAV_TYPE
-        _firmwareType,              // MAV_AUTOPILOT
-        px4_cm.custom_mode_hl,      // custom_mode
-        static_cast<int32_t>(_vehicleLatitude * 1E7),
-        static_cast<int32_t>(_vehicleLongitude * 1E7),
-        static_cast<int16_t>(_vehicleAltitudeAMSL),
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        0,                                           // timestamp
+        _vehicleType,                                // MAV_TYPE
+        _firmwareType,                               // MAV_AUTOPILOT
+        px4_cm.custom_mode_hl,                       // custom_mode
+        static_cast<int32_t>(_vehicleLatitude * 1E7), static_cast<int32_t>(_vehicleLongitude * 1E7), static_cast<int16_t>(_vehicleAltitudeAMSL),
         static_cast<int16_t>(_vehicleAltitudeAMSL),  // target_altitude,
-        0,                          // heading
-        0,                          // target_heading
-        0,                          // target_distance
-        0,                          // throttle
-        0,                          // airspeed
-        0,                          // airspeed_sp
-        0,                          // groundspeed
-        0,                          // windspeed,
-        0,                          // wind_heading
-        UINT8_MAX,                  // eph not known
-        UINT8_MAX,                  // epv not known
-        0,                          // temperature_air
-        0,                          // climb_rate
-        -1,                         // battery, do not use?
-        0,                          // wp_num
-        0,                          // failure_flags
-        0, 0, 0                     // custom0, custom1, custom2
+        0,                                           // heading
+        0,                                           // target_heading
+        0,                                           // target_distance
+        0,                                           // throttle
+        0,                                           // airspeed
+        0,                                           // airspeed_sp
+        0,                                           // groundspeed
+        0,                                           // windspeed,
+        0,                                           // wind_heading
+        UINT8_MAX,                                   // eph not known
+        UINT8_MAX,                                   // epv not known
+        0,                                           // temperature_air
+        0,                                           // climb_rate
+        -1,                                          // battery, do not use?
+        0,                                           // wp_num
+        0,                                           // failure_flags
+        0, 0, 0                                      // custom0, custom1, custom2
     );
     respondWithMavlinkMessage(msg);
 }
@@ -953,8 +990,7 @@ void MockLink::_sendSysStatus()
     const bool prearmCheckEnabled = (prearmCheck & _prearmCheckEnabled) != 0;
     const bool prearmCheckPassed = (prearmCheck & _prearmCheckPassed) != 0;
     const uint32_t prearmCheckBit = prearmCheckEnabled ? static_cast<uint32_t>(MAV_SYS_STATUS_PREARM_CHECK) : 0;
-    const uint32_t sensorsHealth =
-        (prearmCheckEnabled && prearmCheckPassed) ? static_cast<uint32_t>(MAV_SYS_STATUS_PREARM_CHECK) : 0;
+    const uint32_t sensorsHealth = (prearmCheckEnabled && prearmCheckPassed) ? static_cast<uint32_t>(MAV_SYS_STATUS_PREARM_CHECK) : 0;
 
     mavlink_message_t msg{};
     (void) mavlink_msg_sys_status_pack_chan(
@@ -1012,46 +1048,32 @@ void MockLink::_sendBatteryStatus()
     rgVoltages[0] = rgVoltages[1] = rgVoltages[2] = 4200;
 
     (void) mavlink_msg_battery_status_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        1,                          // battery id
-        MAV_BATTERY_FUNCTION_ALL,
-        MAV_BATTERY_TYPE_LIPO,
-        2100,                       // temp cdegC
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        1,     // battery id
+        MAV_BATTERY_FUNCTION_ALL, MAV_BATTERY_TYPE_LIPO,
+        2100,  // temp cdegC
         rgVoltages,
-        600,                        // battery cA
-        100,                        // current consumed mAh
-        -1,                         // energy consumed not supported
-        _battery1PctRemaining,
-        _battery1TimeRemaining,
-        _battery1ChargeState,
-        rgVoltagesExtNone,
-        0, // MAV_BATTERY_MODE
-        0  // MAV_BATTERY_FAULT
+        600,   // battery cA
+        100,   // current consumed mAh
+        -1,    // energy consumed not supported
+        _battery1PctRemaining, _battery1TimeRemaining, _battery1ChargeState, rgVoltagesExtNone,
+        0,     // MAV_BATTERY_MODE
+        0      // MAV_BATTERY_FAULT
     );
     respondWithMavlinkMessage(msg);
 
     (void) mavlink_msg_battery_status_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        2,                          // battery id
-        MAV_BATTERY_FUNCTION_ALL,
-        MAV_BATTERY_TYPE_LIPO,
-        INT16_MAX,                  // temp cdegC
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        2,          // battery id
+        MAV_BATTERY_FUNCTION_ALL, MAV_BATTERY_TYPE_LIPO,
+        INT16_MAX,  // temp cdegC
         rgVoltagesNone,
-        600,                        // battery cA
-        100,                        // current consumed mAh
-        -1,                         // energy consumed not supported
-        _battery2PctRemaining,
-        _battery2TimeRemaining,
-        _battery2ChargeState,
-        rgVoltagesExtNone,
-        0, // MAV_BATTERY_MODE
-        0  // MAV_BATTERY_FAULT
+        600,        // battery cA
+        100,        // current consumed mAh
+        -1,         // energy consumed not supported
+        _battery2PctRemaining, _battery2TimeRemaining, _battery2ChargeState, rgVoltagesExtNone,
+        0,          // MAV_BATTERY_MODE
+        0           // MAV_BATTERY_FAULT
     );
     respondWithMavlinkMessage(msg);
 }
@@ -1069,26 +1091,10 @@ void MockLink::_sendNamedValueFloats()
     static constexpr char kCosName[10] = "cos_wave";
 
     mavlink_message_t msg{};
-    (void) mavlink_msg_named_value_float_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeBootMs,
-        kSinName,
-        sinVal
-    );
+    (void) mavlink_msg_named_value_float_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, timeBootMs, kSinName, sinVal);
     respondWithMavlinkMessage(msg);
 
-    (void) mavlink_msg_named_value_float_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeBootMs,
-        kCosName,
-        cosVal
-    );
+    (void) mavlink_msg_named_value_float_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, timeBootMs, kCosName, cosVal);
     respondWithMavlinkMessage(msg);
 }
 
@@ -1096,17 +1102,14 @@ void MockLink::_sendVibration()
 {
     mavlink_message_t msg{};
     (void) mavlink_msg_vibration_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        0,       // time_usec
-        50.5,    // vibration_x,
-        10.5,    // vibration_y,
-        60.0,    // vibration_z,
-        1,       // clipping_0
-        2,       // clipping_0
-        3        // clipping_0
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        0,     // time_usec
+        50.5,  // vibration_x,
+        10.5,  // vibration_y,
+        60.0,  // vibration_z,
+        1,     // clipping_0
+        2,     // clipping_0
+        3      // clipping_0
     );
     respondWithMavlinkMessage(msg);
 }
@@ -1116,12 +1119,7 @@ void MockLink::_sendDistanceSensors()
     // Simulated proximity sensor ring: one DISTANCE_SENSOR message per yaw orientation.
     // Two orientations are deliberately never sent so the UI shows sectors with no data.
     static constexpr MAV_SENSOR_ORIENTATION rgOrientations[] = {
-        MAV_SENSOR_ROTATION_NONE,
-        MAV_SENSOR_ROTATION_YAW_45,
-        MAV_SENSOR_ROTATION_YAW_90,
-        MAV_SENSOR_ROTATION_YAW_180,
-        MAV_SENSOR_ROTATION_YAW_270,
-        MAV_SENSOR_ROTATION_YAW_315,
+        MAV_SENSOR_ROTATION_NONE, MAV_SENSOR_ROTATION_YAW_45, MAV_SENSOR_ROTATION_YAW_90, MAV_SENSOR_ROTATION_YAW_180, MAV_SENSOR_ROTATION_YAW_270, MAV_SENSOR_ROTATION_YAW_315,
     };
 
     static constexpr uint16_t minDistanceCm = 20;
@@ -1137,28 +1135,20 @@ void MockLink::_sendDistanceSensors()
 
         mavlink_message_t msg{};
         (void) mavlink_msg_distance_sensor_pack_chan(
-            _vehicleSystemId,
-            _vehicleComponentId,
-            _outgoingMavlinkChannel,
-            &msg,
-            timeBootMs,
-            minDistanceCm,
-            maxDistanceCm,
-            currentDistanceCm,
-            MAV_DISTANCE_SENSOR_LASER,
-            static_cast<uint8_t>(i),        // id
+            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, timeBootMs, minDistanceCm, maxDistanceCm, currentDistanceCm, MAV_DISTANCE_SENSOR_LASER,
+            static_cast<uint8_t>(i),  // id
             rgOrientations[i],
-            255,                            // covariance - unknown
-            0.0f,                           // horizontal_fov - unknown
-            0.0f,                           // vertical_fov - unknown
-            quaternion,                     // valid only for MAV_SENSOR_ROTATION_CUSTOM
-            0                               // signal_quality - unknown
+            255,                      // covariance - unknown
+            0.0f,                     // horizontal_fov - unknown
+            0.0f,                     // vertical_fov - unknown
+            quaternion,               // valid only for MAV_SENSOR_ROTATION_CUSTOM
+            0                         // signal_quality - unknown
         );
         respondWithMavlinkMessage(msg);
     }
 }
 
-void MockLink::respondWithMavlinkMessage(const mavlink_message_t &msg)
+void MockLink::respondWithMavlinkMessage(const mavlink_message_t& msg)
 {
     if (!_commLost) {
         uint8_t buffer[MAVLINK_MAX_PACKET_LEN]{};
@@ -1180,13 +1170,13 @@ void MockLink::waitForWorkerIdle()
     (void) QMetaObject::invokeMethod(_worker, [] {}, Qt::BlockingQueuedConnection);
 }
 
-void MockLink::_writeBytes(const QByteArray &bytes)
+void MockLink::_writeBytes(const QByteArray& bytes)
 {
     // This prevents the responses to mavlink messages from being sent until the _writeBytes returns.
     emit writeBytesQueuedSignal(bytes);
 }
 
-void MockLink::_writeBytesQueued(const QByteArray &bytes)
+void MockLink::_writeBytesQueued(const QByteArray& bytes)
 {
     if (!_connected || !mavlinkChannelIsSet()) {
         qCDebug(MockLinkLog) << "Dropping queued bytes on disconnected/uninitialized mock link";
@@ -1207,13 +1197,13 @@ void MockLink::_writeBytesQueued(const QByteArray &bytes)
     emit bytesSent(this, bytes);
 }
 
-void MockLink::_handleIncomingNSHBytes(const char *bytes, int cBytes)
+void MockLink::_handleIncomingNSHBytes(const char* bytes, int cBytes)
 {
     Q_UNUSED(cBytes);
 
     // Drop back out of NSH
     if ((cBytes == 4) && (bytes[0] == '\r') && (bytes[1] == '\r') && (bytes[2] == '\r')) {
-        _inNSH  = false;
+        _inNSH = false;
         return;
     }
 
@@ -1229,7 +1219,7 @@ void MockLink::_handleIncomingNSHBytes(const char *bytes, int cBytes)
     }
 }
 
-void MockLink::_handleIncomingMavlinkBytes(const uint8_t *bytes, int cBytes)
+void MockLink::_handleIncomingMavlinkBytes(const uint8_t* bytes, int cBytes)
 {
     mavlink_message_t msg{};
     mavlink_status_t comm{};
@@ -1243,7 +1233,7 @@ void MockLink::_handleIncomingMavlinkBytes(const uint8_t *bytes, int cBytes)
         if (!_mavlinkV2Upgraded && !_stayMavlinkV1 && (msg.magic == MAVLINK_STX)) {
             // First v2 message from GCS: switch outgoing traffic to v2, same as ArduPilot does.
             _mavlinkV2Upgraded = true;
-            mavlink_status_t *const outgoingStatus = mavlink_get_channel_status(_outgoingMavlinkChannel);
+            mavlink_status_t* const outgoingStatus = mavlink_get_channel_status(_outgoingMavlinkChannel);
             outgoingStatus->flags &= ~MAVLINK_STATUS_FLAG_OUT_MAVLINK1;
             qCDebug(MockLinkLog) << "Received MAVLink v2 message from GCS, upgrading outgoing traffic to v2";
             // Earlier v1 telemetry was dropped by QGC: send the 1 Hz batch now rather than up to a second later
@@ -1255,18 +1245,22 @@ void MockLink::_handleIncomingMavlinkBytes(const uint8_t *bytes, int cBytes)
     }
 }
 
-void MockLink::_updateIncomingMessageCounts(const mavlink_message_t &msg)
+void MockLink::_updateIncomingMessageCounts(const mavlink_message_t& msg)
 {
     _receivedMavlinkMessageCountMap[msg.msgid]++;
     _lastReceivedMavlinkMessageMap[msg.msgid] = msg;
 
-    // Update command-specific counts if this is a COMMAND_LONG message
+    const auto recordCommand = [this, &msg](const auto& request) {
+        const auto command = static_cast<MAV_CMD>(request.command);
+        _receivedMavCommandCountMap[command]++;
+        _receivedMavCommandByCompCountMap[command][request.target_component]++;
+        _lastReceivedMavCommandMap[command] = msg;
+    };
+
     if (msg.msgid == MAVLINK_MSG_ID_COMMAND_LONG) {
         mavlink_command_long_t request{};
         mavlink_msg_command_long_decode(&msg, &request);
-
-        _receivedMavCommandCountMap[static_cast<MAV_CMD>(request.command)]++;
-        _receivedMavCommandByCompCountMap[static_cast<MAV_CMD>(request.command)][request.target_component]++;
+        recordCommand(request);
 
         if (request.command == MAV_CMD_REQUEST_MESSAGE) {
             _receivedRequestMessageCountMap[static_cast<uint32_t>(request.param1)]++;
@@ -1275,13 +1269,11 @@ void MockLink::_updateIncomingMessageCounts(const mavlink_message_t &msg)
     } else if (msg.msgid == MAVLINK_MSG_ID_COMMAND_INT) {
         mavlink_command_int_t request{};
         mavlink_msg_command_int_decode(&msg, &request);
-
-        _receivedMavCommandCountMap[static_cast<MAV_CMD>(request.command)]++;
-        _receivedMavCommandByCompCountMap[static_cast<MAV_CMD>(request.command)][request.target_component]++;
+        recordCommand(request);
     }
 }
 
-void MockLink::_handleIncomingMavlinkMsg(const mavlink_message_t &msg)
+void MockLink::_handleIncomingMavlinkMsg(const mavlink_message_t& msg)
 {
     _updateIncomingMessageCounts(msg);
 
@@ -1362,13 +1354,13 @@ void MockLink::_handleIncomingMavlinkMsg(const mavlink_message_t &msg)
     }
 }
 
-void MockLink::_handleHeartBeat(const mavlink_message_t &msg)
+void MockLink::_handleHeartBeat(const mavlink_message_t& msg)
 {
     Q_UNUSED(msg);
     qCDebug(MockLinkVerboseLog) << "Heartbeat";
 }
 
-void MockLink::_handleParamMapRC(const mavlink_message_t &msg)
+void MockLink::_handleParamMapRC(const mavlink_message_t& msg)
 {
     mavlink_param_map_rc_t paramMapRC{};
     mavlink_msg_param_map_rc_decode(&msg, &paramMapRC);
@@ -1376,7 +1368,13 @@ void MockLink::_handleParamMapRC(const mavlink_message_t &msg)
     const QString paramName(QString::fromLocal8Bit(paramMapRC.param_id, static_cast<int>(strnlen(paramMapRC.param_id, MAVLINK_MSG_PARAM_MAP_RC_FIELD_PARAM_ID_LEN))));
 
     if (paramMapRC.param_index == -1) {
-        qCDebug(MockLinkLog) << QStringLiteral("MockLink - PARAM_MAP_RC: param(%1) tuningID(%2) centerValue(%3) scale(%4) min(%5) max(%6)").arg(paramName).arg(paramMapRC.parameter_rc_channel_index).arg(paramMapRC.param_value0).arg(paramMapRC.scale).arg(paramMapRC.param_value_min).arg(paramMapRC.param_value_max);
+        qCDebug(MockLinkLog) << QStringLiteral("MockLink - PARAM_MAP_RC: param(%1) tuningID(%2) centerValue(%3) scale(%4) min(%5) max(%6)")
+                                    .arg(paramName)
+                                    .arg(paramMapRC.parameter_rc_channel_index)
+                                    .arg(paramMapRC.param_value0)
+                                    .arg(paramMapRC.scale)
+                                    .arg(paramMapRC.param_value_min)
+                                    .arg(paramMapRC.param_value_max);
     } else if (paramMapRC.param_index == -2) {
         qCDebug(MockLinkLog) << "MockLink - PARAM_MAP_RC: Clear tuningID" << paramMapRC.parameter_rc_channel_index;
     } else {
@@ -1384,7 +1382,7 @@ void MockLink::_handleParamMapRC(const mavlink_message_t &msg)
     }
 }
 
-void MockLink::_handleSetupSigning(const mavlink_message_t &msg)
+void MockLink::_handleSetupSigning(const mavlink_message_t& msg)
 {
     mavlink_setup_signing_t setupSigning{};
     mavlink_msg_setup_signing_decode(&msg, &setupSigning);
@@ -1424,7 +1422,7 @@ void MockLink::_handleSetupSigning(const mavlink_message_t &msg)
     qCDebug(MockLinkLog) << "Signing" << (_signingEnabled ? "enabled" : "disabled");
 }
 
-void MockLink::_handleSetMode(const mavlink_message_t &msg)
+void MockLink::_handleSetMode(const mavlink_message_t& msg)
 {
     mavlink_set_mode_t request{};
     mavlink_msg_set_mode_decode(&msg, &request);
@@ -1439,43 +1437,29 @@ void MockLink::_handleSetMode(const mavlink_message_t &msg)
     _mavCustomMode = request.custom_mode;
 }
 
-void MockLink::_handleManualControl(const mavlink_message_t &msg)
+void MockLink::_handleManualControl(const mavlink_message_t& msg)
 {
     mavlink_manual_control_t manualControl{};
     mavlink_msg_manual_control_decode(&msg, &manualControl);
 
     // INT16_MAX means "axis invalid/not provided" per MAVLink spec
-    const auto axisStr = [](int16_t v) -> QString {
-        return (v == INT16_MAX) ? QStringLiteral("invalid") : QString::number(v);
-    };
+    const auto axisStr = [](int16_t v) -> QString { return (v == INT16_MAX) ? QStringLiteral("invalid") : QString::number(v); };
     // Extension fields are only valid when the corresponding enabled_extensions bit is set
-    const auto extStr = [](int16_t v, bool enabled) -> QString {
-        return enabled ? QString::number(v) : QStringLiteral("disabled");
-    };
+    const auto extStr = [](int16_t v, bool enabled) -> QString { return enabled ? QString::number(v) : QStringLiteral("disabled"); };
 
     const uint8_t ext = manualControl.enabled_extensions;
 
     qCDebug(MockLinkVerboseLog).noquote()
         << "MANUAL_CONTROL"
-        << "target:"             << manualControl.target
-        << "x:"                  << axisStr(manualControl.x)
-        << "y:"                  << axisStr(manualControl.y)
-        << "z:"                  << axisStr(manualControl.z)
-        << "r:"                  << axisStr(manualControl.r)
-        << "buttons:"            << QStringLiteral("0x%1").arg(manualControl.buttons,  4, 16, QLatin1Char('0'))
-        << "buttons2:"           << QStringLiteral("0x%1").arg(manualControl.buttons2, 4, 16, QLatin1Char('0'))
-        << "enabled_extensions:" << QStringLiteral("0x%1").arg(ext, 2, 16, QLatin1Char('0'))
-        << "s(pitch):"           << extStr(manualControl.s,    ext & (1 << 0))
-        << "t(roll):"            << extStr(manualControl.t,    ext & (1 << 1))
-        << "aux1:"               << extStr(manualControl.aux1, ext & (1 << 2))
-        << "aux2:"               << extStr(manualControl.aux2, ext & (1 << 3))
-        << "aux3:"               << extStr(manualControl.aux3, ext & (1 << 4))
-        << "aux4:"               << extStr(manualControl.aux4, ext & (1 << 5))
-        << "aux5:"               << extStr(manualControl.aux5, ext & (1 << 6))
-        << "aux6:"               << extStr(manualControl.aux6, ext & (1 << 7));
+        << "target:" << manualControl.target << "x:" << axisStr(manualControl.x) << "y:" << axisStr(manualControl.y) << "z:" << axisStr(manualControl.z)
+        << "r:" << axisStr(manualControl.r) << "buttons:" << QStringLiteral("0x%1").arg(manualControl.buttons, 4, 16, QLatin1Char('0')) << "buttons2:"
+        << QStringLiteral("0x%1").arg(manualControl.buttons2, 4, 16, QLatin1Char('0')) << "enabled_extensions:" << QStringLiteral("0x%1").arg(ext, 2, 16, QLatin1Char('0'))
+        << "s(pitch):" << extStr(manualControl.s, ext & (1 << 0)) << "t(roll):" << extStr(manualControl.t, ext & (1 << 1)) << "aux1:" << extStr(manualControl.aux1, ext & (1 << 2))
+        << "aux2:" << extStr(manualControl.aux2, ext & (1 << 3)) << "aux3:" << extStr(manualControl.aux3, ext & (1 << 4)) << "aux4:" << extStr(manualControl.aux4, ext & (1 << 5))
+        << "aux5:" << extStr(manualControl.aux5, ext & (1 << 6)) << "aux6:" << extStr(manualControl.aux6, ext & (1 << 7));
 }
 
-void MockLink::_handleRCChannelsOverride(const mavlink_message_t &msg)
+void MockLink::_handleRCChannelsOverride(const mavlink_message_t& msg)
 {
     mavlink_rc_channels_override_t override{};
     mavlink_msg_rc_channels_override_decode(&msg, &override);
@@ -1484,11 +1468,9 @@ void MockLink::_handleRCChannelsOverride(const mavlink_message_t &msg)
     //   Channels 1-8:  UINT16_MAX = ignore (no state change), 0 = release back to RC radio
     //   Channels 9-18: UINT16_MAX or 0 = ignore,              UINT16_MAX-1 = release back to RC radio
     const uint16_t rawValues[18] = {
-        override.chan1_raw,  override.chan2_raw,  override.chan3_raw,  override.chan4_raw,
-        override.chan5_raw,  override.chan6_raw,  override.chan7_raw,  override.chan8_raw,
-        override.chan9_raw,  override.chan10_raw, override.chan11_raw, override.chan12_raw,
-        override.chan13_raw, override.chan14_raw, override.chan15_raw, override.chan16_raw,
-        override.chan17_raw, override.chan18_raw,
+        override.chan1_raw,  override.chan2_raw,  override.chan3_raw,  override.chan4_raw,  override.chan5_raw,  override.chan6_raw,
+        override.chan7_raw,  override.chan8_raw,  override.chan9_raw,  override.chan10_raw, override.chan11_raw, override.chan12_raw,
+        override.chan13_raw, override.chan14_raw, override.chan15_raw, override.chan16_raw, override.chan17_raw, override.chan18_raw,
     };
 
     bool anyChange = false;
@@ -1499,7 +1481,7 @@ void MockLink::_handleRCChannelsOverride(const mavlink_message_t &msg)
         RCChannelOverride::State newState;
         if (isExtended) {
             if (raw == 0 || raw == UINT16_MAX) {
-                continue; // ignore — no change to this channel's state
+                continue;  // ignore — no change to this channel's state
             } else if (raw == static_cast<uint16_t>(UINT16_MAX - 1)) {
                 newState = RCChannelOverride::State::Released;
             } else {
@@ -1507,7 +1489,7 @@ void MockLink::_handleRCChannelsOverride(const mavlink_message_t &msg)
             }
         } else {
             if (raw == UINT16_MAX) {
-                continue; // ignore — no change to this channel's state
+                continue;  // ignore — no change to this channel's state
             } else if (raw == 0) {
                 newState = RCChannelOverride::State::Released;
             } else {
@@ -1515,18 +1497,21 @@ void MockLink::_handleRCChannelsOverride(const mavlink_message_t &msg)
             }
         }
 
-        RCChannelOverride &ch = _rcChannelOverrides[i];
+        RCChannelOverride& ch = _rcChannelOverrides[i];
         if (ch.state == newState) {
             continue;
         }
 
         anyChange = true;
 
-        const auto stateLabel = [](RCChannelOverride::State s) -> const char * {
+        const auto stateLabel = [](RCChannelOverride::State s) -> const char* {
             switch (s) {
-            case RCChannelOverride::State::Ignore:      return "ignore";
-            case RCChannelOverride::State::Released:    return "released";
-            case RCChannelOverride::State::Overridden:  return "overridden";
+            case RCChannelOverride::State::Ignore:
+                return "ignore";
+            case RCChannelOverride::State::Released:
+                return "released";
+            case RCChannelOverride::State::Overridden:
+                return "overridden";
             }
             return "unknown";
         };
@@ -1557,10 +1542,9 @@ void MockLink::_handleRCChannelsOverride(const mavlink_message_t &msg)
     }
 }
 
-void MockLink::_setParamFloatUnionIntoMap(int componentId, const QString &paramName, float paramFloat)
+void MockLink::_setParamFloatUnionIntoMap(int componentId, const QString& paramName, float paramFloat)
 {
-    if (!_mapParamName2Value.contains(componentId) || !_mapParamName2Value[componentId].contains(paramName) ||
-        !_mapParamName2MavParamType.contains(componentId) ||
+    if (!_mapParamName2Value.contains(componentId) || !_mapParamName2Value[componentId].contains(paramName) || !_mapParamName2MavParamType.contains(componentId) ||
         !_mapParamName2MavParamType[componentId].contains(paramName)) {
         qCWarning(MockLinkLog) << "Cannot update unknown mock parameter" << componentId << paramName;
         return;
@@ -1602,17 +1586,16 @@ void MockLink::_setParamFloatUnionIntoMap(int componentId, const QString &paramN
     _mapParamName2Value[componentId][paramName] = paramVariant;
 }
 
-void MockLink::setMockParamValue(int componentId, const QString &paramName, float value)
+void MockLink::setMockParamValue(int componentId, const QString& paramName, float value)
 {
     mavlink_param_union_t valueUnion{};
     valueUnion.param_float = value;
     _setParamFloatUnionIntoMap(componentId, paramName, valueUnion.param_float);
 }
 
-float MockLink::_floatUnionForParam(int componentId, const QString &paramName)
+float MockLink::_floatUnionForParam(int componentId, const QString& paramName)
 {
-    if (!_mapParamName2Value.contains(componentId) || !_mapParamName2Value[componentId].contains(paramName) ||
-        !_mapParamName2MavParamType.contains(componentId) ||
+    if (!_mapParamName2Value.contains(componentId) || !_mapParamName2Value[componentId].contains(paramName) || !_mapParamName2MavParamType.contains(componentId) ||
         !_mapParamName2MavParamType[componentId].contains(paramName)) {
         qCWarning(MockLinkLog) << "Cannot read unknown mock parameter" << componentId << paramName;
         return qQNaN();
@@ -1663,9 +1646,9 @@ float MockLink::_floatUnionForParam(int componentId, const QString &paramName)
         break;
     case MAV_PARAM_TYPE_INT8:
         if (_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) {
-            valueUnion.param_float = (unsigned char)paramVar.toChar().toLatin1();
+            valueUnion.param_float = (unsigned char) paramVar.toChar().toLatin1();
         } else {
-            valueUnion.param_int8 = (unsigned char)paramVar.toChar().toLatin1();
+            valueUnion.param_int8 = (unsigned char) paramVar.toChar().toLatin1();
         }
         break;
     default:
@@ -1695,7 +1678,7 @@ uint32_t MockLink::_computeParamHash(int componentId) const
                 qCWarning(MockLinkLog) << "Unable to parse parameter metadata for volatile param list:" << parseError.errorString();
             }
             const QJsonArray parameters = doc.object().value(QStringLiteral("parameters")).toArray();
-            for (const QJsonValue &parameter : parameters) {
+            for (const QJsonValue& parameter : parameters) {
                 const QJsonObject paramObject = parameter.toObject();
                 if (paramObject.value(QStringLiteral("volatile")).toBool()) {
                     volatiles.insert(paramObject.value(QStringLiteral("name")).toString());
@@ -1711,16 +1694,16 @@ uint32_t MockLink::_computeParamHash(int componentId) const
     const QMap<QString, QVariant> params = _mapParamName2Value.value(componentId);
     const QMap<QString, MAV_PARAM_TYPE> paramTypes = _mapParamName2MavParamType.value(componentId);
     for (auto it = params.constBegin(); it != params.constEnd(); ++it) {
-        const QString &name = it.key();
+        const QString& name = it.key();
         if (volatileParams.contains(name)) {
             continue;
         }
-        const QVariant &value = it.value();
+        const QVariant& value = it.value();
         const MAV_PARAM_TYPE mavType = paramTypes.value(name);
         const FactMetaData::ValueType_t factType = ParameterManager::mavTypeToFactType(mavType);
 
-        crc = QGC::crc32(reinterpret_cast<const uint8_t *>(qPrintable(name)), name.length(), crc);
-        crc = QGC::crc32(static_cast<const uint8_t *>(value.constData()), FactMetaData::typeToSize(factType), crc);
+        crc = QGC::crc32(reinterpret_cast<const uint8_t*>(qPrintable(name)), name.length(), crc);
+        crc = QGC::crc32(static_cast<const uint8_t*>(value.constData()), FactMetaData::typeToSize(factType), crc);
     }
     return crc;
 }
@@ -1738,7 +1721,7 @@ bool MockLink::_hasNonDefaultParamComponent() const
     }
 }
 
-bool MockLink::_shouldSkipParamSend(int componentId, const QString &paramName, int paramIndex) const
+bool MockLink::_shouldSkipParamSend(int componentId, const QString& paramName, int paramIndex) const
 {
     switch (_failureMode) {
     case MockConfiguration::FailMissingParamOnInitialRequest:
@@ -1756,7 +1739,7 @@ bool MockLink::_shouldSkipParamSend(int componentId, const QString &paramName, i
     }
 }
 
-bool MockLink::_shouldSkipParamRead(int componentId, const QString &paramName, int paramIndex)
+bool MockLink::_shouldSkipParamRead(int componentId, const QString& paramName, int paramIndex)
 {
     switch (_failureMode) {
     case MockConfiguration::FailMissingParamOnAllRequests:
@@ -1781,7 +1764,7 @@ bool MockLink::_shouldSkipParamRead(int componentId, const QString &paramName, i
     }
 }
 
-void MockLink::_handleParamRequestList(const mavlink_message_t &msg)
+void MockLink::_handleParamRequestList(const mavlink_message_t& msg)
 {
     if (_failureMode == MockConfiguration::FailParamNoResponseToRequestList) {
         return;
@@ -1860,15 +1843,9 @@ void MockLink::_paramRequestListWorker()
 
             mavlink_message_t responseMsg{};
             (void) mavlink_msg_param_value_pack_chan(
-                _vehicleSystemId,
-                componentId,
-                _outgoingMavlinkChannel,
-                &responseMsg,
-                paramId,
-                valueUnion.param_float,
-                MAV_PARAM_TYPE_UINT32,
-                0,      // param_count: 0 to avoid affecting ParameterManager's count tracking
-                -1      // param_index: -1 signals this is a virtual/out-of-band parameter
+                _vehicleSystemId, componentId, _outgoingMavlinkChannel, &responseMsg, paramId, valueUnion.param_float, MAV_PARAM_TYPE_UINT32,
+                0,  // param_count: 0 to avoid affecting ParameterManager's count tracking
+                -1  // param_index: -1 signals this is a virtual/out-of-band parameter
             );
             respondWithMavlinkMessage(responseMsg);
             return;
@@ -1888,7 +1865,7 @@ void MockLink::_paramRequestListWorker()
         return;
     }
 
-    const QString &paramName = _paramRequestListParamNames.at(_currentParamRequestListParamIndex);
+    const QString& paramName = _paramRequestListParamNames.at(_currentParamRequestListParamIndex);
 
     if (_shouldSkipParamSend(componentId, paramName, _currentParamRequestListParamIndex)) {
         qCDebug(MockLinkLog) << "Skipping param send:" << paramName;
@@ -1896,8 +1873,7 @@ void MockLink::_paramRequestListWorker()
         char paramId[MAVLINK_MSG_ID_PARAM_VALUE_LEN]{};
         mavlink_message_t responseMsg{};
 
-        if (!_mapParamName2Value[componentId].contains(paramName) ||
-            !_mapParamName2MavParamType[componentId].contains(paramName) ||
+        if (!_mapParamName2Value[componentId].contains(paramName) || !_mapParamName2MavParamType[componentId].contains(paramName) ||
             paramName.length() > MAVLINK_MSG_ID_PARAM_VALUE_LEN) {
             qCWarning(MockLinkLog) << "Cannot stream invalid mock parameter" << componentId << paramName;
             _currentParamRequestListComponentIndex = -1;
@@ -1914,14 +1890,14 @@ void MockLink::_paramRequestListWorker()
 
         (void) mavlink_msg_param_value_pack_chan(
             _vehicleSystemId,
-            componentId,                                   // component id
+            componentId,                                  // component id
             _outgoingMavlinkChannel,
-            &responseMsg,                                  // Outgoing message
-            paramId,                                       // Parameter name
-            _floatUnionForParam(componentId, paramName),   // Parameter value
-            paramType,                                     // MAV_PARAM_TYPE
-            cParameters,                                   // Total number of parameters
-            _currentParamRequestListParamIndex             // Index of this parameter
+            &responseMsg,                                 // Outgoing message
+            paramId,                                      // Parameter name
+            _floatUnionForParam(componentId, paramName),  // Parameter value
+            paramType,                                    // MAV_PARAM_TYPE
+            cParameters,                                  // Total number of parameters
+            _currentParamRequestListParamIndex            // Index of this parameter
         );
         respondWithMavlinkMessage(responseMsg);
     }
@@ -1930,7 +1906,7 @@ void MockLink::_paramRequestListWorker()
     ++_currentParamRequestListParamIndex;
 }
 
-void MockLink::_handleParamSet(const mavlink_message_t &msg)
+void MockLink::_handleParamSet(const mavlink_message_t& msg)
 {
     mavlink_param_set_t request{};
     mavlink_msg_param_set_decode(&msg, &request);
@@ -1970,18 +1946,16 @@ void MockLink::_handleParamSet(const mavlink_message_t &msg)
         return;
     }
     const QString paramName = QString::fromLatin1(paramId);
-    const bool px4UnusedParam = !_mapParamName2Value[componentId].contains(paramId) &&
-                                (componentId == MAV_COMP_ID_AUTOPILOT1) && _px4UnusedParams.contains(paramName);
+    const bool px4UnusedParam = !_mapParamName2Value[componentId].contains(paramId) && (componentId == MAV_COMP_ID_AUTOPILOT1) && _px4UnusedParams.contains(paramName);
     if (!px4UnusedParam && !_mapParamName2Value[componentId].contains(paramId)) {
         qCDebug(MockLinkLog) << "_handleParamSet unknown param, rejecting with PARAM_ERROR - componentId:" << componentId << "param:" << paramId;
         _sendParamError(componentId, paramId, -1, MAV_PARAM_ERROR_DOES_NOT_EXIST);
         return;
     }
-    const MAV_PARAM_TYPE paramType =
-        px4UnusedParam ? MAV_PARAM_TYPE_INT32 : _mapParamName2MavParamType[componentId][paramId];
+    const MAV_PARAM_TYPE paramType = px4UnusedParam ? MAV_PARAM_TYPE_INT32 : _mapParamName2MavParamType[componentId][paramId];
     if (request.param_type != paramType) {
-        qCDebug(MockLinkLog) << "_handleParamSet type mismatch, rejecting with PARAM_ERROR - param:" << paramId
-                             << "requested type:" << request.param_type << "actual type:" << paramType;
+        qCDebug(MockLinkLog) << "_handleParamSet type mismatch, rejecting with PARAM_ERROR - param:" << paramId << "requested type:" << request.param_type
+                             << "actual type:" << paramType;
         _sendParamError(componentId, paramId, -1, MAV_PARAM_ERROR_TYPE_MISMATCH);
         return;
     }
@@ -2000,9 +1974,7 @@ void MockLink::_handleParamSet(const mavlink_message_t &msg)
 
     if (_paramSetFailureMode == FailParamSetParamError) {
         qCDebug(MockLinkLog) << "Param set failure: PARAM_ERROR" << paramId;
-        _sendParamError(componentId, paramId,
-                        _mapParamName2Value[componentId].keys().indexOf(paramId),
-                        MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE);
+        _sendParamError(componentId, paramId, _mapParamName2Value[componentId].keys().indexOf(paramId), MAV_PARAM_ERROR_VALUE_OUT_OF_RANGE);
         return;
     }
 
@@ -2020,19 +1992,19 @@ void MockLink::_handleParamSet(const mavlink_message_t &msg)
     mavlink_message_t responseMsg;
     mavlink_msg_param_value_pack_chan(
         _vehicleSystemId,
-        componentId,                                               // component id
+        componentId,                                              // component id
         _outgoingMavlinkChannel,
-        &responseMsg,                                              // Outgoing message
-        paramId,                                                   // Parameter name
-        request.param_value,                                       // Send same value back
-        request.param_type,                                        // Send same type back
-        _mapParamName2Value[componentId].count(),                  // Total number of parameters
-        _mapParamName2Value[componentId].keys().indexOf(paramId)   // Index of this parameter
+        &responseMsg,                                             // Outgoing message
+        paramId,                                                  // Parameter name
+        request.param_value,                                      // Send same value back
+        request.param_type,                                       // Send same type back
+        _mapParamName2Value[componentId].count(),                 // Total number of parameters
+        _mapParamName2Value[componentId].keys().indexOf(paramId)  // Index of this parameter
     );
     respondWithMavlinkMessage(responseMsg);
 }
 
-void MockLink::_handleParamRequestRead(const mavlink_message_t &msg)
+void MockLink::_handleParamRequestRead(const mavlink_message_t& msg)
 {
     mavlink_message_t responseMsg{};
     mavlink_param_request_read_t request{};
@@ -2048,24 +2020,13 @@ void MockLink::_handleParamRequestRead(const mavlink_message_t &msg)
             return;
         }
 
-        const int hashComponentId = _mapParamName2Value.contains(MAV_COMP_ID_AUTOPILOT1)
-            ? MAV_COMP_ID_AUTOPILOT1
-            : _mapParamName2Value.keys().first();
+        const int hashComponentId = _mapParamName2Value.contains(MAV_COMP_ID_AUTOPILOT1) ? MAV_COMP_ID_AUTOPILOT1 : _mapParamName2Value.keys().first();
 
         mavlink_param_union_t valueUnion{};
         valueUnion.type = MAV_PARAM_TYPE_UINT32;
         valueUnion.param_uint32 = _computeParamHash(hashComponentId);
         (void) mavlink_msg_param_value_pack_chan(
-            _vehicleSystemId,
-            hashComponentId,
-            _outgoingMavlinkChannel,
-            &responseMsg,
-            request.param_id,
-            valueUnion.param_float,
-            MAV_PARAM_TYPE_UINT32,
-            0,
-            -1
-        );
+            _vehicleSystemId, hashComponentId, _outgoingMavlinkChannel, &responseMsg, request.param_id, valueUnion.param_float, MAV_PARAM_TYPE_UINT32, 0, -1);
         respondWithMavlinkMessage(responseMsg);
         return;
     }
@@ -2107,10 +2068,8 @@ void MockLink::_handleParamRequestRead(const mavlink_message_t &msg)
     }
 
     // By-name requests only, where paramName is the requested name
-    const bool px4UnusedParam =
-        (request.param_index == -1) && (componentId == MAV_COMP_ID_AUTOPILOT1) && _px4UnusedParams.contains(paramName);
-    if (!px4UnusedParam && (!_mapParamName2Value[componentId].contains(paramId) ||
-                            !_mapParamName2MavParamType[componentId].contains(paramId))) {
+    const bool px4UnusedParam = (request.param_index == -1) && (componentId == MAV_COMP_ID_AUTOPILOT1) && _px4UnusedParams.contains(paramName);
+    if (!px4UnusedParam && (!_mapParamName2Value[componentId].contains(paramId) || !_mapParamName2MavParamType[componentId].contains(paramId))) {
         // Real firmware rejects a read of a parameter it doesn't know about (e.g. QGC
         // refreshing a param after a failed PARAM_SET for a param not on the vehicle)
         qCDebug(MockLinkLog) << "_handleParamRequestRead unknown param, rejecting with PARAM_ERROR - componentId:" << componentId << "param:" << paramId;
@@ -2148,14 +2107,14 @@ void MockLink::_handleParamRequestRead(const mavlink_message_t &msg)
 
     (void) mavlink_msg_param_value_pack_chan(
         _vehicleSystemId,
-        componentId,                                               // component id
+        componentId,                                              // component id
         _outgoingMavlinkChannel,
-        &responseMsg,                                              // Outgoing message
-        paramId,                                                   // Parameter name
-        _floatUnionForParam(componentId, paramId),                 // Parameter value
-        _mapParamName2MavParamType[componentId][paramId],          // Parameter type
-        _mapParamName2Value[componentId].count(),                  // Total number of parameters
-        _mapParamName2Value[componentId].keys().indexOf(paramId)   // Index of this parameter
+        &responseMsg,                                             // Outgoing message
+        paramId,                                                  // Parameter name
+        _floatUnionForParam(componentId, paramId),                // Parameter value
+        _mapParamName2MavParamType[componentId][paramId],         // Parameter type
+        _mapParamName2Value[componentId].count(),                 // Total number of parameters
+        _mapParamName2Value[componentId].keys().indexOf(paramId)  // Index of this parameter
     );
     respondWithMavlinkMessage(responseMsg);
 }
@@ -2170,8 +2129,7 @@ void MockLink::_sendPX4UnusedParamValue(const QString& paramName)
 
     // Like PX4, an unused parameter has no index in the parameter list
     mavlink_message_t responseMsg{};
-    (void) mavlink_msg_param_value_pack_chan(_vehicleSystemId, MAV_COMP_ID_AUTOPILOT1, _outgoingMavlinkChannel,
-                                             &responseMsg, paramId, valueUnion.param_float, MAV_PARAM_TYPE_INT32,
+    (void) mavlink_msg_param_value_pack_chan(_vehicleSystemId, MAV_COMP_ID_AUTOPILOT1, _outgoingMavlinkChannel, &responseMsg, paramId, valueUnion.param_float, MAV_PARAM_TYPE_INT32,
                                              _mapParamName2Value[MAV_COMP_ID_AUTOPILOT1].count(), -1);
     respondWithMavlinkMessage(responseMsg);
 }
@@ -2184,32 +2142,23 @@ QVariant MockLink::paramValue(int componentId, const QString& paramName) const
     return _mapParamName2Value.value(componentId).value(paramName);
 }
 
-void MockLink::_sendParamError(int componentId, const char *paramId, int16_t paramIndex, uint8_t errorCode)
+void MockLink::_sendParamError(int componentId, const char* paramId, int16_t paramIndex, uint8_t errorCode)
 {
     mavlink_message_t responseMsg{};
     char paramIdBuf[MAVLINK_MSG_PARAM_ERROR_FIELD_PARAM_ID_LEN + 1] = {};
     (void) strncpy(paramIdBuf, paramId, MAVLINK_MSG_PARAM_ERROR_FIELD_PARAM_ID_LEN);
 
-    (void) mavlink_msg_param_error_pack_chan(
-        _vehicleSystemId,
-        static_cast<uint8_t>(componentId),
-        _outgoingMavlinkChannel,
-        &responseMsg,
-        MAVLinkProtocol::instance()->getSystemId(),
-        MAVLinkProtocol::getComponentId(),
-        paramIdBuf,
-        paramIndex,
-        errorCode
-    );
+    (void) mavlink_msg_param_error_pack_chan(_vehicleSystemId, static_cast<uint8_t>(componentId), _outgoingMavlinkChannel, &responseMsg, MAVLinkProtocol::instance()->getSystemId(),
+                                             MAVLinkProtocol::getComponentId(), paramIdBuf, paramIndex, errorCode);
     respondWithMavlinkMessage(responseMsg);
 }
 
-void MockLink::_handleFTP(const mavlink_message_t &msg)
+void MockLink::_handleFTP(const mavlink_message_t& msg)
 {
     _mockLinkFTP->mavlinkMessageReceived(msg);
 }
 
-void MockLink::_handleInProgressCommandLong(const mavlink_command_long_t &request)
+void MockLink::_handleInProgressCommandLong(const mavlink_command_long_t& request)
 {
     uint8_t commandResult = MAV_RESULT_UNSUPPORTED;
 
@@ -2229,12 +2178,7 @@ void MockLink::_handleInProgressCommandLong(const mavlink_command_long_t &reques
 
     mavlink_message_t commandAck{};
     (void) mavlink_msg_command_ack_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &commandAck,
-        request.command,
-        MAV_RESULT_IN_PROGRESS,
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &commandAck, request.command, MAV_RESULT_IN_PROGRESS,
         1,  // progress
         0,  // result_param2
         0,  // target_system
@@ -2244,12 +2188,7 @@ void MockLink::_handleInProgressCommandLong(const mavlink_command_long_t &reques
 
     if (request.command != MockLink::MAV_CMD_MOCKLINK_RESULT_IN_PROGRESS_NO_ACK) {
         (void) mavlink_msg_command_ack_pack_chan(
-            _vehicleSystemId,
-            _vehicleComponentId,
-            _outgoingMavlinkChannel,
-            &commandAck,
-            request.command,
-            commandResult,
+            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &commandAck, request.command, commandResult,
             0,  // progress
             0,  // result_param2
             0,  // target_system
@@ -2259,22 +2198,18 @@ void MockLink::_handleInProgressCommandLong(const mavlink_command_long_t &reques
     }
 }
 
-void MockLink::_handleCommandLongSetMessageInterval(const mavlink_command_long_t &request, bool &accepted)
+void MockLink::_handleCommandLongSetMessageInterval(const mavlink_command_long_t& request, bool& accepted)
 {
     // Accept only the message IDs that MAVLinkStreamConfig requests for PID tuning.
     // Anything else gets MAV_RESULT_UNSUPPORTED so unit tests will catch unexpected usage.
     static const QSet<int> kPidTuningMessageIds = {
-        MAVLINK_MSG_ID_ATTITUDE_QUATERNION,
-        MAVLINK_MSG_ID_ATTITUDE_TARGET,
-        MAVLINK_MSG_ID_LOCAL_POSITION_NED,
-        MAVLINK_MSG_ID_POSITION_TARGET_LOCAL_NED,
-        MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT,
-        MAVLINK_MSG_ID_VFR_HUD,
+        MAVLINK_MSG_ID_ATTITUDE_QUATERNION,       MAVLINK_MSG_ID_ATTITUDE_TARGET,       MAVLINK_MSG_ID_LOCAL_POSITION_NED,
+        MAVLINK_MSG_ID_POSITION_TARGET_LOCAL_NED, MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT, MAVLINK_MSG_ID_VFR_HUD,
     };
     accepted = kPidTuningMessageIds.contains(static_cast<int>(request.param1));
 }
 
-void MockLink::_handleCommandLong(const mavlink_message_t &msg)
+void MockLink::_handleCommandLong(const mavlink_message_t& msg)
 {
     static bool firstCmdUser3 = true;
     static bool firstCmdUser4 = true;
@@ -2307,12 +2242,29 @@ void MockLink::_handleCommandLong(const mavlink_message_t &msg)
     case MAV_CMD_MISSION_START:
         commandResult = MAV_RESULT_ACCEPTED;
         break;
-    case MAV_CMD_PREFLIGHT_CALIBRATION:
-        _handlePreFlightCalibration(request);
+    case MAV_CMD_DO_PAUSE_CONTINUE:  // Unit test support: lets tests verify how firmware plugins pause
+    case MAV_CMD_DO_CHANGE_SPEED:
         commandResult = MAV_RESULT_ACCEPTED;
         break;
+    case MAV_CMD_PREFLIGHT_CALIBRATION: {
+        // PX4's commander rejects every calibration command while one runs, a cancel included, while the running
+        // calibration takes the cancel. Real PX4 acks both ways; the rejection is the case the GCS must tolerate.
+        const bool px4Busy = (_firmwareType == MAV_AUTOPILOT_PX4) && _mockLinkPX4Calibration->calibrationActive();
+        const bool cancelRequest = (request.param1 == 0) && (request.param2 == 0) && (request.param3 == 0) && (request.param4 == 0) && (request.param5 == 0) &&
+            (request.param6 == 0) && (request.param7 == 0);
+        commandResult = px4Busy ? MAV_RESULT_TEMPORARILY_REJECTED : MAV_RESULT_ACCEPTED;
+        // A rejected start does nothing, so it cannot replace the calibration which is running
+        if (!px4Busy || cancelRequest) {
+            _handlePreFlightCalibration(request);
+        }
+        break;
+    }
     case MAV_CMD_DO_MOTOR_TEST:
-        commandResult = MAV_RESULT_ACCEPTED;
+        commandResult = _motorTestRejected ? MAV_RESULT_DENIED : MAV_RESULT_ACCEPTED;
+        break;
+    case MAV_CMD_FIXED_MAG_CAL_YAW:
+        // PX4 large vehicle compass calibration: the tests send the result as a status text
+        commandResult = _largeVehicleCalibrationRejected ? MAV_RESULT_TEMPORARILY_REJECTED : MAV_RESULT_ACCEPTED;
         break;
     case MAV_CMD_DO_START_MAG_CAL:
         // APM onboard compass calibration: start sending MAG_CAL_PROGRESS then MAG_CAL_REPORT.
@@ -2323,7 +2275,7 @@ void MockLink::_handleCommandLong(const mavlink_message_t &msg)
                 commandResult = MAV_RESULT_FAILED;
             } else {
                 QMutexLocker locker(&_apmCompassCalMutex);
-                _apmCompassCalProgress  = 0;
+                _apmCompassCalProgress = 0;
                 _apmCompassCalTickCount = 0;
                 commandResult = MAV_RESULT_ACCEPTED;
             }
@@ -2348,24 +2300,43 @@ void MockLink::_handleCommandLong(const mavlink_message_t &msg)
         }
         break;
     case MAV_CMD_PREFLIGHT_STORAGE:
+        if (_storageCommandNoAck) {
+            return;
+        }
         if (static_cast<int>(request.param1) == 2) {
             // Reset all parameters to firmware defaults (unit test support)
             _resetParamsToDefaults();
         }
         commandResult = MAV_RESULT_ACCEPTED;
         break;
-    case MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN:
+    case MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN: {
+        emit rebootShutdownCommandReceived(request.param1, request.param2, request.param3, request.param4);
+        const bool romBootloader = static_cast<int>(request.param1) == REBOOT_SHUTDOWN_ACTION_REBOOT_TO_ROM_BOOTLOADER;
+        // clang-format off
+        const bool romBootloaderLegacy = (request.param1 == VehicleTypes::kApmLegacyRomBootloaderParam1) &&
+                                         (request.param2 == VehicleTypes::kApmLegacyRomBootloaderParam2) &&
+                                         (request.param3 == VehicleTypes::kApmLegacyRomBootloaderParam3) &&
+                                         (request.param4 == VehicleTypes::kApmLegacyRomBootloaderParam4);
+        // clang-format on
+        if (romBootloader || romBootloaderLegacy) {
+            const std::optional<MAV_RESULT> result = romBootloader ? _rebootToRomBootloaderResult : _rebootToRomBootloaderLegacyResult;
+            if (!result) {
+                return;
+            }
+            commandResult = *result;
+            break;
+        }
         // Unit test support: accept the reboot command so tests can exercise
         // flows which restart the vehicle (e.g. airframe Apply and Restart).
         // The actual reboot is not simulated.
         commandResult = MAV_RESULT_ACCEPTED;
         break;
+    }
     case MAV_CMD_REQUEST_AUTOPILOT_CAPABILITIES:
         commandResult = MAV_RESULT_ACCEPTED;
         _respondWithAutopilotVersion();
         break;
-    case MAV_CMD_REQUEST_MESSAGE:
-    {
+    case MAV_CMD_REQUEST_MESSAGE: {
         bool accepted = false;
         bool noAck = false;
         _handleRequestMessage(request, accepted, noAck);
@@ -2379,8 +2350,17 @@ void MockLink::_handleCommandLong(const mavlink_message_t &msg)
         break;
     }
     case MAV_CMD_NAV_TAKEOFF:
-        _handleTakeoff(request);
-        commandResult = MAV_RESULT_ACCEPTED;
+        switch (_takeoffFailureMode.load()) {
+        case FailTakeoffNone:
+            _handleTakeoff(request);
+            commandResult = MAV_RESULT_ACCEPTED;
+            break;
+        case FailTakeoffRejected:
+            commandResult = MAV_RESULT_TEMPORARILY_REJECTED;
+            break;
+        case FailTakeoffNoResponse:
+            return;
+        }
         break;
     case MAV_CMD_MOCKLINK_ALWAYS_RESULT_ACCEPTED:
         // Test command which always returns MAV_RESULT_ACCEPTED
@@ -2419,13 +2399,25 @@ void MockLink::_handleCommandLong(const mavlink_message_t &msg)
     case MockLink::MAV_CMD_MOCKLINK_RESULT_IN_PROGRESS_NO_ACK:
         _handleInProgressCommandLong(request);
         return;
-    case MAV_CMD_SET_MESSAGE_INTERVAL:
-    {
-        bool accepted = false;
+    case MAV_CMD_SET_MESSAGE_INTERVAL: {
+        const uint16_t messageId = static_cast<uint16_t>(request.param1);
+        QMutexLocker locker(&_setMessageIntervalMutex);
+        if (_setMessageIntervalNoAckIds.contains(messageId)) {
+            return;
+        }
 
-        _handleCommandLongSetMessageInterval(request, accepted);
-        if (accepted) {
-            commandResult = MAV_RESULT_ACCEPTED;
+        if (_setMessageIntervalResults.contains(messageId)) {
+            commandResult = _setMessageIntervalResults.value(messageId);
+        } else {
+            bool accepted = false;
+
+            _handleCommandLongSetMessageInterval(request, accepted);
+            if (accepted) {
+                commandResult = MAV_RESULT_ACCEPTED;
+            }
+        }
+        if (commandResult == MAV_RESULT_ACCEPTED) {
+            _acceptedMessageIntervalsUs.insert(messageId, static_cast<int32_t>(request.param2));
         }
         break;
     }
@@ -2433,21 +2425,16 @@ void MockLink::_handleCommandLong(const mavlink_message_t &msg)
 
     mavlink_message_t commandAck{};
     (void) mavlink_msg_command_ack_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &commandAck,
-        request.command,
-        commandResult,
-        0,    // progress
-        0,    // result_param2
-        0,    // target_system
-        0     // target_component
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &commandAck, request.command, commandResult,
+        0,  // progress
+        0,  // result_param2
+        0,  // target_system
+        0   // target_component
     );
     respondWithMavlinkMessage(commandAck);
 }
 
-void MockLink::_handleCommandInt(const mavlink_message_t &msg)
+void MockLink::_handleCommandInt(const mavlink_message_t& msg)
 {
     mavlink_command_int_t request{};
     mavlink_msg_command_int_decode(&msg, &request);
@@ -2487,16 +2474,11 @@ void MockLink::_handleCommandInt(const mavlink_message_t &msg)
 
     mavlink_message_t commandAck{};
     (void) mavlink_msg_command_ack_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &commandAck,
-        request.command,
-        commandResult,
-        0,    // progress
-        0,    // result_param2
-        0,    // target_system
-        0     // target_component
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &commandAck, request.command, commandResult,
+        0,  // progress
+        0,  // result_param2
+        0,  // target_system
+        0   // target_component
     );
     respondWithMavlinkMessage(commandAck);
 }
@@ -2505,33 +2487,32 @@ void MockLink::sendUnexpectedCommandAck(MAV_CMD command, MAV_RESULT ackResult)
 {
     mavlink_message_t commandAck{};
     (void) mavlink_msg_command_ack_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &commandAck,
-        command,
-        ackResult,
-        0,    // progress
-        0,    // result_param2
-        0,    // target_system
-        0     // target_component
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &commandAck, command, ackResult,
+        0,  // progress
+        0,  // result_param2
+        0,  // target_system
+        0   // target_component
     );
     respondWithMavlinkMessage(commandAck);
 }
 
 void MockLink::_respondWithAutopilotVersion()
 {
-    union FlightVersion {
+    union FlightVersion
+    {
         uint32_t raw;
 
-        struct {
+        struct
+        {
             uint8_t type;   // bits 0–7
             uint8_t patch;  // bits 8–15
             uint8_t minor;  // bits 16–23
             uint8_t major;  // bits 24–31
         } parts;
 
-        FlightVersion(uint32_t version = 0) : raw(version) {}
+        FlightVersion(uint32_t version = 0)
+            : raw(version)
+        {}
     };
     FlightVersion flightVersion;
 
@@ -2548,29 +2529,23 @@ void MockLink::_respondWithAutopilotVersion()
     }
 
     const uint8_t customVersion[8]{};
-    const uint64_t capabilities = MAV_PROTOCOL_CAPABILITY_MAVLINK2 | MAV_PROTOCOL_CAPABILITY_MISSION_FENCE | MAV_PROTOCOL_CAPABILITY_MISSION_RALLY | MAV_PROTOCOL_CAPABILITY_MISSION_INT
-        | MAV_PROTOCOL_CAPABILITY_COMMAND_INT   // matches modern PX4/ArduPilot so tests exercise the preferred COMMAND_INT path
-        | ((_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) ? MAV_PROTOCOL_CAPABILITY_TERRAIN : 0)
-        | (_ftpCapability ? MAV_PROTOCOL_CAPABILITY_FTP : 0);
+    const uint64_t capabilities = MAV_PROTOCOL_CAPABILITY_MAVLINK2 | MAV_PROTOCOL_CAPABILITY_MISSION_FENCE | MAV_PROTOCOL_CAPABILITY_MISSION_RALLY |
+        MAV_PROTOCOL_CAPABILITY_MISSION_INT | MAV_PROTOCOL_CAPABILITY_COMMAND_INT  // matches modern PX4/ArduPilot so tests exercise the preferred COMMAND_INT path
+        | ((_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) ? MAV_PROTOCOL_CAPABILITY_TERRAIN : 0) | (_ftpCapability ? MAV_PROTOCOL_CAPABILITY_FTP : 0);
 
     mavlink_message_t msg{};
     (void) mavlink_msg_autopilot_version_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        capabilities,
-        flightVersion.raw,                                  // flight_sw_version,
-        0,                                                  // middleware_sw_version,
-        0,                                                  // os_sw_version,
-        0,                                                  // board_version,
-        reinterpret_cast<const uint8_t*>(&customVersion),   // flight_custom_version,
-        reinterpret_cast<const uint8_t*>(&customVersion),   // middleware_custom_version,
-        reinterpret_cast<const uint8_t*>(&customVersion),   // os_custom_version,
-        _boardVendorId,
-        _boardProductId,
-        0,                                                  // uid
-        0                                                   // uid2
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, capabilities,
+        flightVersion.raw,                                 // flight_sw_version,
+        0,                                                 // middleware_sw_version,
+        0,                                                 // os_sw_version,
+        0,                                                 // board_version,
+        reinterpret_cast<const uint8_t*>(&customVersion),  // flight_custom_version,
+        reinterpret_cast<const uint8_t*>(&customVersion),  // middleware_custom_version,
+        reinterpret_cast<const uint8_t*>(&customVersion),  // os_custom_version,
+        _boardVendorId, _boardProductId,
+        0,                                                 // uid
+        0                                                  // uid2
     );
     respondWithMavlinkMessage(msg);
 }
@@ -2581,18 +2556,8 @@ void MockLink::_sendHomePosition()
 
     mavlink_message_t msg{};
     (void) mavlink_msg_home_position_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        static_cast<int32_t>(_vehicleLatitude * 1E7),
-        static_cast<int32_t>(_vehicleLongitude * 1E7),
-        static_cast<int32_t>(_defaultVehicleHomeAltitude * 1000),
-        0.0f, 0.0f, 0.0f,
-        &bogus[0],
-        0.0f, 0.0f, 0.0f,
-        0
-    );
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, static_cast<int32_t>(_vehicleLatitude * 1E7), static_cast<int32_t>(_vehicleLongitude * 1E7),
+        static_cast<int32_t>(_defaultVehicleHomeAltitude * 1000), 0.0f, 0.0f, 0.0f, &bogus[0], 0.0f, 0.0f, 0.0f, 0);
     respondWithMavlinkMessage(msg);
 }
 
@@ -2602,27 +2567,21 @@ void MockLink::_sendGpsRawInt()
 
     mavlink_message_t msg{};
     (void) mavlink_msg_gps_raw_int_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeTick++,                             // time since boot
-        GPS_FIX_TYPE_3D_FIX,
-        static_cast<int32_t>(_vehicleLatitude * 1E7),
-        static_cast<int32_t>(_vehicleLongitude * 1E7),
-        static_cast<int32_t>(_vehicleAltitudeAMSL * 1000),
-        3 * 100,                                // hdop
-        3 * 100,                                // vdop
-        UINT16_MAX,                             // velocity not known
-        UINT16_MAX,                             // course over ground not known
-        8,                                      // satellites visible
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        timeTick++,  // time since boot
+        GPS_FIX_TYPE_3D_FIX, static_cast<int32_t>(_vehicleLatitude * 1E7), static_cast<int32_t>(_vehicleLongitude * 1E7), static_cast<int32_t>(_vehicleAltitudeAMSL * 1000),
+        3 * 100,     // hdop
+        3 * 100,     // vdop
+        UINT16_MAX,  // velocity not known
+        UINT16_MAX,  // course over ground not known
+        8,           // satellites visible
         //-- Extension
-        0,                                      // Altitude (above WGS84, EGM96 ellipsoid), in meters * 1000 (positive for up).
-        0,                                      // Position uncertainty in meters * 1000 (positive for up).
-        0,                                      // Altitude uncertainty in meters * 1000 (positive for up).
-        0,                                      // Speed uncertainty in meters * 1000 (positive for up).
-        0,                                      // Heading / track uncertainty in degrees * 1e5.
-        65535                                   // Yaw not provided
+        0,     // Altitude (above WGS84, EGM96 ellipsoid), in meters * 1000 (positive for up).
+        0,     // Position uncertainty in meters * 1000 (positive for up).
+        0,     // Altitude uncertainty in meters * 1000 (positive for up).
+        0,     // Speed uncertainty in meters * 1000 (positive for up).
+        0,     // Heading / track uncertainty in degrees * 1e5.
+        65535  // Yaw not provided
     );
     respondWithMavlinkMessage(msg);
 }
@@ -2633,17 +2592,11 @@ void MockLink::_sendGlobalPositionInt()
 
     mavlink_message_t msg{};
     (void) mavlink_msg_global_position_int_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeTick++, // time since boot
-        static_cast<int32_t>(_vehicleLatitude * 1E7),
-        static_cast<int32_t>(_vehicleLongitude * 1E7),
-        static_cast<int32_t>(_vehicleAltitudeAMSL * 1000),
-        static_cast<int32_t>((_vehicleAltitudeAMSL - _defaultVehicleHomeAltitude) * 1000),
-        0, 0, 0,    // no speed sent
-        UINT16_MAX  // no heading sent
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        timeTick++,                                                                                  // time since boot
+        static_cast<int32_t>(_vehicleLatitude * 1E7), static_cast<int32_t>(_vehicleLongitude * 1E7), static_cast<int32_t>(_vehicleAltitudeAMSL * 1000),
+        static_cast<int32_t>((_vehicleAltitudeAMSL - _defaultVehicleHomeAltitude) * 1000), 0, 0, 0,  // no speed sent
+        UINT16_MAX                                                                                   // no heading sent
     );
     respondWithMavlinkMessage(msg);
 }
@@ -2661,37 +2614,29 @@ void MockLink::_sendAttitudeQuaternion()
     const bool overridden = override.enabled;
 
     // Synthesize sinusoidal Euler angles (rad) unless a test pinned the attitude
-    const float roll  = overridden ? override.rollRad  : 0.20f * std::sin(2.0f * static_cast<float>(M_PI) * 0.50f * t);
+    const float roll = overridden ? override.rollRad : 0.20f * std::sin(2.0f * static_cast<float>(M_PI) * 0.50f * t);
     const float pitch = overridden ? override.pitchRad : 0.10f * std::sin(2.0f * static_cast<float>(M_PI) * 0.40f * t);
-    const float yaw   = overridden ? override.yawRad   : 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t);
+    const float yaw = overridden ? override.yawRad : 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t);
 
     // ZYX Euler → quaternion
-    const float cr = std::cos(roll  / 2.0f), sr = std::sin(roll  / 2.0f);
+    const float cr = std::cos(roll / 2.0f), sr = std::sin(roll / 2.0f);
     const float cp = std::cos(pitch / 2.0f), sp = std::sin(pitch / 2.0f);
-    const float cy = std::cos(yaw   / 2.0f), sy = std::sin(yaw   / 2.0f);
-    const float q1 = cr * cp * cy + sr * sp * sy; // w
-    const float q2 = sr * cp * cy - cr * sp * sy; // x
-    const float q3 = cr * sp * cy + sr * cp * sy; // y
-    const float q4 = cr * cp * sy - sr * sp * cy; // z
+    const float cy = std::cos(yaw / 2.0f), sy = std::sin(yaw / 2.0f);
+    const float q1 = cr * cp * cy + sr * sp * sy;  // w
+    const float q2 = sr * cp * cy - cr * sp * sy;  // x
+    const float q3 = cr * sp * cy + sr * cp * sy;  // y
+    const float q4 = cr * cp * sy - sr * sp * cy;  // z
 
     // Body rates = time-derivatives of the Euler angles
-    const float rollspeed  = overridden ? 0.0f : 0.20f * (2.0f * static_cast<float>(M_PI) * 0.50f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.50f * t);
+    const float rollspeed = overridden ? 0.0f : 0.20f * (2.0f * static_cast<float>(M_PI) * 0.50f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.50f * t);
     const float pitchspeed = overridden ? 0.0f : 0.10f * (2.0f * static_cast<float>(M_PI) * 0.40f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.40f * t);
-    const float yawspeed   = overridden ? 0.0f : 0.30f * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t);
+    const float yawspeed = overridden ? 0.0f : 0.30f * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t);
 
-    const float reprOffsetQ[4] = {1.0f, 0.0f, 0.0f, 0.0f}; // identity
+    const float reprOffsetQ[4] = {1.0f, 0.0f, 0.0f, 0.0f};  // identity
 
     mavlink_message_t msg{};
     (void) mavlink_msg_attitude_quaternion_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeBootMs,
-        q1, q2, q3, q4,
-        rollspeed, pitchspeed, yawspeed,
-        reprOffsetQ
-    );
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, timeBootMs, q1, q2, q3, q4, rollspeed, pitchspeed, yawspeed, reprOffsetQ);
     respondWithMavlinkMessage(msg);
 }
 
@@ -2700,15 +2645,15 @@ void MockLink::_sendAttitudeTarget()
     // Setpoint: same shape as actual, phase-shifted by +0.3 rad
     const uint32_t timeBootMs = static_cast<uint32_t>(_runningTime.elapsed());
     const float t = timeBootMs / 1000.0f;
-    static constexpr float kPhase = 0.3f; // rad
+    static constexpr float kPhase = 0.3f;  // rad
 
-    const float roll  = 0.20f * std::sin(2.0f * static_cast<float>(M_PI) * 0.50f * t + kPhase);
+    const float roll = 0.20f * std::sin(2.0f * static_cast<float>(M_PI) * 0.50f * t + kPhase);
     const float pitch = 0.10f * std::sin(2.0f * static_cast<float>(M_PI) * 0.40f * t + kPhase);
-    const float yaw   = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t + kPhase);
+    const float yaw = 0.30f * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t + kPhase);
 
-    const float cr = std::cos(roll  / 2.0f), sr = std::sin(roll  / 2.0f);
+    const float cr = std::cos(roll / 2.0f), sr = std::sin(roll / 2.0f);
     const float cp = std::cos(pitch / 2.0f), sp = std::sin(pitch / 2.0f);
-    const float cy = std::cos(yaw   / 2.0f), sy = std::sin(yaw   / 2.0f);
+    const float cy = std::cos(yaw / 2.0f), sy = std::sin(yaw / 2.0f);
     const float qSp[4] = {
         cr * cp * cy + sr * sp * sy,
         sr * cp * cy - cr * sp * sy,
@@ -2716,21 +2661,16 @@ void MockLink::_sendAttitudeTarget()
         cr * cp * sy - sr * sp * cy,
     };
 
-    const float bodyRollRate  = 0.20f * (2.0f * static_cast<float>(M_PI) * 0.50f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.50f * t + kPhase);
+    const float bodyRollRate = 0.20f * (2.0f * static_cast<float>(M_PI) * 0.50f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.50f * t + kPhase);
     const float bodyPitchRate = 0.10f * (2.0f * static_cast<float>(M_PI) * 0.40f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.40f * t + kPhase);
-    const float bodyYawRate   = 0.30f * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t + kPhase);
+    const float bodyYawRate = 0.30f * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t + kPhase);
 
     mavlink_message_t msg{};
     (void) mavlink_msg_attitude_target_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeBootMs,
-        0,   // type_mask: all fields valid
-        qSp,
-        bodyRollRate, bodyPitchRate, bodyYawRate,
-        0.5f // thrust
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, timeBootMs,
+        0,    // type_mask: all fields valid
+        qSp, bodyRollRate, bodyPitchRate, bodyYawRate,
+        0.5f  // thrust
     );
     respondWithMavlinkMessage(msg);
 }
@@ -2740,23 +2680,15 @@ void MockLink::_sendLocalPositionNed()
     const uint32_t timeBootMs = static_cast<uint32_t>(_runningTime.elapsed());
     const float t = timeBootMs / 1000.0f;
 
-    const float x  =  5.0f  * std::sin(2.0f * static_cast<float>(M_PI) * 0.08f * t);
-    const float y  =  5.0f  * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t);
-    const float z  = -10.0f + 1.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.15f * t);  // negative = up in NED
-    const float vx =  5.0f  * (2.0f * static_cast<float>(M_PI) * 0.08f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.08f * t);
-    const float vy =  5.0f  * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t);
-    const float vz =  1.0f  * (2.0f * static_cast<float>(M_PI) * 0.15f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.15f * t);
+    const float x = 5.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.08f * t);
+    const float y = 5.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t);
+    const float z = -10.0f + 1.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.15f * t);  // negative = up in NED
+    const float vx = 5.0f * (2.0f * static_cast<float>(M_PI) * 0.08f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.08f * t);
+    const float vy = 5.0f * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t);
+    const float vz = 1.0f * (2.0f * static_cast<float>(M_PI) * 0.15f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.15f * t);
 
     mavlink_message_t msg{};
-    (void) mavlink_msg_local_position_ned_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeBootMs,
-        x, y, z,
-        vx, vy, vz
-    );
+    (void) mavlink_msg_local_position_ned_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, timeBootMs, x, y, z, vx, vy, vz);
     respondWithMavlinkMessage(msg);
 }
 
@@ -2764,28 +2696,21 @@ void MockLink::_sendPositionTargetLocalNed()
 {
     // Setpoint: same shape as _sendLocalPositionNed, with a 0.5 s time offset (not a phase in rad)
     const uint32_t timeBootMs = static_cast<uint32_t>(_runningTime.elapsed());
-    const float t = timeBootMs / 1000.0f + 0.5f; // +0.5 s time lead
+    const float t = timeBootMs / 1000.0f + 0.5f;  // +0.5 s time lead
 
-    const float x  =  5.0f  * std::sin(2.0f * static_cast<float>(M_PI) * 0.08f * t);
-    const float y  =  5.0f  * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t);
-    const float z  = -10.0f + 1.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.15f * t);
-    const float vx =  5.0f  * (2.0f * static_cast<float>(M_PI) * 0.08f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.08f * t);
-    const float vy =  5.0f  * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t);
-    const float vz =  1.0f  * (2.0f * static_cast<float>(M_PI) * 0.15f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.15f * t);
+    const float x = 5.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.08f * t);
+    const float y = 5.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.10f * t);
+    const float z = -10.0f + 1.0f * std::sin(2.0f * static_cast<float>(M_PI) * 0.15f * t);
+    const float vx = 5.0f * (2.0f * static_cast<float>(M_PI) * 0.08f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.08f * t);
+    const float vy = 5.0f * (2.0f * static_cast<float>(M_PI) * 0.10f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.10f * t);
+    const float vz = 1.0f * (2.0f * static_cast<float>(M_PI) * 0.15f) * std::cos(2.0f * static_cast<float>(M_PI) * 0.15f * t);
 
     mavlink_message_t msg{};
     (void) mavlink_msg_position_target_local_ned_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        timeBootMs,
-        MAV_FRAME_LOCAL_NED,
-        0,                              // type_mask: all fields valid
-        x, y, z,
-        vx, vy, vz,
-        0.0f, 0.0f, 0.0f,              // acceleration not used
-        0.0f, 0.0f                      // yaw, yaw_rate not used
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, timeBootMs, MAV_FRAME_LOCAL_NED,
+        0,                                      // type_mask: all fields valid
+        x, y, z, vx, vy, vz, 0.0f, 0.0f, 0.0f,  // acceleration not used
+        0.0f, 0.0f                              // yaw, yaw_rate not used
     );
     respondWithMavlinkMessage(msg);
 }
@@ -2793,14 +2718,8 @@ void MockLink::_sendPositionTargetLocalNed()
 void MockLink::_sendExtendedSysState()
 {
     mavlink_message_t msg{};
-    (void) mavlink_msg_extended_sys_state_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        MAV_VTOL_STATE_UNDEFINED,
-        (_vehicleAltitudeAMSL > _defaultVehicleHomeAltitude) ? MAV_LANDED_STATE_IN_AIR : MAV_LANDED_STATE_ON_GROUND
-    );
+    (void) mavlink_msg_extended_sys_state_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, MAV_VTOL_STATE_UNDEFINED,
+                                                    (_vehicleAltitudeAMSL > _defaultVehicleHomeAltitude) ? MAV_LANDED_STATE_IN_AIR : MAV_LANDED_STATE_ON_GROUND);
     respondWithMavlinkMessage(msg);
 }
 
@@ -2828,18 +2747,11 @@ void MockLink::_sendChunkedStatusText(uint16_t chunkId, bool missingChunks)
                 num = 0;
             }
         }
-        msgBuf[cBuf-1] = 'A' + i;
+        msgBuf[cBuf - 1] = 'A' + i;
 
         mavlink_message_t msg{};
-        (void) mavlink_msg_statustext_pack_chan(
-            _vehicleSystemId,
-            _vehicleComponentId,
-            _outgoingMavlinkChannel,
-            &msg,
-            MAV_SEVERITY_INFO,
-            msgBuf,
-            chunkId,
-            i // chunk sequence number
+        (void) mavlink_msg_statustext_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, MAV_SEVERITY_INFO, msgBuf, chunkId,
+                                                i  // chunk sequence number
         );
         respondWithMavlinkMessage(msg);
     }
@@ -2847,11 +2759,13 @@ void MockLink::_sendChunkedStatusText(uint16_t chunkId, bool missingChunks)
 
 void MockLink::_sendStatusTextMessages()
 {
-    struct StatusMessage {
+    struct StatusMessage
+    {
         MAV_SEVERITY severity;
-        const char *msg;
+        const char* msg;
     };
 
+    // clang-format off
     static constexpr struct StatusMessage rgMessages[] = {
         { MAV_SEVERITY_INFO,        "#Testing audio output" },
         { MAV_SEVERITY_EMERGENCY,   "Status text emergency" },
@@ -2863,33 +2777,29 @@ void MockLink::_sendStatusTextMessages()
         { MAV_SEVERITY_INFO,        "Status text info" },
         { MAV_SEVERITY_DEBUG,       "Status text debug" },
     };
+    // clang-format on
 
     mavlink_message_t msg{};
     for (size_t i = 0; i < std::size(rgMessages); i++) {
-        const struct StatusMessage *status = &rgMessages[i];
+        const struct StatusMessage* status = &rgMessages[i];
         char statusText[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = {};
         (void) std::strncpy(statusText, status->msg, sizeof(statusText) - 1);
 
         (void) mavlink_msg_statustext_pack_chan(
-            _vehicleSystemId,
-            _vehicleComponentId,
-            _outgoingMavlinkChannel,
-            &msg,
-            status->severity,
-            statusText,
-            0, // Not a chunked sequence
-            0  // Not a chunked sequence
+            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, status->severity, statusText,
+            0,  // Not a chunked sequence
+            0   // Not a chunked sequence
         );
         respondWithMavlinkMessage(msg);
     }
 
     _sendChunkedStatusText(1, false /* missingChunks */);
     _sendChunkedStatusText(2, true /* missingChunks */);
-    _sendChunkedStatusText(3, false /* missingChunks */);   // This should cause the previous incomplete chunk to spit out
-    _sendChunkedStatusText(4, true /* missingChunks */);    // This should cause the timeout to fire
+    _sendChunkedStatusText(3, false /* missingChunks */);  // This should cause the previous incomplete chunk to spit out
+    _sendChunkedStatusText(4, true /* missingChunks */);   // This should cause the timeout to fire
 }
 
-MockLink *MockLink::_startMockLink(MockConfiguration *mockConfig)
+MockLink* MockLink::_startMockLink(MockConfiguration* mockConfig)
 {
     mockConfig->setDynamic(true);
     SharedLinkConfigurationPtr config = LinkManager::instance()->addConfiguration(mockConfig);
@@ -2901,9 +2811,10 @@ MockLink *MockLink::_startMockLink(MockConfiguration *mockConfig)
     return nullptr;
 }
 
-MockLink *MockLink::_startMockLinkWorker(const QString &configName, MAV_AUTOPILOT firmwareType, MAV_TYPE vehicleType, MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
+MockLink* MockLink::_startMockLinkWorker(const QString& configName, MAV_AUTOPILOT firmwareType, MAV_TYPE vehicleType, MockConfiguration::Options options,
+                                         MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
 {
-    MockConfiguration *const mockConfig = new MockConfiguration(configName);
+    MockConfiguration* const mockConfig = new MockConfiguration(configName);
 
     mockConfig->setFirmwareType(firmwareType);
     mockConfig->setVehicleType(vehicleType);
@@ -2923,42 +2834,47 @@ MockLink *MockLink::_startMockLinkWorker(const QString &configName, MAV_AUTOPILO
     return _startMockLink(mockConfig);
 }
 
-MockLink *MockLink::startPX4MockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
+MockLink* MockLink::startPX4MockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
 {
     return _startMockLinkWorker(QStringLiteral("PX4 MultiRotor MockLink"), MAV_AUTOPILOT_PX4, MAV_TYPE_QUADROTOR, options, failureMode, videoStreamType);
 }
 
-MockLink *MockLink::startPX4MockLinkWithMission(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode)
+MockLink* MockLink::startPX4MockLinkWithMission(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode)
 {
     return _startMockLinkWorker(QStringLiteral("PX4 MultiRotor MockLink"), MAV_AUTOPILOT_PX4, MAV_TYPE_QUADROTOR, options | MockConfiguration::OptionPreloadMission, failureMode);
 }
 
-MockLink *MockLink::startGenericMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
+MockLink* MockLink::startBetaflightMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode)
+{
+    return _startMockLinkWorker(QStringLiteral("Betaflight MockLink"), MAV_AUTOPILOT_BETAFLIGHT, MAV_TYPE_QUADROTOR, options, failureMode);
+}
+
+MockLink* MockLink::startGenericMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
 {
     return _startMockLinkWorker(QStringLiteral("Generic MockLink"), MAV_AUTOPILOT_GENERIC, MAV_TYPE_QUADROTOR, options, failureMode, videoStreamType);
 }
 
-MockLink *MockLink::startNoInitialConnectMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode)
+MockLink* MockLink::startNoInitialConnectMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode)
 {
     return _startMockLinkWorker(QStringLiteral("No Initial Connect MockLink"), MAV_AUTOPILOT_PX4, MAV_TYPE_GENERIC, options, failureMode);
 }
 
-MockLink *MockLink::startAPMArduCopterMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
+MockLink* MockLink::startAPMArduCopterMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
 {
-    return _startMockLinkWorker(QStringLiteral("ArduCopter MockLink"),MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_QUADROTOR, options, failureMode, videoStreamType);
+    return _startMockLinkWorker(QStringLiteral("ArduCopter MockLink"), MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_QUADROTOR, options, failureMode, videoStreamType);
 }
 
-MockLink *MockLink::startAPMArduPlaneMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
+MockLink* MockLink::startAPMArduPlaneMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
 {
     return _startMockLinkWorker(QStringLiteral("ArduPlane MockLink"), MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_FIXED_WING, options, failureMode, videoStreamType);
 }
 
-MockLink *MockLink::startAPMArduSubMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
+MockLink* MockLink::startAPMArduSubMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
 {
     return _startMockLinkWorker(QStringLiteral("ArduSub MockLink"), MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_SUBMARINE, options, failureMode, videoStreamType);
 }
 
-MockLink *MockLink::startAPMArduRoverMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
+MockLink* MockLink::startAPMArduRoverMockLink(MockConfiguration::Options options, MockConfiguration::FailureMode_t failureMode, MockConfiguration::VideoStreamType videoStreamType)
 {
     return _startMockLinkWorker(QStringLiteral("ArduRover MockLink"), MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_TYPE_GROUND_ROVER, options, failureMode, videoStreamType);
 }
@@ -2967,24 +2883,20 @@ void MockLink::_sendRCChannels()
 {
     mavlink_message_t msg{};
     (void) mavlink_msg_rc_channels_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        0, // time_boot_ms
-        16, // chancount
-        1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, // channel 1-8
-        1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, // channel 9-16
-        UINT16_MAX, UINT16_MAX, // channel 17/18 unused
-        0 // rssi
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        0,                                               // time_boot_ms
+        16,                                              // chancount
+        1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500,  // channel 1-8
+        1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500,  // channel 9-16
+        UINT16_MAX, UINT16_MAX,                          // channel 17/18 unused
+        0                                                // rssi
     );
     respondWithMavlinkMessage(msg);
 }
 
 void MockLink::_handlePreFlightCalibration(const mavlink_command_long_t& request)
 {
-    if ((request.param1 == 0) && (request.param2 == 0) && (request.param3 == 0) &&
-        (request.param4 == 0) && (request.param5 == 0) && (request.param6 == 0) &&
+    if ((request.param1 == 0) && (request.param2 == 0) && (request.param3 == 0) && (request.param4 == 0) && (request.param5 == 0) && (request.param6 == 0) &&
         (request.param7 == 0)) {
         // All zeros is a calibration cancel request.
         if (_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) {
@@ -2993,12 +2905,11 @@ void MockLink::_handlePreFlightCalibration(const mavlink_command_long_t& request
             if (_apmAccelCalPosIndex >= 0) {
                 mavlink_message_t msg{};
                 mavlink_command_long_t cmd{};
-                cmd.target_system    = 255;
+                cmd.target_system = 255;
                 cmd.target_component = MAV_COMP_ID_MISSIONPLANNER;
-                cmd.command          = MAV_CMD_ACCELCAL_VEHICLE_POS;
-                cmd.param1           = static_cast<float>(ACCELCAL_VEHICLE_POS_FAILED);
-                (void) mavlink_msg_command_long_encode_chan(
-                    _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &cmd);
+                cmd.command = MAV_CMD_ACCELCAL_VEHICLE_POS;
+                cmd.param1 = static_cast<float>(ACCELCAL_VEHICLE_POS_FAILED);
+                (void) mavlink_msg_command_long_encode_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &cmd);
                 respondWithMavlinkMessage(msg);
                 _apmAccelCalPosIndex = -1;
             }
@@ -3015,8 +2926,22 @@ void MockLink::_handlePreFlightCalibration(const mavlink_command_long_t& request
         return;
     }
 
+    if ((request.param3 == 1) && (_firmwareType != MAV_AUTOPILOT_ARDUPILOTMEGA)) {
+        _mockLinkPX4Calibration->startBaroCalibration(_baroCalibrationFails);
+        return;
+    }
+
+    if ((request.param5 == 2) && (_firmwareType != MAV_AUTOPILOT_ARDUPILOTMEGA)) {
+        _mockLinkPX4Calibration->startLevelCalibration(_levelCalibrationFails);
+        return;
+    }
+
     if (request.param1 == 1) {
-        sendStatusTextMessage(MAV_SEVERITY_INFO, QStringLiteral("[cal] calibration started: 2 gyro"));
+        if (_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) {
+            sendStatusTextMessage(MAV_SEVERITY_INFO, QStringLiteral("[cal] calibration started: 2 gyro"));
+        } else {
+            _mockLinkPX4Calibration->startGyroCalibration(_gyroCalibrationFails);
+        }
         return;
     }
 
@@ -3024,8 +2949,8 @@ void MockLink::_handlePreFlightCalibration(const mavlink_command_long_t& request
         if (_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) {
             // APM full accelerometer calibration: drive the ACCELCAL_VEHICLE_POS handshake
             QMutexLocker locker(&_apmAccelCalMutex);
-            _apmAccelCalPosIndex  = 0;
-            _apmAccelCalGotAck    = false;
+            _apmAccelCalPosIndex = 0;
+            _apmAccelCalGotAck = false;
             _apmAccelCalTickCount = 0;
         } else {
             // Accelerometer calibration runs the full pose-driven simulation
@@ -3034,32 +2959,25 @@ void MockLink::_handlePreFlightCalibration(const mavlink_command_long_t& request
     }
 }
 
-void MockLink::sendStatusTextMessage(uint8_t severity, const QString &text)
+void MockLink::sendStatusTextMessage(uint8_t severity, const QString& text)
 {
     char statusText[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = {};
     (void) std::strncpy(statusText, text.toUtf8().constData(), sizeof(statusText) - 1);
 
     mavlink_message_t msg{};
-    (void) mavlink_msg_statustext_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        severity,
-        statusText,
-        0,
-        0 // Not chunked
+    (void) mavlink_msg_statustext_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, severity, statusText, 0,
+                                            0  // Not chunked
     );
     respondWithMavlinkMessage(msg);
 }
 
-void MockLink::_handleTakeoff(const mavlink_command_long_t &request)
+void MockLink::_handleTakeoff(const mavlink_command_long_t& request)
 {
     _vehicleAltitudeAMSL = request.param7 + _defaultVehicleHomeAltitude;
     _mavBaseMode |= MAV_MODE_FLAG_SAFETY_ARMED;
 }
 
-void MockLink::_handleLogRequestList(const mavlink_message_t &msg)
+void MockLink::_handleLogRequestList(const mavlink_message_t& msg)
 {
     mavlink_log_request_list_t request{};
     mavlink_msg_log_request_list_decode(&msg, &request);
@@ -3077,15 +2995,12 @@ void MockLink::_handleLogRequestList(const mavlink_message_t &msg)
         for (uint16_t id = 0; id < numLogs; id++) {
             mavlink_message_t responseMsg{};
             (void) mavlink_msg_log_entry_pack_chan(
-                _vehicleSystemId,
-                _vehicleComponentId,
-                _outgoingMavlinkChannel,
-                &responseMsg,
-                id,                                             // log id
-                numLogs,                                        // num_logs
-                numLogs - 1,                                    // last_log_num
-                logFiles[id].mtime,                             // time_utc
-                static_cast<uint32_t>(logFiles[id].size)        // size
+                _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &responseMsg,
+                id,                                       // log id
+                numLogs,                                  // num_logs
+                numLogs - 1,                              // last_log_num
+                logFiles[id].mtime,                       // time_utc
+                static_cast<uint32_t>(logFiles[id].size)  // size
             );
             respondWithMavlinkMessage(responseMsg);
         }
@@ -3093,30 +3008,26 @@ void MockLink::_handleLogRequestList(const mavlink_message_t &msg)
     }
 
     const uint16_t numLogs = _logsErased ? 0 : 1;
-    const uint16_t logId   = _logsErased ? 0 : _logDownloadLogId;
+    const uint16_t logId = _logsErased ? 0 : _logDownloadLogId;
     const uint32_t logSize = _logsErased ? 0 : _logDownloadFileSize;
     mavlink_message_t responseMsg{};
     mavlink_msg_log_entry_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &responseMsg,
-        logId,                  // log id
-        numLogs,                // num_logs
-        numLogs,                // last_log_num
-        0,                      // time_utc
-        logSize                 // size
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &responseMsg,
+        logId,    // log id
+        numLogs,  // num_logs
+        numLogs,  // last_log_num
+        0,        // time_utc
+        logSize   // size
     );
     respondWithMavlinkMessage(responseMsg);
 }
 
-void MockLink::_handleLogErase(const mavlink_message_t &msg)
+void MockLink::_handleLogErase(const mavlink_message_t& msg)
 {
     mavlink_log_erase_t request{};
     mavlink_msg_log_erase_decode(&msg, &request);
 
-    if ((mavlink_msg_get_target_sysid(&msg, mavlink_get_msg_entry(msg.msgid)) != _vehicleSystemId) ||
-        (request.target_component != _vehicleComponentId)) {
+    if ((mavlink_msg_get_target_sysid(&msg, mavlink_get_msg_entry(msg.msgid)) != _vehicleSystemId) || (request.target_component != _vehicleComponentId)) {
         return;
     }
 
@@ -3142,7 +3053,7 @@ QString MockLink::_createRandomFile(uint32_t byteCount)
     return tempFile.fileName();
 }
 
-QString MockLink::_createLogContentsFile(const QString &logName)
+QString MockLink::_createLogContentsFile(const QString& logName)
 {
     QTemporaryFile tempFile;
     tempFile.setAutoRemove(false);
@@ -3155,7 +3066,7 @@ QString MockLink::_createLogContentsFile(const QString &logName)
     return tempFile.fileName();
 }
 
-void MockLink::_handleLogRequestData(const mavlink_message_t &msg)
+void MockLink::_handleLogRequestData(const mavlink_message_t& msg)
 {
     mavlink_log_request_data_t request{};
     mavlink_msg_log_request_data_decode(&msg, &request);
@@ -3214,21 +3125,21 @@ void MockLink::_logDownloadWorker()
     QFile file(_logDownloadFilename);
     if (!file.open(QIODevice::ReadOnly)) {
         qCWarning(MockLinkLog) << "_logDownloadWorker open failed" << file.errorString();
-        _logDownloadBytesRemaining = 0; // Abort transfer on I/O failure
+        _logDownloadBytesRemaining = 0;  // Abort transfer on I/O failure
         return;
     }
 
     uint8_t buffer[MAVLINK_MSG_LOG_DATA_FIELD_DATA_LEN]{};
 
-    const qint64 bytesToRead = qMin(_logDownloadBytesRemaining, (uint32_t)MAVLINK_MSG_LOG_DATA_FIELD_DATA_LEN);
+    const qint64 bytesToRead = qMin(_logDownloadBytesRemaining, (uint32_t) MAVLINK_MSG_LOG_DATA_FIELD_DATA_LEN);
     if (!file.seek(_logDownloadCurrentOffset)) {
         qCWarning(MockLinkLog) << "_logDownloadWorker seek failed - offset:" << _logDownloadCurrentOffset << file.errorString();
-        _logDownloadBytesRemaining = 0; // Abort transfer on I/O failure
+        _logDownloadBytesRemaining = 0;  // Abort transfer on I/O failure
         return;
     }
     if (file.read(reinterpret_cast<char*>(buffer), bytesToRead) != bytesToRead) {
         qCWarning(MockLinkLog) << "_logDownloadWorker read failed - bytesToRead:" << bytesToRead << file.errorString();
-        _logDownloadBytesRemaining = 0; // Abort transfer on I/O failure
+        _logDownloadBytesRemaining = 0;  // Abort transfer on I/O failure
         return;
     }
 
@@ -3236,15 +3147,7 @@ void MockLink::_logDownloadWorker()
 
     mavlink_message_t responseMsg{};
     (void) mavlink_msg_log_data_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &responseMsg,
-        _logDownloadId,
-        _logDownloadCurrentOffset,
-        bytesToRead,
-        &buffer[0]
-    );
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &responseMsg, _logDownloadId, _logDownloadCurrentOffset, bytesToRead, &buffer[0]);
     respondWithMavlinkMessage(responseMsg);
 
     _logDownloadCurrentOffset += bytesToRead;
@@ -3257,13 +3160,13 @@ void MockLink::_sendADSBVehicles()
 {
     for (int i = 0; i < _adsbVehicles.size(); ++i) {
         // Slightly change the direction to simulate different paths
-        _adsbVehicles[i].angle += (i + 1); // Vary the change to make each path unique
+        _adsbVehicles[i].angle += (i + 1);  // Vary the change to make each path unique
 
         // Move each vehicle by a smaller distance to simulate slower speed
-        _adsbVehicles[i].coordinate = _adsbVehicles[i].coordinate.atDistanceAndAzimuth(5, _adsbVehicles[i].angle); // 50 meters per update for slower speed
+        _adsbVehicles[i].coordinate = _adsbVehicles[i].coordinate.atDistanceAndAzimuth(5, _adsbVehicles[i].angle);  // 50 meters per update for slower speed
 
         // Simulate slight variations in altitude
-        _adsbVehicles[i].altitude += (i % 2 == 0 ? 0.5 : -0.5); // Increase or decrease altitude
+        _adsbVehicles[i].altitude += (i % 2 == 0 ? 0.5 : -0.5);  // Increase or decrease altitude
 
         QByteArray callsign = QString("N12345%1").arg(i, 2, 10, QChar('0')).toLatin1();
         callsign.resize(MAVLINK_MSG_ADSB_VEHICLE_FIELD_CALLSIGN_LEN);
@@ -3271,23 +3174,18 @@ void MockLink::_sendADSBVehicles()
         // Prepare and send MAVLink message for each vehicle
         mavlink_message_t responseMsg{};
         (void) mavlink_msg_adsb_vehicle_pack_chan(
-            _vehicleSystemId,
-            _vehicleComponentId,
-            _outgoingMavlinkChannel,
-            &responseMsg,
-            12345 + i, // Unique ICAO address for each vehicle
-            _adsbVehicles[i].coordinate.latitude() * 1e7,
-            _adsbVehicles[i].coordinate.longitude() * 1e7,
-            ADSB_ALTITUDE_TYPE_GEOMETRIC,
-            _adsbVehicles[i].altitude * 1000, // Altitude in millimeters
+            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &responseMsg,
+            12345 + i,                         // Unique ICAO address for each vehicle
+            _adsbVehicles[i].coordinate.latitude() * 1e7, _adsbVehicles[i].coordinate.longitude() * 1e7, ADSB_ALTITUDE_TYPE_GEOMETRIC,
+            _adsbVehicles[i].altitude * 1000,  // Altitude in millimeters
             // Use the current angle as heading
-            static_cast<uint16_t>(_adsbVehicles[i].angle * 100), // Heading in centidegrees
-            0, 0, // Horizontal/Vertical velocity
-            callsign.constData(), // Unique callsign
+            static_cast<uint16_t>(_adsbVehicles[i].angle * 100),  // Heading in centidegrees
+            0, 0,                                                 // Horizontal/Vertical velocity
+            callsign.constData(),                                 // Unique callsign
             ADSB_EMITTER_TYPE_ROTOCRAFT,
-            1, // Seconds since last communication
+            1,                                                    // Seconds since last communication
             ADSB_FLAGS_VALID_COORDS | ADSB_FLAGS_VALID_ALTITUDE | ADSB_FLAGS_VALID_HEADING | ADSB_FLAGS_VALID_CALLSIGN | ADSB_FLAGS_SIMULATED,
-            0  // Squawk code
+            0                                                     // Squawk code
         );
         respondWithMavlinkMessage(responseMsg);
     }
@@ -3295,15 +3193,15 @@ void MockLink::_sendADSBVehicles()
 
 void MockLink::_moveADSBVehicle(int vehicleIndex)
 {
-    _adsbAngles[vehicleIndex] += 10; // Increment angle for smoother movement
-    QGeoCoordinate &coord = _adsbVehicleCoordinates[vehicleIndex];
+    _adsbAngles[vehicleIndex] += 10;  // Increment angle for smoother movement
+    QGeoCoordinate& coord = _adsbVehicleCoordinates[vehicleIndex];
 
     // Update the position based on the new angle
     coord = QGeoCoordinate(coord.latitude(), coord.longitude()).atDistanceAndAzimuth(500, _adsbAngles[vehicleIndex]);
-    coord.setAltitude(100); // Keeping altitude constant for simplicity
+    coord.setAltitude(100);  // Keeping altitude constant for simplicity
 }
 
-void MockLink::_handleRequestMessageAutopilotVersion(const mavlink_command_long_t &/*request*/, bool &accepted)
+void MockLink::_handleRequestMessageAutopilotVersion(const mavlink_command_long_t& /*request*/, bool& accepted)
 {
     accepted = true;
 
@@ -3323,7 +3221,7 @@ void MockLink::_handleRequestMessageAutopilotVersion(const mavlink_command_long_
     _respondWithAutopilotVersion();
 }
 
-void MockLink::_handleRequestMessageDebug(const mavlink_command_long_t &/*request*/, bool &accepted, bool &noAck)
+void MockLink::_handleRequestMessageDebug(const mavlink_command_long_t& /*request*/, bool& accepted, bool& noAck)
 {
     accepted = true;
     noAck = false;
@@ -3343,17 +3241,11 @@ void MockLink::_handleRequestMessageDebug(const mavlink_command_long_t &/*reques
     }
 
     mavlink_message_t responseMsg{};
-    (void) mavlink_msg_debug_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &responseMsg,
-        0, 0, 0
-    );
+    (void) mavlink_msg_debug_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &responseMsg, 0, 0, 0);
     respondWithMavlinkMessage(responseMsg);
 }
 
-void MockLink::_handleRequestMessageAvailableModes(const mavlink_command_long_t &request, bool &accepted)
+void MockLink::_handleRequestMessageAvailableModes(const mavlink_command_long_t& request, bool& accepted)
 {
     accepted = true;
 
@@ -3361,12 +3253,13 @@ void MockLink::_handleRequestMessageAvailableModes(const mavlink_command_long_t 
         // Request for available modes to be streamed out
         QMutexLocker locker(&_availableModesWorkerMutex);
         if (_availableModesWorkerNextModeIndex != 0) {
-            qCWarning(MockLinkLog) << "MAVLINK_MSG_ID_AVAILABLE_MODES: _availableModesWorker already running - _availableModesWorkerNextModeIndex:" << _availableModesWorkerNextModeIndex;
+            qCWarning(MockLinkLog) << "MAVLINK_MSG_ID_AVAILABLE_MODES: _availableModesWorker already running - _availableModesWorkerNextModeIndex:"
+                                   << _availableModesWorkerNextModeIndex;
             accepted = false;
             return;
         }
         qCDebug(MockLinkLog) << "MAVLINK_MSG_ID_AVAILABLE_MODES: starting available modes sequence worker";
-        _availableModesWorkerNextModeIndex = 1; // Start with the first mode in sequence (1-based index)
+        _availableModesWorkerNextModeIndex = 1;  // Start with the first mode in sequence (1-based index)
     } else {
         // Request for specific mode
         if (request.param2 < 1 || request.param2 > _flightModeList().count()) {
@@ -3380,7 +3273,26 @@ void MockLink::_handleRequestMessageAvailableModes(const mavlink_command_long_t 
     }
 }
 
-void MockLink::_handleRequestMessage(const mavlink_command_long_t &request, bool &accepted, bool &noAck)
+void MockLink::_handleRequestMessageMessageInterval(const mavlink_command_long_t& request, bool& accepted)
+{
+    const uint16_t messageId = static_cast<uint16_t>(request.param2);
+    int32_t intervalUs = 0;
+    {
+        QMutexLocker locker(&_setMessageIntervalMutex);
+        if (!_reportMessageIntervals || !_acceptedMessageIntervalsUs.contains(messageId)) {
+            return;
+        }
+        intervalUs = _acceptedMessageIntervalsUs.value(messageId);
+    }
+
+    accepted = true;
+
+    mavlink_message_t responseMsg{};
+    (void) mavlink_msg_message_interval_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &responseMsg, messageId, intervalUs);
+    respondWithMavlinkMessage(responseMsg);
+}
+
+void MockLink::_handleRequestMessage(const mavlink_command_long_t& request, bool& accepted, bool& noAck)
 {
     accepted = false;
     noAck = false;
@@ -3412,23 +3324,22 @@ void MockLink::_handleRequestMessage(const mavlink_command_long_t &request, bool
     case MAVLINK_MSG_ID_AVAILABLE_MODES:
         _handleRequestMessageAvailableModes(request, accepted);
         break;
+    case MAVLINK_MSG_ID_MESSAGE_INTERVAL:
+        _handleRequestMessageMessageInterval(request, accepted);
+        break;
     }
 }
 
 void MockLink::_sendGeneralMetaData()
 {
-    static constexpr const char metaDataURI[MAVLINK_MSG_COMPONENT_METADATA_FIELD_URI_LEN] = "mftp://[;comp=1]general.json"; ///< "https://bit.ly/31nm0fs"
+    static constexpr const char metaDataURI[MAVLINK_MSG_COMPONENT_METADATA_FIELD_URI_LEN] = "mftp://[;comp=1]general.json";  ///< "https://bit.ly/31nm0fs"
 
     mavlink_message_t responseMsg{};
     (void) mavlink_msg_component_metadata_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &responseMsg,
-        0, // time_boot_ms
-        25436021, // general_metadata_file_crc (crc32 of General.MetaData.json)
-        metaDataURI
-    );
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &responseMsg,
+        0,         // time_boot_ms
+        25436021,  // general_metadata_file_crc (crc32 of General.MetaData.json)
+        metaDataURI);
     respondWithMavlinkMessage(responseMsg);
 }
 
@@ -3486,13 +3397,7 @@ void MockLink::_sendRemoteIDArmStatus()
 
     mavlink_message_t msg{};
     (void) mavlink_msg_open_drone_id_arm_status_pack_chan(
-        _vehicleSystemId,
-        MAV_COMP_ID_ODID_TXRX_1,
-        static_cast<uint8_t>(_outgoingMavlinkChannel),
-        &msg,
-        armStatus,
-        armStatusError
-    );
+        _vehicleSystemId, MAV_COMP_ID_ODID_TXRX_1, static_cast<uint8_t>(_outgoingMavlinkChannel), &msg, armStatus, armStatusError);
     respondWithMavlinkMessage(msg);
 }
 
@@ -3501,46 +3406,34 @@ void MockLink::_sendEscInfo()
     // Send ESC_INFO for 4 motors starting at index 0.
     // count=4 and info bitmask=0x0F (all 4 online) makes the ESC indicator visible.
     static const uint16_t failureFlags[4] = {0, 0, 0, 0};
-    static const uint32_t errorCount[4]   = {0, 0, 0, 0};
-    static const int16_t  temperature[4]  = {3000, 3000, 3000, 3000}; // centidegrees
+    static const uint32_t errorCount[4] = {0, 0, 0, 0};
+    static const int16_t temperature[4] = {3000, 3000, 3000, 3000};  // centidegrees
 
     mavlink_message_t msg{};
     (void) mavlink_msg_esc_info_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        0,                              // index: first group starts at 0
-        static_cast<uint64_t>(_runningTime.elapsed()) * 1000, // time_usec
-        0,                              // counter
-        4,                              // count: 4 motors
-        ESC_CONNECTION_TYPE_DSHOT,      // connection_type
-        0x0F,                           // info: bitmask — motors 0-3 online
-        failureFlags,
-        errorCount,
-        temperature
-    );
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        0,                                                     // index: first group starts at 0
+        static_cast<uint64_t>(_runningTime.elapsed()) * 1000,  // time_usec
+        0,                                                     // counter
+        4,                                                     // count: 4 motors
+        ESC_CONNECTION_TYPE_DSHOT,                             // connection_type
+        0x0F,                                                  // info: bitmask — motors 0-3 online
+        failureFlags, errorCount, temperature);
     respondWithMavlinkMessage(msg);
 }
 
 void MockLink::_sendEscStatus()
 {
-    static const int32_t rpm[4]     = {5000, 5000, 5000, 5000};
-    static const float   voltage[4] = {16.0f, 16.0f, 16.0f, 16.0f};
-    static const float   current[4] = {5.0f, 5.0f, 5.0f, 5.0f};
+    static const int32_t rpm[4] = {5000, 5000, 5000, 5000};
+    static const float voltage[4] = {16.0f, 16.0f, 16.0f, 16.0f};
+    static const float current[4] = {5.0f, 5.0f, 5.0f, 5.0f};
 
     mavlink_message_t msg{};
     (void) mavlink_msg_esc_status_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        0,                              // index: first group
-        static_cast<uint64_t>(_runningTime.elapsed()) * 1000, // time_usec
-        rpm,
-        voltage,
-        current
-    );
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        0,                                                     // index: first group
+        static_cast<uint64_t>(_runningTime.elapsed()) * 1000,  // time_usec
+        rpm, voltage, current);
     respondWithMavlinkMessage(msg);
 }
 
@@ -3550,17 +3443,14 @@ void MockLink::_sendRadioStatus()
     // Any non-zero rssi value triggers showIndicator (TelemetryRSSIIndicator checks lrssi.rawValue != 0).
     mavlink_message_t msg{};
     (void) mavlink_msg_radio_status_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        100,    // rssi: local signal strength
-        100,    // remrssi: remote signal strength
-        50,     // txbuf: transmit buffer fill (%)
-        10,     // noise: local background noise
-        10,     // remnoise: remote background noise
-        0,      // rxerrors
-        0       // fixed
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg,
+        100,  // rssi: local signal strength
+        100,  // remrssi: remote signal strength
+        50,   // txbuf: transmit buffer fill (%)
+        10,   // noise: local background noise
+        10,   // remnoise: remote background noise
+        0,    // rxerrors
+        0     // fixed
     );
     respondWithMavlinkMessage(msg);
 }
@@ -3571,7 +3461,7 @@ void MockLink::simulateConnectionRemoved()
     _connectionRemoved();
 }
 
-MockLinkFTP *MockLink::mockLinkFTP() const
+MockLinkFTP* MockLink::mockLinkFTP() const
 {
     return _mockLinkFTP;
 }
@@ -3600,7 +3490,7 @@ void MockLink::_sendAvailableMode(uint8_t modeIndexOneBased)
 
     qCDebug(MockLinkLog) << "_sendAvailableMode modeIndexOneBased:" << modeIndexOneBased;
 
-    const FlightMode_t &availableMode = _flightModeList()[modeIndexOneBased - 1];
+    const FlightMode_t& availableMode = _flightModeList()[modeIndexOneBased - 1];
 
     if (_availableModesSequenceBumpAtIndex.load() == modeIndexOneBased) {
         ++_availableModesMonitorSeqNumber;
@@ -3620,8 +3510,7 @@ void MockLink::_sendAvailableMode(uint8_t modeIndexOneBased)
     mavlink_message_t msg{};
 
     (void) mavlink_msg_available_modes_pack_chan(
-        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, _availableModesCount(), modeIndexOneBased,
-        availableMode.standard_mode, availableMode.custom_mode,
+        _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, _availableModesCount(), modeIndexOneBased, availableMode.standard_mode, availableMode.custom_mode,
         availableMode.canBeSet ? 0 : MAV_MODE_PROPERTY_NOT_USER_SELECTABLE, modeName, _availableModesMonitorSeqNumber);
     respondWithMavlinkMessage(msg);
 }
@@ -3647,25 +3536,23 @@ void MockLink::_sendAvailableModesMonitor()
 {
     mavlink_message_t msg{};
 
-    (void) mavlink_msg_available_modes_monitor_pack_chan(
-        _vehicleSystemId,
-        _vehicleComponentId,
-        _outgoingMavlinkChannel,
-        &msg,
-        _availableModesMonitorSeqNumber);
+    (void) mavlink_msg_available_modes_monitor_pack_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, _availableModesMonitorSeqNumber);
     respondWithMavlinkMessage(msg);
 }
 
 int MockLink::_availableModesCount() const
 {
-    if (_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) {
+    if ((_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) || (_firmwareType == MAV_AUTOPILOT_BETAFLIGHT)) {
         return _flightModeList().count();
     }
-    return _flightModeList().count() - (_availableModesMonitorSeqNumber == 0 ? 1 : 0); // Exclude the delayed mode
+    return _flightModeList().count() - (_availableModesMonitorSeqNumber == 0 ? 1 : 0);  // Exclude the delayed mode
 }
 
-const QList<MockLink::FlightMode_t> &MockLink::_flightModeList() const
+const QList<MockLink::FlightMode_t>& MockLink::_flightModeList() const
 {
+    if (_firmwareType == MAV_AUTOPILOT_BETAFLIGHT) {
+        return _betaflightAvailableFlightModes;
+    }
     if (_firmwareType != MAV_AUTOPILOT_ARDUPILOTMEGA) {
         return _availableFlightModes;
     }
@@ -3724,12 +3611,11 @@ void MockLink::_apmCompassCalWorker()
         // Simulate ArduPilot streaming the report from a previously failed cal until cancelled
         mavlink_message_t msg{};
         mavlink_mag_cal_report_t report{};
-        report.compass_id  = 0;
-        report.cal_mask    = 0x01;
-        report.cal_status  = MAG_CAL_FAILED;
-        report.fitness     = 999.0f;
-        (void) mavlink_msg_mag_cal_report_encode_chan(
-            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &report);
+        report.compass_id = 0;
+        report.cal_mask = 0x01;
+        report.cal_status = MAG_CAL_FAILED;
+        report.fitness = 999.0f;
+        (void) mavlink_msg_mag_cal_report_encode_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &report);
         respondWithMavlinkMessage(msg);
         return;
     }
@@ -3740,12 +3626,11 @@ void MockLink::_apmCompassCalWorker()
     mavlink_message_t msg{};
     for (uint8_t id = 0; id < 3; ++id) {
         mavlink_mag_cal_progress_t progress{};
-        progress.compass_id      = id;
-        progress.cal_mask        = 0x07; // all 3 compasses
-        progress.cal_status      = MAG_CAL_RUNNING_STEP_ONE;
-        progress.completion_pct  = static_cast<uint8_t>(qMin(pct, 100));
-        (void) mavlink_msg_mag_cal_progress_encode_chan(
-            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &progress);
+        progress.compass_id = id;
+        progress.cal_mask = 0x07;  // all 3 compasses
+        progress.cal_status = MAG_CAL_RUNNING_STEP_ONE;
+        progress.completion_pct = static_cast<uint8_t>(qMin(pct, 100));
+        (void) mavlink_msg_mag_cal_progress_encode_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &progress);
         respondWithMavlinkMessage(msg);
     }
 
@@ -3753,32 +3638,34 @@ void MockLink::_apmCompassCalWorker()
         // Send MAG_CAL_REPORT for all 3 compasses
         for (uint8_t id = 0; id < 3; ++id) {
             mavlink_mag_cal_report_t report{};
-            report.compass_id  = id;
-            report.cal_mask    = 0x07;
-            report.cal_status  = MAG_CAL_SUCCESS;
-            report.fitness     = 0.5f;
-            (void) mavlink_msg_mag_cal_report_encode_chan(
-                _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &report);
+            report.compass_id = id;
+            report.cal_mask = 0x07;
+            report.cal_status = MAG_CAL_SUCCESS;
+            report.fitness = 0.5f;
+            (void) mavlink_msg_mag_cal_report_encode_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &report);
             respondWithMavlinkMessage(msg);
         }
 
         // Write non-zero offsets so QGC sees all compasses as calibrated after refresh.
         // _mapParamName2Value is owned by MockLink's main thread; dispatch the write there
         // to avoid a data race with concurrent param reads on the main thread.
-        (void) QMetaObject::invokeMethod(this, [this] {
-            constexpr int compId = MAV_COMP_ID_AUTOPILOT1;
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS_X")]   = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS_Y")]   = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS_Z")]   = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS2_X")]  = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS2_Y")]  = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS2_Z")]  = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS3_X")]  = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS3_Y")]  = QVariant(10.0f);
-            _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS3_Z")]  = QVariant(10.0f);
-        }, Qt::QueuedConnection);
+        (void) QMetaObject::invokeMethod(
+            this,
+            [this] {
+                constexpr int compId = MAV_COMP_ID_AUTOPILOT1;
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS_X")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS_Y")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS_Z")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS2_X")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS2_Y")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS2_Z")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS3_X")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS3_Y")] = QVariant(10.0f);
+                _mapParamName2Value[compId][QStringLiteral("COMPASS_OFS3_Z")] = QVariant(10.0f);
+            },
+            Qt::QueuedConnection);
 
-        _apmCompassCalProgress = -1; // deactivate
+        _apmCompassCalProgress = -1;  // deactivate
     } else {
         _apmCompassCalProgress = qMin(pct + 5, 100);
     }
@@ -3806,23 +3693,25 @@ void MockLink::_apmAccelCalWorker()
         // All poses done: send SUCCESS
         mavlink_message_t msg{};
         mavlink_command_long_t cmd{};
-        cmd.target_system    = 255; // GCS
+        cmd.target_system = 255;  // GCS
         cmd.target_component = MAV_COMP_ID_MISSIONPLANNER;
-        cmd.command          = MAV_CMD_ACCELCAL_VEHICLE_POS;
-        cmd.param1           = static_cast<float>(ACCELCAL_VEHICLE_POS_SUCCESS);
-        (void) mavlink_msg_command_long_encode_chan(
-            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &cmd);
+        cmd.command = MAV_CMD_ACCELCAL_VEHICLE_POS;
+        cmd.param1 = static_cast<float>(ACCELCAL_VEHICLE_POS_SUCCESS);
+        (void) mavlink_msg_command_long_encode_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &cmd);
         respondWithMavlinkMessage(msg);
 
         // Write non-zero accel offsets.
         // _mapParamName2Value is owned by MockLink's main thread; dispatch the write there
         // to avoid a data race with concurrent param reads on the main thread.
-        (void) QMetaObject::invokeMethod(this, [this] {
-            constexpr int compId = MAV_COMP_ID_AUTOPILOT1;
-            _mapParamName2Value[compId][QStringLiteral("INS_ACCOFFS_X")] = QVariant(0.1f);
-            _mapParamName2Value[compId][QStringLiteral("INS_ACCOFFS_Y")] = QVariant(0.1f);
-            _mapParamName2Value[compId][QStringLiteral("INS_ACCOFFS_Z")] = QVariant(0.1f);
-        }, Qt::QueuedConnection);
+        (void) QMetaObject::invokeMethod(
+            this,
+            [this] {
+                constexpr int compId = MAV_COMP_ID_AUTOPILOT1;
+                _mapParamName2Value[compId][QStringLiteral("INS_ACCOFFS_X")] = QVariant(0.1f);
+                _mapParamName2Value[compId][QStringLiteral("INS_ACCOFFS_Y")] = QVariant(0.1f);
+                _mapParamName2Value[compId][QStringLiteral("INS_ACCOFFS_Z")] = QVariant(0.1f);
+            },
+            Qt::QueuedConnection);
 
         _apmAccelCalPosIndex = -1;
         return;
@@ -3838,16 +3727,15 @@ void MockLink::_apmAccelCalWorker()
 
         mavlink_message_t msg{};
         mavlink_command_long_t cmd{};
-        cmd.target_system    = 255;
+        cmd.target_system = 255;
         cmd.target_component = MAV_COMP_ID_MISSIONPLANNER;
-        cmd.command          = MAV_CMD_ACCELCAL_VEHICLE_POS;
-        cmd.param1           = static_cast<float>(kAPMAccelCalPosSequence[_apmAccelCalPosIndex]);
-        (void) mavlink_msg_command_long_encode_chan(
-            _vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &cmd);
+        cmd.command = MAV_CMD_ACCELCAL_VEHICLE_POS;
+        cmd.param1 = static_cast<float>(kAPMAccelCalPosSequence[_apmAccelCalPosIndex]);
+        (void) mavlink_msg_command_long_encode_chan(_vehicleSystemId, _vehicleComponentId, _outgoingMavlinkChannel, &msg, &cmd);
         respondWithMavlinkMessage(msg);
     } else {
         // Ack received — advance to next pose
-        _apmAccelCalGotAck  = false;
+        _apmAccelCalGotAck = false;
         _apmAccelCalPosIndex++;
     }
 }

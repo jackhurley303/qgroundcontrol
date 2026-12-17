@@ -112,7 +112,7 @@ def test_sdk_qmldir_flattens_paths_and_keeps_tiers():
 
 
 def test_carve_keeps_only_requested_types_and_retargets_exports():
-    carved = carve_qmltypes(QMLTYPES, ["QGCPalette"], "QGroundControl.PluginUI")
+    carved = carve_qmltypes([QMLTYPES], ["QGCPalette"], "QGroundControl.PluginUI")
 
     assert 'name: "QGCPalette"' in carved
     assert 'name: "Other"' not in carved
@@ -127,9 +127,19 @@ def test_carve_preserves_requested_order():
     two_types = QMLTYPES.replace('name: "Other"', 'name: "PlanMasterController"').replace(
         '"QGC/Other 1.0"', '"QGC/PlanMasterController 1.0"'
     )
-    carved = carve_qmltypes(two_types, ["QGCPalette", "PlanMasterController"], "URI")
+    carved = carve_qmltypes([two_types], ["QGCPalette", "PlanMasterController"], "URI")
 
     assert carved.index('name: "QGCPalette"') < carved.index('name: "PlanMasterController"')
+
+
+def test_carve_reads_every_input_file():
+    other_module = QMLTYPES.replace('name: "Other"', 'name: "GeoMapItem"').replace(
+        '"QGC/Other 1.0"', '"QGroundControl.GeoMap/GeoMapItem 1.0"'
+    )
+    carved = carve_qmltypes([QMLTYPES, other_module], ["QGCPalette", "GeoMapItem"], "URI")
+
+    assert 'exports: ["URI/QGCPalette 1.0"]' in carved
+    assert 'exports: ["URI/GeoMapItem 1.0"]' in carved
 
 
 def test_carve_survives_braces_inside_strings():
@@ -138,7 +148,7 @@ def test_carve_survives_braces_inside_strings():
         'Property { name: "window"; type: "QColor" }\n        Property { name: "tip"; type: "QString"; '
         'defaultValue: "a { brace" }',
     )
-    carved = carve_qmltypes(tricky, ["QGCPalette"], "URI")
+    carved = carve_qmltypes([tricky], ["QGCPalette"], "URI")
 
     # A naive brace count would truncate the component at the literal.
     assert 'name: "tip"' in carved
@@ -150,7 +160,7 @@ def test_carve_rewrites_only_the_exports_line():
         'Property { name: "window"; type: "QColor" }',
         'Property { name: "hint"; type: "QString"; defaultValue: "QGC/Fake 1.0" }',
     )
-    carved = carve_qmltypes(decoy, ["QGCPalette"], "URI")
+    carved = carve_qmltypes([decoy], ["QGCPalette"], "URI")
 
     assert 'exports: ["URI/QGCPalette 1.0"]' in carved
     assert 'defaultValue: "QGC/Fake 1.0"' in carved
@@ -160,4 +170,4 @@ def test_carve_reports_a_missing_type():
     # A type registered in C++ but absent from the generated metadata would ship a
     # qmldir promising something the package cannot describe.
     with pytest.raises(ValueError, match="NotAType"):
-        carve_qmltypes(QMLTYPES, ["QGCPalette", "NotAType"], "URI")
+        carve_qmltypes([QMLTYPES], ["QGCPalette", "NotAType"], "URI")

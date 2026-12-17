@@ -1,16 +1,17 @@
 #include "TerrainProtocolHandler.h"
-#include "TerrainFactGroup.h"
-#include "TerrainQuery.h"
-#include "Vehicle.h"
-#include "VehicleLinkManager.h"
-#include "MAVLinkProtocol.h"
-#include "QGCLoggingCategory.h"
 
 #include <QtCore/QTimer>
 
+#include "MAVLinkProtocol.h"
+#include "QGCLoggingCategory.h"
+#include "TerrainElevation.h"
+#include "TerrainFactGroup.h"
+#include "Vehicle.h"
+#include "VehicleLinkManager.h"
+
 QGC_LOGGING_CATEGORY(TerrainProtocolHandlerLog, "Vehicle.TerrainProtocolHandler")
 
-TerrainProtocolHandler::TerrainProtocolHandler(Vehicle *vehicle, TerrainFactGroup *terrainFactGroup, QObject *parent)
+TerrainProtocolHandler::TerrainProtocolHandler(Vehicle* vehicle, TerrainFactGroup* terrainFactGroup, QObject* parent)
     : QObject(parent)
     , _vehicle(vehicle)
     , _terrainFactGroup(terrainFactGroup)
@@ -19,7 +20,7 @@ TerrainProtocolHandler::TerrainProtocolHandler(Vehicle *vehicle, TerrainFactGrou
     // qCDebug(TerrainProtocolHandlerLog) << Q_FUNC_INFO << this;
 
     _terrainDataSendTimer->setSingleShot(false);
-    _terrainDataSendTimer->setInterval(1000.0/12.0);
+    _terrainDataSendTimer->setInterval(1000.0 / 12.0);
     (void) connect(_terrainDataSendTimer, &QTimer::timeout, this, &TerrainProtocolHandler::_sendNextTerrainData);
 }
 
@@ -28,7 +29,7 @@ TerrainProtocolHandler::~TerrainProtocolHandler()
     // qCDebug(TerrainProtocolHandlerLog) << Q_FUNC_INFO << this;
 }
 
-bool TerrainProtocolHandler::mavlinkMessageReceived(const mavlink_message_t &message)
+bool TerrainProtocolHandler::mavlinkMessageReceived(const mavlink_message_t& message)
 {
     switch (message.msgid) {
     case MAVLINK_MSG_ID_TERRAIN_REQUEST:
@@ -42,7 +43,7 @@ bool TerrainProtocolHandler::mavlinkMessageReceived(const mavlink_message_t &mes
     }
 }
 
-void TerrainProtocolHandler::_handleTerrainRequest(const mavlink_message_t &message)
+void TerrainProtocolHandler::_handleTerrainRequest(const mavlink_message_t& message)
 {
     mavlink_terrain_request_t terrainRequest;
     mavlink_msg_terrain_request_decode(&message, &terrainRequest);
@@ -59,7 +60,7 @@ void TerrainProtocolHandler::_handleTerrainRequest(const mavlink_message_t &mess
     _sendNextTerrainData();
 }
 
-void TerrainProtocolHandler::_handleTerrainReport(const mavlink_message_t &message)
+void TerrainProtocolHandler::_handleTerrainReport(const mavlink_message_t& message)
 {
     mavlink_terrain_report_t terrainReport;
     mavlink_msg_terrain_report_decode(&message, &terrainReport);
@@ -68,20 +69,16 @@ void TerrainProtocolHandler::_handleTerrainReport(const mavlink_message_t &messa
     _terrainFactGroup->blocksLoaded()->setRawValue(terrainReport.loaded);
 
     if (TerrainProtocolHandlerLog().isDebugEnabled()) {
-        bool error;
-        QList<double> altitudes;
-        QList<QGeoCoordinate> coordinates;
         QGeoCoordinate coord(static_cast<double>(terrainReport.lat) / 1e7, static_cast<double>(terrainReport.lon) / 1e7);
-        (void) coordinates.append(coord);
-        const bool altAvailable = TerrainAtCoordinateQuery::getAltitudesForCoordinates(coordinates, altitudes, error);
+        const std::optional<TerrainHeights> terrain = TerrainElevation::instance()->heightsIfLoaded({coord});
         const QString vehicleAlt = terrainReport.spacing ? QStringLiteral("%1").arg(terrainReport.terrain_height) : QStringLiteral("n/a");
         QString qgcAlt;
-        if (error) {
-            qgcAlt = QStringLiteral("Error");
-        } else if (altAvailable && !altitudes.isEmpty()) {
-            qgcAlt = QStringLiteral("%1").arg(altitudes[0]);
-        } else {
+        if (!terrain) {
             qgcAlt = QStringLiteral("N/A");
+        } else if (terrain->ok()) {
+            qgcAlt = QStringLiteral("%1").arg(terrain->heights.first());
+        } else {
+            qgcAlt = QStringLiteral("Error");
         }
         qCDebug(TerrainProtocolHandlerLog) << "TERRAIN_REPORT" << coord << QStringLiteral("Vehicle(%1) QGC(%2)").arg(vehicleAlt).arg(qgcAlt);
     }
@@ -101,8 +98,8 @@ void TerrainProtocolHandler::_sendNextTerrainData()
     // gridBit = 0 refers to the the sw corner of the 8x7 grid
 
     bool bitFound = false;
-    for (int rowIndex=0; rowIndex<7; rowIndex++) {
-        for (int colIndex=0; colIndex<8; colIndex++) {
+    for (int rowIndex = 0; rowIndex < 7; rowIndex++) {
+        for (int colIndex = 0; colIndex < 8; colIndex++) {
             const uint8_t gridBit = (rowIndex * 8) + colIndex;
             const uint64_t checkBit = 1ull << gridBit;
             if (_currentTerrainRequest.mask & checkBit) {
@@ -128,11 +125,11 @@ void TerrainProtocolHandler::_sendNextTerrainData()
     }
 }
 
-void TerrainProtocolHandler::_sendTerrainData(const QGeoCoordinate &swCorner, uint8_t gridBit)
+void TerrainProtocolHandler::_sendTerrainData(const QGeoCoordinate& swCorner, uint8_t gridBit)
 {
     QList<QGeoCoordinate> coordinates;
-    for (int rowIndex=0; rowIndex<4; rowIndex++) {
-        for (int colIndex=0; colIndex<4; colIndex++) {
+    for (int rowIndex = 0; rowIndex < 4; rowIndex++) {
+        for (int colIndex = 0; colIndex < 4; colIndex++) {
             // Move east and then north to generate the coordinate for grid point
             QGeoCoordinate coord = swCorner.atDistanceAndAzimuth(_currentTerrainRequest.grid_spacing * colIndex, 90);
             coord = coord.atDistanceAndAzimuth(_currentTerrainRequest.grid_spacing * rowIndex, 0);
@@ -140,44 +137,35 @@ void TerrainProtocolHandler::_sendTerrainData(const QGeoCoordinate &swCorner, ui
         }
     }
 
-    // Query terrain system for altitudes. If it has them available it will return them. If not they will be queued for download.
-    bool error = false;
-    QList<double> altitudes;
-    if (!TerrainAtCoordinateQuery::getAltitudesForCoordinates(coordinates, altitudes, error)) {
+    // The heights if their tiles are loaded. If not this starts loading them, and the bit stays set for a later tick.
+    const std::optional<TerrainHeights> terrain = TerrainElevation::instance()->heightsIfLoaded(coordinates);
+    if (!terrain) {
         return;
     }
 
     // Clear the bit on error or success. On error (e.g. tile fetch failed at the server),
     // looping on the bit would just hammer the same failed tile every timer tick. The vehicle
     // will re-issue TERRAIN_REQUEST if it still needs the data, allowing a fresh attempt after
-    // TerrainTileManager's failed-tile backoff expires.
+    // TerrainElevation's failed-tile backoff expires.
     const uint64_t removeBit = ~(1ull << gridBit);
     _currentTerrainRequest.mask &= removeBit;
 
-    if (error) {
+    if (!terrain->ok()) {
         qCDebug(TerrainProtocolHandlerLog) << Q_FUNC_INFO << "terrain data unavailable for gridBit" << gridBit;
         return;
     }
     int altIndex = 0;
     int16_t terrainData[16];
-    for (const double& altitude : altitudes) {
-        terrainData[altIndex++] = static_cast<int16_t>(altitude);
+    for (const double altitude : terrain->heights) {
+        // Heights have a fraction: truncating would report the ground up to a meter low
+        terrainData[altIndex++] = static_cast<int16_t>(qRound(altitude));
     }
 
     SharedLinkInterfacePtr sharedLink = _vehicle->vehicleLinkManager()->primaryLink().lock();
     if (sharedLink) {
         mavlink_message_t msg;
-        (void) mavlink_msg_terrain_data_pack_chan(
-            MAVLinkProtocol::instance()->getSystemId(),
-            MAVLinkProtocol::getComponentId(),
-            sharedLink->mavlinkChannel(),
-            &msg,
-            _currentTerrainRequest.lat,
-            _currentTerrainRequest.lon,
-            _currentTerrainRequest.grid_spacing,
-            gridBit,
-            terrainData
-        );
+        (void) mavlink_msg_terrain_data_pack_chan(MAVLinkProtocol::instance()->getSystemId(), MAVLinkProtocol::getComponentId(), sharedLink->mavlinkChannel(), &msg,
+                                                  _currentTerrainRequest.lat, _currentTerrainRequest.lon, _currentTerrainRequest.grid_spacing, gridBit, terrainData);
 
         _vehicle->sendMessageOnLinkThreadSafe(sharedLink.get(), msg);
     }

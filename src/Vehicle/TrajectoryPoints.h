@@ -18,27 +18,27 @@ public:
 
     Q_INVOKABLE QVariantList list(void) const { return _points; }
 
-    void start  (void);
-    void stop   (void);
+    void start(void);
+    void stop(void);
 
 public slots:
-    void clear    (void);
-    void bulkLoad (const QList<QGeoCoordinate>& coords);
+    void clear(void);
+    void bulkLoad(const QList<QGeoCoordinate>& coords);
 
 signals:
-    void pointAdded      (QGeoCoordinate coordinate);
-    void updateLastPoint (QGeoCoordinate coordinate);
-    void pointsCleared   (void);
+    void pointAdded(QGeoCoordinate coordinate);
+    void updateLastPoint(QGeoCoordinate coordinate);
+    void pointsCleared(void);
     void pointsBulkLoaded(void);
 
 private slots:
     void _vehicleCoordinateChanged(QGeoCoordinate coordinate);
 
 private:
-    Vehicle*        _vehicle;
-    QVariantList    _points;
-    QGeoCoordinate  _lastPoint;
-    QVector3D       _lastDirection;     ///< Unit direction of the last segment in local east/north/up coordinates
+    Vehicle* _vehicle;
+    QVariantList _points;
+    QGeoCoordinate _lastPoint;
+    QVector3D _lastDirection;                           ///< Unit direction of the last segment in local east/north/up coordinates
 
     static constexpr double _distanceTolerance = 2.0;   ///< Meters (3D)
     static constexpr double _directionTolerance = 1.5;  ///< Degrees

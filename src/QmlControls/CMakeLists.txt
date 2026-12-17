@@ -56,8 +56,6 @@ target_sources(
         QGroundControlQmlGlobal.h
         QmlObjectListModel.cc
         QmlObjectListModel.h
-        QmlObjectTreeModel.cc
-        QmlObjectTreeModel.h
         QmlUnitsConversion.cc
         QmlUnitsConversion.h
         RCChannelMonitorController.cc
@@ -78,15 +76,6 @@ target_sources(
         ServoOutputMonitorController.h
 )
 
-# Shares file-local helper names with QmlObjectListModel.cc, so it cannot share a unity unit.
-set_source_files_properties(
-    QmlObjectTreeModel.cc
-    TARGET_DIRECTORY
-    ${CMAKE_PROJECT_NAME}
-    PROPERTIES
-        SKIP_UNITY_BUILD_INCLUSION ON
-)
-
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # ----------------------------------------------------------------------------
@@ -95,6 +84,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_
 qt_add_library(QGroundControlControlsModule STATIC)
 
 set_source_files_properties(
+    MapViewportTools.qml
     ScreenTools.qml
     PROPERTIES
         QT_QML_SINGLETON_TYPE TRUE
@@ -126,7 +116,6 @@ qt_add_qml_module(
         FileButton.qml
         FixStatusDot.qml
         FlightModeMenu.qml
-        HeightIndicator.qml
         HorizontalFactValueGrid.qml
         IndicatorButton.qml
         InstrumentValueEditDialog.qml
@@ -138,6 +127,7 @@ qt_add_qml_module(
         LabelledComboBox.qml
         LabelledLabel.qml
         LogReplayStatusBar.qml
+        MapViewportTools.qml
         MissionCommandDialog.qml
         MvPanelPage.qml
         OfflineMapButton.qml
@@ -160,13 +150,12 @@ qt_add_qml_module(
         QGCColumnButton.qml
         QGCComboBox.qml
         QGCDelayButton.qml
-        QGCDynamicObjectManager.qml
         QGCFileDialog.qml
         QGCFlickable.qml
         QGCFlickableScrollIndicator.qml
-        QGCGroupBox.js
         QGCGroupBox.qml
         QGCGroupBoxTab.qml
+        QGCGroupBoxUtils.js
         QGCLabel.qml
         QGCListView.qml
         QGCMapLabel.qml

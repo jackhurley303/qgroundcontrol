@@ -10,11 +10,11 @@ struct QGCCacheTile;
 /// Installed on QGCCacheWorker at test-run startup, the generator is consulted on
 /// every tile cache miss so production code never falls back to real network fetches:
 ///   - Map providers get a placeholder image tile.
-///   - Elevation providers get a terrain tile synthesized from the UnitTestTerrainData
-///     regions (0 height outside them): Copernicus via the production serializer,
-///     Terrarium as an RGB-encoded PNG.
+///   - Elevation providers get a terrarium tile synthesized from the UnitTestTerrainData
+///     regions (0 height outside them).
 ///   - Hashes that resolve to no provider return nullptr, preserving the miss-error path.
 namespace UnitTestTileGenerator {
+
 /// Installs the generator hook on QGCCacheWorker.
 void install();
 
@@ -38,4 +38,13 @@ void setForcedMissCount(int count);
 /// The terrarium-encoded PNG the generator would serve for a slippy tile (for
 /// mock network replies in network-fallback tests).
 QByteArray syntheticTerrariumTileData(int x, int y, int zoom);
+
+/// The placeholder PNG the generator serves for an imagery tile (for mock network
+/// replies in tile download tests: downloaded bytes must carry an image signature).
+QByteArray syntheticImageTileData();
+
+/// Returns once the tile cache has run every task queued so far and delivered its
+/// answers, false if the task could not be queued or the cache never answered.
+bool waitForTileCache();
+
 }  // namespace UnitTestTileGenerator

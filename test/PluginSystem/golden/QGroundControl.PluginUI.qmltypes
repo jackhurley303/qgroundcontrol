@@ -8,7 +8,7 @@ import QtQuick.tooling 1.2
 Module {
 Component {
         file: "QGCPalette.h"
-        lineNumber: 82
+        lineNumber: 81
         name: "QGCPalette"
         accessSemantics: "reference"
         prototype: "QObject"
@@ -20,13 +20,22 @@ Component {
             values: ["Light", "Dark", "cMaxTheme"]
         }
         Property {
+            name: "colors"
+            type: "QStringList"
+            read: "colors"
+            index: 0
+            lineNumber: 105
+            isReadonly: true
+            isPropertyConstant: true
+        }
+        Property {
             name: "globalTheme"
             type: "Theme"
             read: "globalTheme"
             write: "setGlobalTheme"
             notify: "paletteChanged"
-            index: 0
-            lineNumber: 103
+            index: 1
+            lineNumber: 107
         }
         Property {
             name: "colorGroupEnabled"
@@ -34,17 +43,8 @@ Component {
             read: "colorGroupEnabled"
             write: "setColorGroupEnabled"
             notify: "paletteChanged"
-            index: 1
-            lineNumber: 104
-        }
-        Property {
-            name: "colors"
-            type: "QStringList"
-            read: "colors"
             index: 2
-            lineNumber: 105
-            isReadonly: true
-            isPropertyConstant: true
+            lineNumber: 108
         }
         Property {
             name: "window"
@@ -53,7 +53,7 @@ Component {
             write: "setWindow"
             notify: "paletteChanged"
             index: 3
-            lineNumber: 107
+            lineNumber: 111
         }
         Property {
             name: "windowColors"
@@ -61,7 +61,7 @@ Component {
             read: "windowColors"
             notify: "paletteChanged"
             index: 4
-            lineNumber: 107
+            lineNumber: 111
             isReadonly: true
         }
         Property {
@@ -71,7 +71,7 @@ Component {
             write: "setWindowTransparent"
             notify: "paletteChanged"
             index: 5
-            lineNumber: 108
+            lineNumber: 112
         }
         Property {
             name: "windowTransparentColors"
@@ -79,7 +79,7 @@ Component {
             read: "windowTransparentColors"
             notify: "paletteChanged"
             index: 6
-            lineNumber: 108
+            lineNumber: 112
             isReadonly: true
         }
         Property {
@@ -89,7 +89,7 @@ Component {
             write: "setWindowPanel"
             notify: "paletteChanged"
             index: 7
-            lineNumber: 109
+            lineNumber: 113
         }
         Property {
             name: "windowPanelColors"
@@ -97,7 +97,7 @@ Component {
             read: "windowPanelColors"
             notify: "paletteChanged"
             index: 8
-            lineNumber: 109
+            lineNumber: 113
             isReadonly: true
         }
         Property {
@@ -107,7 +107,7 @@ Component {
             write: "setWindowCard"
             notify: "paletteChanged"
             index: 9
-            lineNumber: 110
+            lineNumber: 114
         }
         Property {
             name: "windowCardColors"
@@ -115,7 +115,7 @@ Component {
             read: "windowCardColors"
             notify: "paletteChanged"
             index: 10
-            lineNumber: 110
+            lineNumber: 114
             isReadonly: true
         }
         Property {
@@ -125,7 +125,7 @@ Component {
             write: "setWindowInset"
             notify: "paletteChanged"
             index: 11
-            lineNumber: 111
+            lineNumber: 115
         }
         Property {
             name: "windowInsetColors"
@@ -133,7 +133,7 @@ Component {
             read: "windowInsetColors"
             notify: "paletteChanged"
             index: 12
-            lineNumber: 111
+            lineNumber: 115
             isReadonly: true
         }
         Property {
@@ -143,7 +143,7 @@ Component {
             write: "setBorderSubtle"
             notify: "paletteChanged"
             index: 13
-            lineNumber: 112
+            lineNumber: 116
         }
         Property {
             name: "borderSubtleColors"
@@ -151,7 +151,7 @@ Component {
             read: "borderSubtleColors"
             notify: "paletteChanged"
             index: 14
-            lineNumber: 112
+            lineNumber: 116
             isReadonly: true
         }
         Property {
@@ -161,7 +161,7 @@ Component {
             write: "setTextPrimary"
             notify: "paletteChanged"
             index: 15
-            lineNumber: 113
+            lineNumber: 117
         }
         Property {
             name: "textPrimaryColors"
@@ -169,7 +169,7 @@ Component {
             read: "textPrimaryColors"
             notify: "paletteChanged"
             index: 16
-            lineNumber: 113
+            lineNumber: 117
             isReadonly: true
         }
         Property {
@@ -179,7 +179,7 @@ Component {
             write: "setTextSecondary"
             notify: "paletteChanged"
             index: 17
-            lineNumber: 114
+            lineNumber: 118
         }
         Property {
             name: "textSecondaryColors"
@@ -187,7 +187,7 @@ Component {
             read: "textSecondaryColors"
             notify: "paletteChanged"
             index: 18
-            lineNumber: 114
+            lineNumber: 118
             isReadonly: true
         }
         Property {
@@ -197,7 +197,7 @@ Component {
             write: "setAccent"
             notify: "paletteChanged"
             index: 19
-            lineNumber: 115
+            lineNumber: 119
         }
         Property {
             name: "accentColors"
@@ -205,7 +205,7 @@ Component {
             read: "accentColors"
             notify: "paletteChanged"
             index: 20
-            lineNumber: 115
+            lineNumber: 119
             isReadonly: true
         }
         Property {
@@ -215,7 +215,7 @@ Component {
             write: "setAccentSubtle"
             notify: "paletteChanged"
             index: 21
-            lineNumber: 116
+            lineNumber: 120
         }
         Property {
             name: "accentSubtleColors"
@@ -223,7 +223,7 @@ Component {
             read: "accentSubtleColors"
             notify: "paletteChanged"
             index: 22
-            lineNumber: 116
+            lineNumber: 120
             isReadonly: true
         }
         Property {
@@ -233,7 +233,7 @@ Component {
             write: "setAccentText"
             notify: "paletteChanged"
             index: 23
-            lineNumber: 117
+            lineNumber: 121
         }
         Property {
             name: "accentTextColors"
@@ -241,7 +241,7 @@ Component {
             read: "accentTextColors"
             notify: "paletteChanged"
             index: 24
-            lineNumber: 117
+            lineNumber: 121
             isReadonly: true
         }
         Property {
@@ -251,7 +251,7 @@ Component {
             write: "setErrorText"
             notify: "paletteChanged"
             index: 25
-            lineNumber: 118
+            lineNumber: 122
         }
         Property {
             name: "errorTextColors"
@@ -259,7 +259,7 @@ Component {
             read: "errorTextColors"
             notify: "paletteChanged"
             index: 26
-            lineNumber: 118
+            lineNumber: 122
             isReadonly: true
         }
         Property {
@@ -269,7 +269,7 @@ Component {
             write: "setWarningText"
             notify: "paletteChanged"
             index: 27
-            lineNumber: 119
+            lineNumber: 123
         }
         Property {
             name: "warningTextColors"
@@ -277,7 +277,7 @@ Component {
             read: "warningTextColors"
             notify: "paletteChanged"
             index: 28
-            lineNumber: 119
+            lineNumber: 123
             isReadonly: true
         }
         Property {
@@ -287,7 +287,7 @@ Component {
             write: "setSuccessText"
             notify: "paletteChanged"
             index: 29
-            lineNumber: 120
+            lineNumber: 124
         }
         Property {
             name: "successTextColors"
@@ -295,7 +295,7 @@ Component {
             read: "successTextColors"
             notify: "paletteChanged"
             index: 30
-            lineNumber: 120
+            lineNumber: 124
             isReadonly: true
         }
         Property {
@@ -305,7 +305,7 @@ Component {
             write: "setErrorIndicator"
             notify: "paletteChanged"
             index: 31
-            lineNumber: 121
+            lineNumber: 125
         }
         Property {
             name: "errorIndicatorColors"
@@ -313,7 +313,7 @@ Component {
             read: "errorIndicatorColors"
             notify: "paletteChanged"
             index: 32
-            lineNumber: 121
+            lineNumber: 125
             isReadonly: true
         }
         Property {
@@ -323,7 +323,7 @@ Component {
             write: "setWarningIndicator"
             notify: "paletteChanged"
             index: 33
-            lineNumber: 122
+            lineNumber: 126
         }
         Property {
             name: "warningIndicatorColors"
@@ -331,7 +331,7 @@ Component {
             read: "warningIndicatorColors"
             notify: "paletteChanged"
             index: 34
-            lineNumber: 122
+            lineNumber: 126
             isReadonly: true
         }
         Property {
@@ -341,7 +341,7 @@ Component {
             write: "setSuccessIndicator"
             notify: "paletteChanged"
             index: 35
-            lineNumber: 123
+            lineNumber: 127
         }
         Property {
             name: "successIndicatorColors"
@@ -349,7 +349,7 @@ Component {
             read: "successIndicatorColors"
             notify: "paletteChanged"
             index: 36
-            lineNumber: 123
+            lineNumber: 127
             isReadonly: true
         }
         Property {
@@ -359,7 +359,7 @@ Component {
             write: "setIndicatorText"
             notify: "paletteChanged"
             index: 37
-            lineNumber: 124
+            lineNumber: 128
         }
         Property {
             name: "indicatorTextColors"
@@ -367,7 +367,7 @@ Component {
             read: "indicatorTextColors"
             notify: "paletteChanged"
             index: 38
-            lineNumber: 124
+            lineNumber: 128
             isReadonly: true
         }
         Property {
@@ -377,7 +377,7 @@ Component {
             write: "setMapButton"
             notify: "paletteChanged"
             index: 39
-            lineNumber: 125
+            lineNumber: 129
         }
         Property {
             name: "mapButtonColors"
@@ -385,7 +385,7 @@ Component {
             read: "mapButtonColors"
             notify: "paletteChanged"
             index: 40
-            lineNumber: 125
+            lineNumber: 129
             isReadonly: true
         }
         Property {
@@ -395,7 +395,7 @@ Component {
             write: "setMapButtonHighlight"
             notify: "paletteChanged"
             index: 41
-            lineNumber: 126
+            lineNumber: 130
         }
         Property {
             name: "mapButtonHighlightColors"
@@ -403,7 +403,7 @@ Component {
             read: "mapButtonHighlightColors"
             notify: "paletteChanged"
             index: 42
-            lineNumber: 126
+            lineNumber: 130
             isReadonly: true
         }
         Property {
@@ -413,7 +413,7 @@ Component {
             write: "setMapIndicator"
             notify: "paletteChanged"
             index: 43
-            lineNumber: 127
+            lineNumber: 131
         }
         Property {
             name: "mapIndicatorColors"
@@ -421,7 +421,7 @@ Component {
             read: "mapIndicatorColors"
             notify: "paletteChanged"
             index: 44
-            lineNumber: 127
+            lineNumber: 131
             isReadonly: true
         }
         Property {
@@ -431,7 +431,7 @@ Component {
             write: "setMapIndicatorChild"
             notify: "paletteChanged"
             index: 45
-            lineNumber: 128
+            lineNumber: 132
         }
         Property {
             name: "mapIndicatorChildColors"
@@ -439,7 +439,7 @@ Component {
             read: "mapIndicatorChildColors"
             notify: "paletteChanged"
             index: 46
-            lineNumber: 128
+            lineNumber: 132
             isReadonly: true
         }
         Property {
@@ -449,7 +449,7 @@ Component {
             write: "setMapWidgetBorderLight"
             notify: "paletteChanged"
             index: 47
-            lineNumber: 129
+            lineNumber: 133
         }
         Property {
             name: "mapWidgetBorderLightColors"
@@ -457,7 +457,7 @@ Component {
             read: "mapWidgetBorderLightColors"
             notify: "paletteChanged"
             index: 48
-            lineNumber: 129
+            lineNumber: 133
             isReadonly: true
         }
         Property {
@@ -467,7 +467,7 @@ Component {
             write: "setMapWidgetBorderDark"
             notify: "paletteChanged"
             index: 49
-            lineNumber: 130
+            lineNumber: 134
         }
         Property {
             name: "mapWidgetBorderDarkColors"
@@ -475,7 +475,7 @@ Component {
             read: "mapWidgetBorderDarkColors"
             notify: "paletteChanged"
             index: 50
-            lineNumber: 130
+            lineNumber: 134
             isReadonly: true
         }
         Property {
@@ -485,7 +485,7 @@ Component {
             write: "setMapMissionTrajectory"
             notify: "paletteChanged"
             index: 51
-            lineNumber: 131
+            lineNumber: 135
         }
         Property {
             name: "mapMissionTrajectoryColors"
@@ -493,7 +493,7 @@ Component {
             read: "mapMissionTrajectoryColors"
             notify: "paletteChanged"
             index: 52
-            lineNumber: 131
+            lineNumber: 135
             isReadonly: true
         }
         Property {
@@ -503,7 +503,7 @@ Component {
             write: "setBrandPrimary"
             notify: "paletteChanged"
             index: 53
-            lineNumber: 132
+            lineNumber: 136
         }
         Property {
             name: "brandPrimaryColors"
@@ -511,7 +511,7 @@ Component {
             read: "brandPrimaryColors"
             notify: "paletteChanged"
             index: 54
-            lineNumber: 132
+            lineNumber: 136
             isReadonly: true
         }
         Property {
@@ -521,7 +521,7 @@ Component {
             write: "setBrandAccent"
             notify: "paletteChanged"
             index: 55
-            lineNumber: 133
+            lineNumber: 137
         }
         Property {
             name: "brandAccentColors"
@@ -529,7 +529,7 @@ Component {
             read: "brandAccentColors"
             notify: "paletteChanged"
             index: 56
-            lineNumber: 133
+            lineNumber: 137
             isReadonly: true
         }
         Property {
@@ -539,7 +539,7 @@ Component {
             write: "setColorGreen"
             notify: "paletteChanged"
             index: 57
-            lineNumber: 134
+            lineNumber: 138
         }
         Property {
             name: "colorGreenColors"
@@ -547,7 +547,7 @@ Component {
             read: "colorGreenColors"
             notify: "paletteChanged"
             index: 58
-            lineNumber: 134
+            lineNumber: 138
             isReadonly: true
         }
         Property {
@@ -557,7 +557,7 @@ Component {
             write: "setColorYellow"
             notify: "paletteChanged"
             index: 59
-            lineNumber: 135
+            lineNumber: 139
         }
         Property {
             name: "colorYellowColors"
@@ -565,7 +565,7 @@ Component {
             read: "colorYellowColors"
             notify: "paletteChanged"
             index: 60
-            lineNumber: 135
+            lineNumber: 139
             isReadonly: true
         }
         Property {
@@ -575,7 +575,7 @@ Component {
             write: "setColorYellowGreen"
             notify: "paletteChanged"
             index: 61
-            lineNumber: 136
+            lineNumber: 140
         }
         Property {
             name: "colorYellowGreenColors"
@@ -583,7 +583,7 @@ Component {
             read: "colorYellowGreenColors"
             notify: "paletteChanged"
             index: 62
-            lineNumber: 136
+            lineNumber: 140
             isReadonly: true
         }
         Property {
@@ -593,7 +593,7 @@ Component {
             write: "setColorOrange"
             notify: "paletteChanged"
             index: 63
-            lineNumber: 137
+            lineNumber: 141
         }
         Property {
             name: "colorOrangeColors"
@@ -601,7 +601,7 @@ Component {
             read: "colorOrangeColors"
             notify: "paletteChanged"
             index: 64
-            lineNumber: 137
+            lineNumber: 141
             isReadonly: true
         }
         Property {
@@ -611,7 +611,7 @@ Component {
             write: "setColorRed"
             notify: "paletteChanged"
             index: 65
-            lineNumber: 138
+            lineNumber: 142
         }
         Property {
             name: "colorRedColors"
@@ -619,7 +619,7 @@ Component {
             read: "colorRedColors"
             notify: "paletteChanged"
             index: 66
-            lineNumber: 138
+            lineNumber: 142
             isReadonly: true
         }
         Property {
@@ -629,7 +629,7 @@ Component {
             write: "setColorGrey"
             notify: "paletteChanged"
             index: 67
-            lineNumber: 139
+            lineNumber: 143
         }
         Property {
             name: "colorGreyColors"
@@ -637,7 +637,7 @@ Component {
             read: "colorGreyColors"
             notify: "paletteChanged"
             index: 68
-            lineNumber: 139
+            lineNumber: 143
             isReadonly: true
         }
         Property {
@@ -647,7 +647,7 @@ Component {
             write: "setColorBlue"
             notify: "paletteChanged"
             index: 69
-            lineNumber: 140
+            lineNumber: 144
         }
         Property {
             name: "colorBlueColors"
@@ -655,7 +655,7 @@ Component {
             read: "colorBlueColors"
             notify: "paletteChanged"
             index: 70
-            lineNumber: 140
+            lineNumber: 144
             isReadonly: true
         }
         Property {
@@ -665,7 +665,7 @@ Component {
             write: "setAlertBackground"
             notify: "paletteChanged"
             index: 71
-            lineNumber: 141
+            lineNumber: 145
         }
         Property {
             name: "alertBackgroundColors"
@@ -673,7 +673,7 @@ Component {
             read: "alertBackgroundColors"
             notify: "paletteChanged"
             index: 72
-            lineNumber: 141
+            lineNumber: 145
             isReadonly: true
         }
         Property {
@@ -683,7 +683,7 @@ Component {
             write: "setAlertBorder"
             notify: "paletteChanged"
             index: 73
-            lineNumber: 142
+            lineNumber: 146
         }
         Property {
             name: "alertBorderColors"
@@ -691,7 +691,7 @@ Component {
             read: "alertBorderColors"
             notify: "paletteChanged"
             index: 74
-            lineNumber: 142
+            lineNumber: 146
             isReadonly: true
         }
         Property {
@@ -701,7 +701,7 @@ Component {
             write: "setAlertText"
             notify: "paletteChanged"
             index: 75
-            lineNumber: 143
+            lineNumber: 147
         }
         Property {
             name: "alertTextColors"
@@ -709,7 +709,7 @@ Component {
             read: "alertTextColors"
             notify: "paletteChanged"
             index: 76
-            lineNumber: 143
+            lineNumber: 147
             isReadonly: true
         }
         Property {
@@ -719,7 +719,7 @@ Component {
             write: "setMissionItemEditor"
             notify: "paletteChanged"
             index: 77
-            lineNumber: 144
+            lineNumber: 148
         }
         Property {
             name: "missionItemEditorColors"
@@ -727,7 +727,7 @@ Component {
             read: "missionItemEditorColors"
             notify: "paletteChanged"
             index: 78
-            lineNumber: 144
+            lineNumber: 148
             isReadonly: true
         }
         Property {
@@ -737,7 +737,7 @@ Component {
             write: "setSurveyPolygonInterior"
             notify: "paletteChanged"
             index: 79
-            lineNumber: 145
+            lineNumber: 149
         }
         Property {
             name: "surveyPolygonInteriorColors"
@@ -745,7 +745,7 @@ Component {
             read: "surveyPolygonInteriorColors"
             notify: "paletteChanged"
             index: 80
-            lineNumber: 145
+            lineNumber: 149
             isReadonly: true
         }
         Property {
@@ -755,7 +755,7 @@ Component {
             write: "setSurveyPolygonTerrainCollision"
             notify: "paletteChanged"
             index: 81
-            lineNumber: 146
+            lineNumber: 150
         }
         Property {
             name: "surveyPolygonTerrainCollisionColors"
@@ -763,7 +763,7 @@ Component {
             read: "surveyPolygonTerrainCollisionColors"
             notify: "paletteChanged"
             index: 82
-            lineNumber: 146
+            lineNumber: 150
             isReadonly: true
         }
         Property {
@@ -773,7 +773,7 @@ Component {
             write: "setToolbarBackground"
             notify: "paletteChanged"
             index: 83
-            lineNumber: 147
+            lineNumber: 151
         }
         Property {
             name: "toolbarBackgroundColors"
@@ -781,7 +781,7 @@ Component {
             read: "toolbarBackgroundColors"
             notify: "paletteChanged"
             index: 84
-            lineNumber: 147
+            lineNumber: 151
             isReadonly: true
         }
         Property {
@@ -791,7 +791,7 @@ Component {
             write: "setToolStripFGColor"
             notify: "paletteChanged"
             index: 85
-            lineNumber: 148
+            lineNumber: 152
         }
         Property {
             name: "toolStripFGColorColors"
@@ -799,7 +799,7 @@ Component {
             read: "toolStripFGColorColors"
             notify: "paletteChanged"
             index: 86
-            lineNumber: 148
+            lineNumber: 152
             isReadonly: true
         }
         Property {
@@ -809,7 +809,7 @@ Component {
             write: "setToolStripHoverColor"
             notify: "paletteChanged"
             index: 87
-            lineNumber: 149
+            lineNumber: 153
         }
         Property {
             name: "toolStripHoverColorColors"
@@ -817,7 +817,7 @@ Component {
             read: "toolStripHoverColorColors"
             notify: "paletteChanged"
             index: 88
-            lineNumber: 149
+            lineNumber: 153
             isReadonly: true
         }
         Property {
@@ -827,7 +827,7 @@ Component {
             write: "setModifiedParamValue"
             notify: "paletteChanged"
             index: 89
-            lineNumber: 150
+            lineNumber: 154
         }
         Property {
             name: "modifiedParamValueColors"
@@ -835,7 +835,7 @@ Component {
             read: "modifiedParamValueColors"
             notify: "paletteChanged"
             index: 90
-            lineNumber: 150
+            lineNumber: 154
             isReadonly: true
         }
         Property {
@@ -845,7 +845,7 @@ Component {
             write: "setPhotoCaptureButtonColor"
             notify: "paletteChanged"
             index: 91
-            lineNumber: 151
+            lineNumber: 155
         }
         Property {
             name: "photoCaptureButtonColorColors"
@@ -853,7 +853,7 @@ Component {
             read: "photoCaptureButtonColorColors"
             notify: "paletteChanged"
             index: 92
-            lineNumber: 151
+            lineNumber: 155
             isReadonly: true
         }
         Property {
@@ -863,7 +863,7 @@ Component {
             write: "setVideoCaptureButtonColor"
             notify: "paletteChanged"
             index: 93
-            lineNumber: 152
+            lineNumber: 156
         }
         Property {
             name: "videoCaptureButtonColorColors"
@@ -871,10 +871,10 @@ Component {
             read: "videoCaptureButtonColorColors"
             notify: "paletteChanged"
             index: 94
-            lineNumber: 152
+            lineNumber: 156
             isReadonly: true
         }
-        Signal { name: "paletteChanged"; lineNumber: 165 }
+        Signal { name: "paletteChanged"; lineNumber: 169 }
     }
 Component {
         file: "QGCFileDialogController.h"
@@ -960,34 +960,23 @@ Component {
         prototype: "QObject"
         exports: ["QGroundControl.PluginUI/PlanMasterController 1.0"]
         exportMetaObjectRevisions: [256]
-        Property { name: "flyView"; type: "bool"; index: 0; lineNumber: 40 }
         Property {
             name: "controllerVehicle"
             type: "Vehicle"
             isPointer: true
             read: "controllerVehicle"
-            index: 1
+            index: 0
             lineNumber: 41
             isReadonly: true
             isPropertyConstant: true
-        }
-        Property {
-            name: "managerVehicle"
-            type: "Vehicle"
-            isPointer: true
-            read: "managerVehicle"
-            notify: "managerVehicleChanged"
-            index: 2
-            lineNumber: 42
-            isReadonly: true
         }
         Property {
             name: "missionController"
             type: "MissionController"
             isPointer: true
             read: "missionController"
-            index: 3
-            lineNumber: 43
+            index: 1
+            lineNumber: 42
             isReadonly: true
             isPropertyConstant: true
         }
@@ -996,8 +985,8 @@ Component {
             type: "GeoFenceController"
             isPointer: true
             read: "geoFenceController"
-            index: 4
-            lineNumber: 44
+            index: 2
+            lineNumber: 43
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1006,71 +995,17 @@ Component {
             type: "RallyPointController"
             isPointer: true
             read: "rallyPointController"
-            index: 5
-            lineNumber: 45
+            index: 3
+            lineNumber: 44
             isReadonly: true
             isPropertyConstant: true
-        }
-        Property {
-            name: "offline"
-            type: "bool"
-            read: "offline"
-            notify: "offlineChanged"
-            index: 6
-            lineNumber: 46
-            isReadonly: true
-        }
-        Property {
-            name: "containsItems"
-            type: "bool"
-            read: "containsItems"
-            notify: "containsItemsChanged"
-            index: 7
-            lineNumber: 47
-            isReadonly: true
-        }
-        Property {
-            name: "showCreateFromTemplate"
-            type: "bool"
-            read: "showCreateFromTemplate"
-            notify: "showCreateFromTemplateChanged"
-            index: 8
-            lineNumber: 48
-            isReadonly: true
-        }
-        Property {
-            name: "syncInProgress"
-            type: "bool"
-            read: "syncInProgress"
-            notify: "syncInProgressChanged"
-            index: 9
-            lineNumber: 49
-            isReadonly: true
-        }
-        Property {
-            name: "dirtyForSave"
-            type: "bool"
-            read: "dirtyForSave"
-            notify: "dirtyForSaveChanged"
-            index: 10
-            lineNumber: 50
-            isReadonly: true
-        }
-        Property {
-            name: "dirtyForUpload"
-            type: "bool"
-            read: "dirtyForUpload"
-            notify: "dirtyForUploadChanged"
-            index: 11
-            lineNumber: 51
-            isReadonly: true
         }
         Property {
             name: "fileExtension"
             type: "QString"
             read: "fileExtension"
-            index: 12
-            lineNumber: 52
+            index: 4
+            lineNumber: 45
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1078,35 +1013,17 @@ Component {
             name: "kmlFileExtension"
             type: "QString"
             read: "kmlFileExtension"
-            index: 13
-            lineNumber: 53
+            index: 5
+            lineNumber: 46
             isReadonly: true
             isPropertyConstant: true
-        }
-        Property {
-            name: "currentPlanFile"
-            type: "QString"
-            read: "currentPlanFile"
-            notify: "currentPlanFileChanged"
-            index: 14
-            lineNumber: 54
-            isReadonly: true
-        }
-        Property {
-            name: "currentPlanFileName"
-            type: "QString"
-            read: "currentPlanFileName"
-            notify: "currentPlanFileChanged"
-            index: 15
-            lineNumber: 55
-            isReadonly: true
         }
         Property {
             name: "loadNameFilters"
             type: "QStringList"
             read: "loadNameFilters"
-            index: 16
-            lineNumber: 56
+            index: 6
+            lineNumber: 47
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1114,10 +1031,102 @@ Component {
             name: "saveNameFilters"
             type: "QStringList"
             read: "saveNameFilters"
-            index: 17
-            lineNumber: 57
+            index: 7
+            lineNumber: 48
             isReadonly: true
             isPropertyConstant: true
+        }
+        Property { name: "flyView"; type: "bool"; index: 8; lineNumber: 50 }
+        Property {
+            name: "managerVehicle"
+            type: "Vehicle"
+            isPointer: true
+            read: "managerVehicle"
+            notify: "managerVehicleChanged"
+            index: 9
+            lineNumber: 51
+            isReadonly: true
+        }
+        Property {
+            name: "offline"
+            type: "bool"
+            read: "offline"
+            notify: "offlineChanged"
+            index: 10
+            lineNumber: 52
+            isReadonly: true
+        }
+        Property {
+            name: "containsItems"
+            type: "bool"
+            read: "containsItems"
+            notify: "containsItemsChanged"
+            index: 11
+            lineNumber: 53
+            isReadonly: true
+        }
+        Property {
+            name: "empty"
+            type: "bool"
+            read: "isEmpty"
+            notify: "emptyChanged"
+            index: 12
+            lineNumber: 54
+            isReadonly: true
+        }
+        Property {
+            name: "showCreateFromTemplate"
+            type: "bool"
+            read: "showCreateFromTemplate"
+            notify: "showCreateFromTemplateChanged"
+            index: 13
+            lineNumber: 55
+            isReadonly: true
+        }
+        Property {
+            name: "syncInProgress"
+            type: "bool"
+            read: "syncInProgress"
+            notify: "syncInProgressChanged"
+            index: 14
+            lineNumber: 56
+            isReadonly: true
+        }
+        Property {
+            name: "dirtyForSave"
+            type: "bool"
+            read: "dirtyForSave"
+            notify: "dirtyForSaveChanged"
+            index: 15
+            lineNumber: 57
+            isReadonly: true
+        }
+        Property {
+            name: "dirtyForUpload"
+            type: "bool"
+            read: "dirtyForUpload"
+            notify: "dirtyForUploadChanged"
+            index: 16
+            lineNumber: 58
+            isReadonly: true
+        }
+        Property {
+            name: "currentPlanFile"
+            type: "QString"
+            read: "currentPlanFile"
+            notify: "currentPlanFileChanged"
+            index: 17
+            lineNumber: 59
+            isReadonly: true
+        }
+        Property {
+            name: "currentPlanFileName"
+            type: "QString"
+            read: "currentPlanFileName"
+            notify: "currentPlanFileChanged"
+            index: 18
+            lineNumber: 60
+            isReadonly: true
         }
         Property {
             name: "planCreators"
@@ -1125,8 +1134,8 @@ Component {
             isPointer: true
             read: "planCreators"
             notify: "planCreatorsChanged"
-            index: 18
-            lineNumber: 58
+            index: 19
+            lineNumber: 61
             isReadonly: true
         }
         Property {
@@ -1135,90 +1144,105 @@ Component {
             read: "userSelectedManualCreation"
             write: "setUserSelectedManualCreation"
             notify: "userSelectedManualCreationChanged"
-            index: 19
-            lineNumber: 59
+            index: 20
+            lineNumber: 62
         }
-        Signal { name: "containsItemsChanged"; lineNumber: 126 }
-        Signal { name: "showCreateFromTemplateChanged"; lineNumber: 127 }
-        Signal { name: "syncInProgressChanged"; lineNumber: 128 }
+        Signal { name: "containsItemsChanged"; lineNumber: 129 }
+        Signal { name: "emptyChanged"; lineNumber: 130 }
+        Signal { name: "showCreateFromTemplateChanged"; lineNumber: 131 }
+        Signal { name: "syncInProgressChanged"; lineNumber: 132 }
         Signal {
             name: "dirtyForSaveChanged"
-            lineNumber: 129
+            lineNumber: 133
             Parameter { name: "dirtyForSave"; type: "bool" }
         }
         Signal {
             name: "dirtyForUploadChanged"
-            lineNumber: 130
+            lineNumber: 134
             Parameter { name: "dirtyForUpload"; type: "bool" }
         }
         Signal {
             name: "offlineChanged"
-            lineNumber: 131
+            lineNumber: 135
             Parameter { name: "offlineEditing"; type: "bool" }
         }
-        Signal { name: "currentPlanFileChanged"; lineNumber: 132 }
+        Signal { name: "currentPlanFileChanged"; lineNumber: 136 }
         Signal {
             name: "planCreatorsChanged"
-            lineNumber: 133
+            lineNumber: 137
             Parameter { name: "planCreators"; type: "QmlObjectListModel"; isPointer: true }
         }
         Signal {
             name: "managerVehicleChanged"
-            lineNumber: 134
+            lineNumber: 138
             Parameter { name: "managerVehicle"; type: "Vehicle"; isPointer: true }
         }
-        Signal { name: "promptForPlanUsageOnVehicleChange"; lineNumber: 135 }
-        Signal { name: "userSelectedManualCreationChanged"; lineNumber: 136 }
+        Signal { name: "userSelectedManualCreationChanged"; lineNumber: 139 }
         Method {
             name: "_activeVehicleChanged"
-            lineNumber: 139
+            lineNumber: 142
             Parameter { name: "activeVehicle"; type: "Vehicle"; isPointer: true }
         }
-        Method { name: "_loadMissionComplete"; lineNumber: 140 }
-        Method { name: "_loadGeoFenceComplete"; lineNumber: 141 }
-        Method { name: "_loadRallyPointsComplete"; lineNumber: 142 }
-        Method { name: "_sendMissionComplete"; lineNumber: 143 }
-        Method { name: "_sendGeoFenceComplete"; lineNumber: 144 }
-        Method { name: "_sendRallyPointsComplete"; lineNumber: 145 }
-        Method { name: "_updateOverallDirty"; lineNumber: 146 }
-        Method { name: "_updateShowCreateFromTemplate"; lineNumber: 147 }
-        Method { name: "_updatePlanCreatorsList"; lineNumber: 148 }
-        Method { name: "start"; lineNumber: 62 }
+        Method { name: "_loadMissionComplete"; lineNumber: 143 }
+        Method { name: "_loadGeoFenceComplete"; lineNumber: 144 }
+        Method { name: "_loadRallyPointsComplete"; lineNumber: 145 }
+        Method {
+            name: "_sendMissionComplete"
+            lineNumber: 146
+            Parameter { name: "error"; type: "bool" }
+        }
+        Method { name: "_sendMissionComplete"; isCloned: true; lineNumber: 146 }
+        Method {
+            name: "_sendGeoFenceComplete"
+            lineNumber: 147
+            Parameter { name: "error"; type: "bool" }
+        }
+        Method { name: "_sendGeoFenceComplete"; isCloned: true; lineNumber: 147 }
+        Method {
+            name: "_sendRallyPointsComplete"
+            lineNumber: 148
+            Parameter { name: "error"; type: "bool" }
+        }
+        Method { name: "_sendRallyPointsComplete"; isCloned: true; lineNumber: 148 }
+        Method { name: "_updateOverallDirty"; lineNumber: 149 }
+        Method { name: "_updateShowCreateFromTemplate"; lineNumber: 150 }
+        Method { name: "_updatePlanCreatorsList"; lineNumber: 151 }
+        Method { name: "_updateFirmwareVehicleTypeTracking"; lineNumber: 152 }
+        Method { name: "start"; lineNumber: 66 }
         Method {
             name: "startStaticActiveVehicle"
-            lineNumber: 66
+            lineNumber: 70
             Parameter { name: "vehicle"; type: "Vehicle"; isPointer: true }
             Parameter { name: "deleteWhenSendCompleted"; type: "bool" }
         }
         Method {
             name: "startStaticActiveVehicle"
             isCloned: true
-            lineNumber: 66
+            lineNumber: 70
             Parameter { name: "vehicle"; type: "Vehicle"; isPointer: true }
         }
-        Method { name: "readyForSaveState"; type: "int"; isMethodConstant: true; lineNumber: 71 }
-        Method { name: "showPlanFromManagerVehicle"; lineNumber: 74 }
-        Method { name: "loadFromVehicle"; lineNumber: 81 }
-        Method { name: "sendToVehicle"; lineNumber: 82 }
+        Method { name: "readyForSaveState"; type: "int"; isMethodConstant: true; lineNumber: 75 }
+        Method { name: "loadFromVehicle"; lineNumber: 82 }
+        Method { name: "sendToVehicle"; lineNumber: 83 }
         Method {
             name: "loadFromFile"
-            lineNumber: 83
+            lineNumber: 84
             Parameter { name: "filename"; type: "QString" }
         }
-        Method { name: "saveToCurrent"; type: "bool"; lineNumber: 84 }
+        Method { name: "saveToCurrent"; type: "bool"; lineNumber: 85 }
         Method {
             name: "saveToFile"
             type: "bool"
-            lineNumber: 85
+            lineNumber: 86
             Parameter { name: "filename"; type: "QString" }
         }
         Method {
             name: "saveToKml"
-            lineNumber: 86
+            lineNumber: 87
             Parameter { name: "filename"; type: "QString" }
         }
-        Method { name: "removeAll"; lineNumber: 88 }
-        Method { name: "removeAllFromVehicle"; lineNumber: 89 }
+        Method { name: "removeAll"; lineNumber: 89 }
+        Method { name: "removeAllFromVehicle"; lineNumber: 90 }
     }
 Component {
         file: "PluginUIGlobal.h"
@@ -1359,5 +1383,761 @@ Component {
             lineNumber: 86
             Parameter { name: "text"; type: "QString" }
         }
+    }
+Component {
+        file: "GeoMapItem.h"
+        lineNumber: 38
+        name: "GeoMapItem"
+        accessSemantics: "reference"
+        defaultProperty: "data"
+        parentProperty: "parent"
+        prototype: "QQuickItem"
+        exports: ["QGroundControl.PluginUI/GeoMapItem 1.0"]
+        exportMetaObjectRevisions: [256]
+        Enum {
+            name: "AltitudeMode"
+            isScoped: true
+            lineNumber: 63
+            values: ["ClampToGround", "Absolute"]
+        }
+        Property {
+            name: "coordinate"
+            type: "QGeoCoordinate"
+            read: "coordinate"
+            write: "setCoordinate"
+            notify: "coordinateChanged"
+            index: 0
+            lineNumber: 44
+        }
+        Property {
+            name: "anchorPoint"
+            type: "QPointF"
+            read: "anchorPoint"
+            write: "setAnchorPoint"
+            notify: "anchorPointChanged"
+            index: 1
+            lineNumber: 45
+        }
+        Property {
+            name: "scene"
+            type: "GeoScene"
+            isPointer: true
+            read: "scene"
+            write: "setScene"
+            notify: "sceneChanged"
+            index: 2
+            lineNumber: 46
+        }
+        Property {
+            name: "surfaceModel"
+            type: "SurfacePatchModel"
+            isPointer: true
+            read: "surfaceModel"
+            write: "setSurfaceModel"
+            notify: "surfaceModelChanged"
+            index: 3
+            lineNumber: 47
+        }
+        Property {
+            name: "altitudeMode"
+            type: "AltitudeMode"
+            read: "altitudeMode"
+            write: "setAltitudeMode"
+            notify: "altitudeModeChanged"
+            index: 4
+            lineNumber: 48
+        }
+        Property {
+            name: "projected"
+            type: "bool"
+            read: "projected"
+            notify: "projectedChanged"
+            index: 5
+            lineNumber: 49
+            isReadonly: true
+        }
+        Property {
+            name: "scenePosition"
+            type: "QVector3D"
+            read: "scenePosition"
+            notify: "scenePositionChanged"
+            index: 6
+            lineNumber: 50
+            isReadonly: true
+        }
+        Property {
+            name: "delegate3D"
+            type: "QQmlComponent"
+            isPointer: true
+            read: "delegate3D"
+            write: "setDelegate3D"
+            notify: "delegate3DChanged"
+            index: 7
+            lineNumber: 51
+        }
+        Property {
+            name: "node3D"
+            type: "QObject"
+            isPointer: true
+            read: "node3D"
+            notify: "node3DChanged"
+            index: 8
+            lineNumber: 52
+            isReadonly: true
+        }
+        Property {
+            name: "crossfade3D"
+            type: "bool"
+            read: "crossfade3D"
+            write: "setCrossfade3D"
+            notify: "crossfade3DChanged"
+            index: 9
+            lineNumber: 53
+        }
+        Property {
+            name: "node3DOpacity"
+            type: "double"
+            read: "node3DOpacity"
+            write: "setNode3DOpacity"
+            notify: "node3DOpacityChanged"
+            index: 10
+            lineNumber: 54
+        }
+        Property {
+            name: "contentOpacity2D"
+            type: "double"
+            read: "contentOpacity2D"
+            notify: "contentOpacity2DChanged"
+            index: 11
+            lineNumber: 55
+            isReadonly: true
+        }
+        Signal { name: "coordinateChanged"; lineNumber: 133 }
+        Signal { name: "anchorPointChanged"; lineNumber: 134 }
+        Signal { name: "sceneChanged"; lineNumber: 135 }
+        Signal { name: "surfaceModelChanged"; lineNumber: 136 }
+        Signal { name: "altitudeModeChanged"; lineNumber: 137 }
+        Signal { name: "projectedChanged"; lineNumber: 138 }
+        Signal { name: "scenePositionChanged"; lineNumber: 139 }
+        Signal { name: "delegate3DChanged"; lineNumber: 140 }
+        Signal { name: "node3DChanged"; lineNumber: 141 }
+        Signal { name: "crossfade3DChanged"; lineNumber: 142 }
+        Signal { name: "node3DOpacityChanged"; lineNumber: 143 }
+        Signal { name: "contentOpacity2DChanged"; lineNumber: 144 }
+        Method { name: "_updatePosition"; lineNumber: 147 }
+        Method { name: "_terrainHeightsChanged"; lineNumber: 148 }
+    }
+Component {
+        file: "GeoMapCamera.h"
+        lineNumber: 35
+        name: "GeoMapCamera"
+        accessSemantics: "reference"
+        prototype: "QObject"
+        exports: ["QGroundControl.PluginUI/GeoMapCamera 1.0"]
+        exportMetaObjectRevisions: [256]
+        Enum {
+            name: "Mode"
+            isScoped: true
+            lineNumber: 66
+            values: ["Mode2D", "Mode3D"]
+        }
+        Property {
+            name: "default3DTilt"
+            type: "double"
+            read: "default3DTilt"
+            index: 0
+            lineNumber: 41
+            isReadonly: true
+            isPropertyConstant: true
+        }
+        Property {
+            name: "center"
+            type: "QGeoCoordinate"
+            read: "center"
+            write: "setCenter"
+            notify: "centerChanged"
+            index: 1
+            lineNumber: 43
+        }
+        Property {
+            name: "heading"
+            type: "double"
+            read: "heading"
+            write: "setHeading"
+            notify: "headingChanged"
+            index: 2
+            lineNumber: 44
+        }
+        Property {
+            name: "tilt"
+            type: "double"
+            read: "tilt"
+            write: "setTilt"
+            notify: "tiltChanged"
+            index: 3
+            lineNumber: 45
+        }
+        Property {
+            name: "distance"
+            type: "double"
+            read: "distance"
+            write: "setDistance"
+            notify: "distanceChanged"
+            index: 4
+            lineNumber: 46
+        }
+        Property {
+            name: "centerElevation"
+            type: "double"
+            read: "centerElevation"
+            write: "setCenterElevation"
+            notify: "centerElevationChanged"
+            index: 5
+            lineNumber: 47
+        }
+        Property {
+            name: "viewportSize"
+            type: "QSizeF"
+            read: "viewportSize"
+            write: "setViewportSize"
+            notify: "viewportSizeChanged"
+            index: 6
+            lineNumber: 48
+        }
+        Property {
+            name: "fieldOfView"
+            type: "double"
+            read: "fieldOfView"
+            write: "setFieldOfView"
+            notify: "fieldOfViewChanged"
+            index: 7
+            lineNumber: 49
+        }
+        Property {
+            name: "verticalFieldOfView"
+            type: "double"
+            read: "verticalFieldOfView"
+            notify: "verticalFieldOfViewChanged"
+            index: 8
+            lineNumber: 50
+            isReadonly: true
+        }
+        Property {
+            name: "unitsPerPixelAtUnitDistance"
+            type: "double"
+            read: "unitsPerPixelAtUnitDistance"
+            notify: "unitsPerPixelAtUnitDistanceChanged"
+            index: 9
+            lineNumber: 51
+            isReadonly: true
+        }
+        Property {
+            name: "isTopDown"
+            type: "bool"
+            read: "isTopDown"
+            notify: "tiltChanged"
+            index: 10
+            lineNumber: 52
+            isReadonly: true
+        }
+        Property {
+            name: "mode"
+            type: "Mode"
+            read: "mode"
+            write: "setMode"
+            notify: "modeChanged"
+            index: 11
+            lineNumber: 53
+        }
+        Property {
+            name: "clipNear"
+            type: "double"
+            read: "clipNear"
+            notify: "distanceChanged"
+            index: 12
+            lineNumber: 54
+            isReadonly: true
+        }
+        Property {
+            name: "sceneOrigin"
+            type: "QPointF"
+            read: "sceneOrigin"
+            write: "setSceneOrigin"
+            notify: "scenePoseChanged"
+            index: 13
+            lineNumber: 55
+        }
+        Property {
+            name: "scenePosition"
+            type: "QVector3D"
+            read: "scenePosition"
+            notify: "scenePoseChanged"
+            index: 14
+            lineNumber: 56
+            isReadonly: true
+        }
+        Property {
+            name: "sceneRotation"
+            type: "QQuaternion"
+            read: "sceneRotation"
+            notify: "scenePoseChanged"
+            index: 15
+            lineNumber: 57
+            isReadonly: true
+        }
+        Signal { name: "centerChanged"; lineNumber: 319 }
+        Signal { name: "headingChanged"; lineNumber: 320 }
+        Signal { name: "tiltChanged"; lineNumber: 321 }
+        Signal { name: "distanceChanged"; lineNumber: 322 }
+        Signal { name: "centerElevationChanged"; lineNumber: 323 }
+        Signal { name: "viewportSizeChanged"; lineNumber: 324 }
+        Signal { name: "fieldOfViewChanged"; lineNumber: 325 }
+        Signal { name: "verticalFieldOfViewChanged"; lineNumber: 326 }
+        Signal { name: "unitsPerPixelAtUnitDistanceChanged"; lineNumber: 327 }
+        Signal { name: "modeChanged"; lineNumber: 328 }
+        Signal { name: "scenePoseChanged"; lineNumber: 331 }
+        Method { name: "reset"; lineNumber: 153 }
+        Method {
+            name: "lookAt"
+            lineNumber: 156
+            Parameter { name: "center"; type: "QGeoCoordinate" }
+            Parameter { name: "heading"; type: "double" }
+            Parameter { name: "tilt"; type: "double" }
+            Parameter { name: "distance"; type: "double" }
+        }
+        Method { name: "goTo2D"; lineNumber: 160 }
+        Method { name: "goTo3D"; lineNumber: 166 }
+        Method {
+            name: "beginPan"
+            lineNumber: 176
+            Parameter { name: "screenPos"; type: "QPointF" }
+            Parameter { name: "anchorZ"; type: "double" }
+        }
+        Method {
+            name: "beginPan"
+            isCloned: true
+            lineNumber: 176
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "panTo"
+            lineNumber: 178
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "beginOrbit"
+            lineNumber: 181
+            Parameter { name: "screenPos"; type: "QPointF" }
+            Parameter { name: "anchorZ"; type: "double" }
+        }
+        Method {
+            name: "beginOrbit"
+            isCloned: true
+            lineNumber: 181
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "orbitTo"
+            lineNumber: 185
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "beginLook"
+            lineNumber: 188
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "lookTo"
+            lineNumber: 193
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "rotateBy"
+            lineNumber: 197
+            Parameter { name: "degrees"; type: "double" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "tiltBy"
+            lineNumber: 201
+            Parameter { name: "degrees"; type: "double" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "zoom"
+            lineNumber: 205
+            Parameter { name: "amount"; type: "double" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "zoomBy"
+            lineNumber: 209
+            Parameter { name: "factor"; type: "double" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method { name: "sceneUnitsPerPixel"; type: "double"; isMethodConstant: true; lineNumber: 213 }
+        Method {
+            name: "distanceForZoomLevel"
+            type: "double"
+            isMethodConstant: true
+            lineNumber: 219
+            Parameter { name: "zoomLevel"; type: "double" }
+        }
+        Method {
+            name: "zoomLevelForDistance"
+            type: "double"
+            isMethodConstant: true
+            lineNumber: 224
+            Parameter { name: "distance"; type: "double" }
+        }
+        Method {
+            name: "centerForCoordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isMethodConstant: true
+            lineNumber: 233
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+            Parameter { name: "worldZ"; type: "double" }
+            Parameter { name: "centerElevation"; type: "double" }
+        }
+        Method {
+            name: "centerForCoordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isCloned: true
+            isMethodConstant: true
+            lineNumber: 233
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+            Parameter { name: "worldZ"; type: "double" }
+        }
+        Method {
+            name: "centerForCoordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isCloned: true
+            isMethodConstant: true
+            lineNumber: 233
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+        Method {
+            name: "fitToRegion"
+            lineNumber: 240
+            Parameter { name: "region"; type: "QGeoRectangle" }
+        }
+        Method {
+            name: "coordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isMethodConstant: true
+            lineNumber: 292
+            Parameter { name: "screenPos"; type: "QPointF" }
+            Parameter { name: "worldZ"; type: "double" }
+        }
+        Method {
+            name: "coordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isCloned: true
+            isMethodConstant: true
+            lineNumber: 292
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+    }
+Component {
+        file: "GeoScene.h"
+        lineNumber: 34
+        name: "GeoScene"
+        accessSemantics: "reference"
+        prototype: "QObject"
+        exports: ["QGroundControl.PluginUI/GeoScene 1.0"]
+        exportMetaObjectRevisions: [256]
+        Property {
+            name: "camera"
+            type: "GeoMapCamera"
+            isPointer: true
+            read: "camera"
+            write: "setCamera"
+            notify: "cameraChanged"
+            index: 0
+            lineNumber: 40
+        }
+        Property {
+            name: "sceneOrigin"
+            type: "QPointF"
+            read: "sceneOrigin"
+            notify: "sceneOriginChanged"
+            index: 1
+            lineNumber: 41
+            isReadonly: true
+        }
+        Property {
+            name: "verticalScale"
+            type: "double"
+            read: "verticalScale"
+            notify: "sceneOriginChanged"
+            index: 2
+            lineNumber: 42
+            isReadonly: true
+        }
+        Property {
+            name: "terrainScale"
+            type: "double"
+            read: "terrainScale"
+            write: "setTerrainScale"
+            notify: "terrainScaleChanged"
+            index: 3
+            lineNumber: 43
+        }
+        Property {
+            name: "content3D"
+            type: "QObject"
+            isPointer: true
+            read: "content3D"
+            write: "setContent3D"
+            notify: "content3DChanged"
+            index: 4
+            lineNumber: 44
+        }
+        Signal { name: "cameraChanged"; lineNumber: 112 }
+        Signal { name: "sceneOriginChanged"; lineNumber: 113 }
+        Signal { name: "terrainScaleChanged"; lineNumber: 114 }
+        Signal { name: "content3DChanged"; lineNumber: 115 }
+        Method { name: "_maybeReanchor"; lineNumber: 118 }
+        Method {
+            name: "scenePositionFor"
+            type: "QVector3D"
+            isMethodConstant: true
+            lineNumber: 93
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+        }
+        Method {
+            name: "screenPositionFor"
+            type: "QVariant"
+            isMethodConstant: true
+            lineNumber: 99
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+        }
+        Method {
+            name: "centerForCoordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isMethodConstant: true
+            lineNumber: 109
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+            Parameter { name: "centerElevation"; type: "double" }
+        }
+        Method {
+            name: "centerForCoordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isCloned: true
+            isMethodConstant: true
+            lineNumber: 109
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+            Parameter { name: "screenPos"; type: "QPointF" }
+        }
+    }
+Component {
+        file: "SurfacePatchModel.h"
+        lineNumber: 45
+        name: "SurfacePatchModel"
+        accessSemantics: "reference"
+        prototype: "QAbstractListModel"
+        exports: ["QGroundControl.PluginUI/SurfacePatchModel 1.0"]
+        exportMetaObjectRevisions: [256]
+        Property {
+            name: "gridSize"
+            type: "int"
+            read: "gridSize"
+            index: 0
+            lineNumber: 51
+            isReadonly: true
+            isPropertyConstant: true
+        }
+        Property {
+            name: "maxRangeMultiplier"
+            type: "double"
+            read: "maxRangeMultiplier"
+            index: 1
+            lineNumber: 52
+            isReadonly: true
+            isPropertyConstant: true
+        }
+        Property {
+            name: "scene"
+            type: "GeoScene"
+            isPointer: true
+            read: "scene"
+            write: "setScene"
+            notify: "sceneChanged"
+            index: 2
+            lineNumber: 54
+        }
+        Property {
+            name: "terrain"
+            type: "bool"
+            read: "terrain"
+            write: "setTerrain"
+            notify: "terrainChanged"
+            index: 3
+            lineNumber: 55
+        }
+        Property {
+            name: "debugHills"
+            type: "bool"
+            read: "debugHills"
+            write: "setDebugHills"
+            notify: "debugHillsChanged"
+            index: 4
+            lineNumber: 56
+        }
+        Property {
+            name: "mapType"
+            type: "QString"
+            read: "mapType"
+            write: "setMapType"
+            notify: "mapTypeChanged"
+            index: 5
+            lineNumber: 57
+        }
+        Property {
+            name: "patchCount"
+            type: "int"
+            read: "patchCount"
+            notify: "statsChanged"
+            index: 6
+            lineNumber: 58
+            isReadonly: true
+        }
+        Property {
+            name: "pendingCount"
+            type: "int"
+            read: "pendingCount"
+            notify: "statsChanged"
+            index: 7
+            lineNumber: 59
+            isReadonly: true
+        }
+        Property {
+            name: "maxZoomLevel"
+            type: "int"
+            read: "maxZoomLevel"
+            notify: "statsChanged"
+            index: 8
+            lineNumber: 60
+            isReadonly: true
+        }
+        Property {
+            name: "statsEnabled"
+            type: "bool"
+            read: "statsEnabled"
+            write: "setStatsEnabled"
+            notify: "statsEnabledChanged"
+            index: 9
+            lineNumber: 61
+        }
+        Property {
+            name: "statsText"
+            type: "QString"
+            read: "statsText"
+            notify: "statsTextChanged"
+            index: 10
+            lineNumber: 62
+            isReadonly: true
+        }
+        Property {
+            name: "capturing"
+            type: "bool"
+            read: "capturing"
+            notify: "capturingChanged"
+            index: 11
+            lineNumber: 63
+            isReadonly: true
+        }
+        Signal { name: "sceneChanged"; lineNumber: 202 }
+        Signal { name: "terrainChanged"; lineNumber: 203 }
+        Signal { name: "debugHillsChanged"; lineNumber: 204 }
+        Signal { name: "mapTypeChanged"; lineNumber: 205 }
+        Signal { name: "statsChanged"; lineNumber: 206 }
+        Signal { name: "statsEnabledChanged"; lineNumber: 207 }
+        Signal { name: "statsTextChanged"; lineNumber: 208 }
+        Signal { name: "capturingChanged"; lineNumber: 209 }
+        Signal { name: "terrainHeightsChanged"; lineNumber: 211 }
+        Signal { name: "terrainDataChanged"; lineNumber: 213 }
+        Method {
+            name: "_patchAdded"
+            lineNumber: 216
+            Parameter { name: "key"; type: "TileMath::TileKey" }
+        }
+        Method {
+            name: "_patchReady"
+            lineNumber: 217
+            Parameter { name: "key"; type: "TileMath::TileKey" }
+        }
+        Method {
+            name: "_patchEdgeDeltasChanged"
+            lineNumber: 218
+            Parameter { name: "key"; type: "TileMath::TileKey" }
+        }
+        Method {
+            name: "_patchRemoved"
+            lineNumber: 219
+            Parameter { name: "key"; type: "TileMath::TileKey" }
+        }
+        Method { name: "_sceneOriginChanged"; lineNumber: 220 }
+        Method {
+            name: "_tileImageReady"
+            lineNumber: 221
+            Parameter { name: "requestId"; type: "int" }
+            Parameter { name: "image"; type: "QImage" }
+        }
+        Method {
+            name: "_tileImageFailed"
+            lineNumber: 222
+            Parameter { name: "requestId"; type: "int" }
+        }
+        Method { name: "_statsTick"; lineNumber: 223 }
+        Method {
+            name: "terrainHeightAt"
+            type: "double"
+            isMethodConstant: true
+            lineNumber: 116
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+        }
+        Method {
+            name: "terrainDataHeightAt"
+            type: "double"
+            isMethodConstant: true
+            lineNumber: 130
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+        }
+        Method {
+            name: "segmentBelowTerrain"
+            type: "bool"
+            isMethodConstant: true
+            lineNumber: 136
+            Parameter { name: "from"; type: "QGeoCoordinate" }
+            Parameter { name: "to"; type: "QGeoCoordinate" }
+            Parameter { name: "ignoreStartMeters"; type: "double" }
+            Parameter { name: "ignoreEndMeters"; type: "double" }
+        }
+        Method {
+            name: "surfaceCoordinateAtScreenPoint"
+            type: "QGeoCoordinate"
+            isMethodConstant: true
+            lineNumber: 145
+            Parameter { name: "camera"; type: "GeoMapCamera"; isPointer: true; isTypeConstant: true }
+            Parameter { name: "screenPos"; type: "QPointF" }
+            Parameter { name: "zScale"; type: "double" }
+        }
+        Method {
+            name: "surfaceHidesPoint"
+            type: "bool"
+            isMethodConstant: true
+            lineNumber: 152
+            Parameter { name: "camera"; type: "GeoMapCamera"; isPointer: true; isTypeConstant: true }
+            Parameter { name: "coordinate"; type: "QGeoCoordinate" }
+            Parameter { name: "zScale"; type: "double" }
+        }
+        Method { name: "startCapture"; lineNumber: 181 }
+        Method { name: "stopCapture"; type: "QString"; lineNumber: 185 }
+        Method { name: "analyzeSurface"; isMethodConstant: true; lineNumber: 190 }
     }
 }

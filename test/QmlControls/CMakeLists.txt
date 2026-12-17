@@ -17,10 +17,10 @@ target_sources(
         PreFlightCheckModelTest.h
         QGCCheckBoxSliderTest.cc
         QGCCheckBoxSliderTest.h
+        QGCGeoBoundingCubeTest.cc
+        QGCGeoBoundingCubeTest.h
         QmlObjectListModelTest.cc
         QmlObjectListModelTest.h
-        QmlObjectTreeModelTest.cc
-        QmlObjectTreeModelTest.h
         QmlUnitsConversionTest.cc
         QmlUnitsConversionTest.h
         RCToParamDialogControllerTest.cc
@@ -30,7 +30,7 @@ target_sources(
         TestDirtyObject.h
 )
 
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test(MapMarkerGroupingTest LABELS Unit)
 add_qgc_test(MapPositionTrackerTest LABELS Unit)
@@ -38,8 +38,8 @@ add_qgc_test(ObjectItemModelBaseTest LABELS Unit)
 add_qgc_test(ObjectListModelBaseTest LABELS Unit)
 add_qgc_test(PreFlightCheckModelTest LABELS Unit)
 add_qgc_test(QGCCheckBoxSliderTest LABELS Unit)
+add_qgc_test(QGCGeoBoundingCubeTest LABELS Unit)
 add_qgc_test(QmlObjectListModelTest LABELS Unit)
-add_qgc_test(QmlObjectTreeModelTest LABELS Unit)
 add_qgc_test(QmlUnitsConversionTest LABELS Unit)
 add_qgc_test(RCToParamDialogControllerTest LABELS Unit)
 add_qgc_test(RCToParamDialogControllerVehicleTest LABELS Integration Vehicle)

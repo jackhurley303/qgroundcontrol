@@ -16,8 +16,10 @@
 #include "GPSReceiverReports.h"
 #include "GPSType.h"
 
+class GPSProtocolRuntime;
 class GPSTransport;
 struct GPSConfig;
+struct GPSReceiverDetection;
 struct GPSReceiverFamily;
 struct GPSRuntimeIO;
 struct GPSRuntimeObserver;
@@ -28,13 +30,26 @@ struct GPSDriverSinks
 {
     std::function<void(const GPSPositionReport&)> onPosition;
     std::function<void(const GPSSatelliteReport&)> onSatelliteInfo;
-    /// One complete frame; copying it shares the receiver's buffer.
+    /// One complete frame after configuration. Except for passive and Septentrio input, the base must be valid.
     std::function<void(const QByteArray&)> onRTCM;
     std::function<void(const GPSSurveyReport&)> onSurveyIn;
     /// The family a GPSType::automatic driver detected, before it configures the receiver. A passive driver reports
     /// the protocol its input carries once identified and whenever it changes: the family whose native protocol it
     /// decodes, or GPSType::passive for standard NMEA.
     std::function<void(GPSType)> onReceiverDetected;
+    /// The passive receiver has begun listening at this candidate rate.
+    std::function<void(unsigned baud, unsigned index, unsigned count)> onBaudProbeStarted;
+};
+
+/// Optional synchronous trace of the wire protocol, before the driver filters events for the sinks.
+/// Callbacks must not reenter the driver. Only a successfully configured runtime survives configure(),
+/// and only until the next configuration or driver destruction.
+struct GPSDriverObserver
+{
+    std::function<void(const GPSConfigurationEvidence&)> commandFinished;
+    std::function<void(const GPSProtocolEvent&)> decoded;
+    std::function<void(const GPSReceiverDetection&, unsigned requestedBaud)> detected;
+    std::function<void(GPSProtocolRuntime&, unsigned requestedBaud, unsigned baud)> configured;
 };
 
 /// What one receive cycle heard from the receiver.
@@ -56,10 +71,7 @@ struct [[nodiscard]] GPSReceiveResult
     GPSReceiveUpdates updates = {};
     QString detail = {};
 
-    [[nodiscard]] bool terminal() const
-    {
-        return error != GPSProtocolError::None && error != GPSProtocolError::Cancelled;
-    }
+    [[nodiscard]] bool terminal() const { return error != GPSProtocolError::None && error != GPSProtocolError::Cancelled; }
 };
 
 /// Hosts a native receiver family and adapts its decoded events to public reports. GPSType::automatic detects the
@@ -70,8 +82,7 @@ class GPSDriver
 {
 public:
     /// Deadlines, report times and satellite freshness run on @a clock; the default is the steady clock.
-    GPSDriver(GPSType type, GPSTransport& transport, const GPSReceiverConfig& config, GPSDriverSinks sinks,
-              GPSClock clock = {});
+    GPSDriver(GPSType type, GPSTransport& transport, const GPSReceiverConfig& config, GPSDriverSinks sinks, GPSClock clock = {}, GPSDriverObserver observer = {});
     ~GPSDriver();
 
     Q_DISABLE_COPY(GPSDriver)
@@ -98,9 +109,9 @@ public:
 private:
     bool _configureDetected(GPSRuntimeIO io, GPSRuntimeObserver observer, unsigned baudrate);
     /// @a detected describes the detection that chose @a family; empty for a configured type.
-    bool _configureFamily(const GPSReceiverFamily& family, GPSRuntimeIO io, GPSRuntimeObserver observer,
-                          const GPSConfig& config, unsigned baudrate, const QString& detected);
+    bool _configureFamily(const GPSReceiverFamily& family, GPSRuntimeIO io, GPSRuntimeObserver observer, const GPSConfig& config, unsigned baudrate, const QString& detected);
     void _publish(const GPSEventBatch& batch);
+    void _dispatch(const GPSProtocolEvent& event);
     void _handle(const GPSIntegrityReport& report);
     void _handle(const GPSDecodedPosition& report);
     void _handle(const GPSDecodedSatellites& report);
@@ -117,6 +128,7 @@ private:
     GPSReceiverConfig _config;
     GPSDriverSinks _sinks;
     GPSClock _clock;
+    GPSDriverObserver _observer;
 
     struct State;
     std::unique_ptr<State> _state;

@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <QtCore/QPointF>
+#include <QtCore/QPointer>
 #include <QtCore/QtNumeric>
 #include <QtTest/QSignalSpy>
 
@@ -11,6 +12,7 @@
 #include "HeightField.h"
 #include "SurfaceModel.h"
 #include "SurfacePatchModel.h"
+#include "TerrainDataMonitor.h"
 #include "TileMath.h"
 
 namespace {
@@ -69,8 +71,7 @@ void SurfacePatchModelTest::_populatesFromCamera()
 
     // Scene origin anchors at the camera center
     const QPointF expectedOrigin = TileMath::geoToWorld(kCenter);
-    QCOMPARE_LT(std::hypot(scene.sceneOrigin().x() - expectedOrigin.x(), scene.sceneOrigin().y() - expectedOrigin.y()),
-                1.0);
+    QCOMPARE_LT(std::hypot(scene.sceneOrigin().x() - expectedOrigin.x(), scene.sceneOrigin().y() - expectedOrigin.y()), 1.0);
 }
 
 void SurfacePatchModelTest::_rolesValid()
@@ -145,8 +146,7 @@ void SurfacePatchModelTest::_reanchorsOnLargeMove()
     QCOMPARE_GT(originSpy.count(), 0);
 
     const QPointF expectedOrigin = TileMath::geoToWorld(faraway);
-    QCOMPARE_LT(std::hypot(scene.sceneOrigin().x() - expectedOrigin.x(), scene.sceneOrigin().y() - expectedOrigin.y()),
-                1.0);
+    QCOMPARE_LT(std::hypot(scene.sceneOrigin().x() - expectedOrigin.x(), scene.sceneOrigin().y() - expectedOrigin.y()), 1.0);
 
     // Scene positions stay small after the re-anchor
     QTRY_COMPARE_WITH_TIMEOUT(model.pendingCount(), 0, 5000);
@@ -178,8 +178,7 @@ void SurfacePatchModelTest::_cameraSwapAnchorsFresh()
     model.drainUpdates();
 
     const QPointF expectedOrigin = TileMath::geoToWorld(sydney);
-    QCOMPARE_LT(std::hypot(scene.sceneOrigin().x() - expectedOrigin.x(), scene.sceneOrigin().y() - expectedOrigin.y()),
-                1.0);
+    QCOMPARE_LT(std::hypot(scene.sceneOrigin().x() - expectedOrigin.x(), scene.sceneOrigin().y() - expectedOrigin.y()), 1.0);
     // The model rebuilt against the new camera
     QCOMPARE_GT(model.rowCount(), 0);
 }
@@ -299,9 +298,8 @@ void SurfacePatchModelTest::_tileKeyAndHeightFieldExposedToDelegates()
 
     for (int row = 0; row < model.rowCount(); row++) {
         const QModelIndex idx = model.index(row);
-        const TileMath::TileKey key{model.data(idx, SurfacePatchModel::TileXRole).toInt(),
-                                    model.data(idx, SurfacePatchModel::TileYRole).toInt(),
-                                    model.data(idx, SurfacePatchModel::ZoomRole).toInt()};
+        const TileMath::TileKey key{
+            model.data(idx, SurfacePatchModel::TileXRole).toInt(), model.data(idx, SurfacePatchModel::TileYRole).toInt(), model.data(idx, SurfacePatchModel::ZoomRole).toInt()};
         QVERIFY(TileMath::isValidKey(key));
 
         // The key must address the patch actually rendered there: its tile
@@ -309,8 +307,7 @@ void SurfacePatchModelTest::_tileKeyAndHeightFieldExposedToDelegates()
         const double span = TileMath::tileSpanAtZoom(key.zoom);
         QCOMPARE(model.data(idx, SurfacePatchModel::SpanRole).toDouble(), span);
         const QPointF minCorner = TileMath::tileMinCorner(key);
-        const QPointF sceneCenter(minCorner.x() + (span / 2.0) - scene.sceneOrigin().x(),
-                                  minCorner.y() + (span / 2.0) - scene.sceneOrigin().y());
+        const QPointF sceneCenter(minCorner.x() + (span / 2.0) - scene.sceneOrigin().x(), minCorner.y() + (span / 2.0) - scene.sceneOrigin().y());
         QCOMPARE(model.data(idx, SurfacePatchModel::CenterXRole).toDouble(), sceneCenter.x());
         QCOMPARE(model.data(idx, SurfacePatchModel::CenterYRole).toDouble(), sceneCenter.y());
     }
@@ -318,9 +315,8 @@ void SurfacePatchModelTest::_tileKeyAndHeightFieldExposedToDelegates()
     // The exposed field is the live one: model heights come from it
     QTRY_COMPARE_WITH_TIMEOUT(model.pendingCount(), 0, 5000);
     const QModelIndex first = model.index(0);
-    const TileMath::TileKey firstKey{model.data(first, SurfacePatchModel::TileXRole).toInt(),
-                                     model.data(first, SurfacePatchModel::TileYRole).toInt(),
-                                     model.data(first, SurfacePatchModel::ZoomRole).toInt()};
+    const TileMath::TileKey firstKey{
+        model.data(first, SurfacePatchModel::TileXRole).toInt(), model.data(first, SurfacePatchModel::TileYRole).toInt(), model.data(first, SurfacePatchModel::ZoomRole).toInt()};
     const auto heights = model.data(first, SurfacePatchModel::HeightsRole).value<QList<float>>();
     QCOMPARE(model.heightField()->samplePatch(firstKey, model.gridSize()), heights);
 }
@@ -356,11 +352,10 @@ void SurfacePatchModelTest::_terrainHeightAt()
     TileMath::TileKey edgeKey;
     for (int row = 0; row < model.rowCount(); row++) {
         const QModelIndex idx = model.index(row);
-        const TileMath::TileKey rowKey{model.data(idx, SurfacePatchModel::TileXRole).toInt(),
-                                       model.data(idx, SurfacePatchModel::TileYRole).toInt(),
-                                       model.data(idx, SurfacePatchModel::ZoomRole).toInt()};
-        if ((row == 0) || ((TileMath::tileMinCorner(rowKey).x() + TileMath::tileSpanAtZoom(rowKey.zoom)) >
-                           (TileMath::tileMinCorner(edgeKey).x() + TileMath::tileSpanAtZoom(edgeKey.zoom)))) {
+        const TileMath::TileKey rowKey{
+            model.data(idx, SurfacePatchModel::TileXRole).toInt(), model.data(idx, SurfacePatchModel::TileYRole).toInt(), model.data(idx, SurfacePatchModel::ZoomRole).toInt()};
+        if ((row == 0) ||
+            ((TileMath::tileMinCorner(rowKey).x() + TileMath::tileSpanAtZoom(rowKey.zoom)) > (TileMath::tileMinCorner(edgeKey).x() + TileMath::tileSpanAtZoom(edgeKey.zoom)))) {
             edgeRow = row;
             edgeKey = rowKey;
         }
@@ -371,15 +366,12 @@ void SurfacePatchModelTest::_terrainHeightAt()
     const double span = TileMath::tileSpanAtZoom(edgeKey.zoom);
     const double cell = span / gridSize;
     const QPointF minCorner = TileMath::tileMinCorner(edgeKey);
-    const QGeoCoordinate vertex =
-        TileMath::worldToGeo(QPointF(minCorner.x() + (vertexCol * cell), (minCorner.y() + span) - (vertexRow * cell)));
+    const QGeoCoordinate vertex = TileMath::worldToGeo(QPointF(minCorner.x() + (vertexCol * cell), (minCorner.y() + span) - (vertexRow * cell)));
 
     double heightAtSignal = qQNaN();
-    connect(&model, &SurfacePatchModel::terrainHeightsChanged, this,
-            [&]() { heightAtSignal = model.terrainHeightAt(vertex); });
+    connect(&model, &SurfacePatchModel::terrainHeightsChanged, this, [&]() { heightAtSignal = model.terrainHeightAt(vertex); });
     QVERIFY(model.heightField()->insertTile(TileMath::TileKey{0, 0, 0}, uniformGrid(100.0f)));
-    QVERIFY(model.heightField()->insertTile(TileMath::TileKey{edgeKey.x + 1, edgeKey.y, edgeKey.zoom},
-                                            uniformGrid(110.0f)));
+    QVERIFY(model.heightField()->insertTile(TileMath::TileKey{edgeKey.x + 1, edgeKey.y, edgeKey.zoom}, uniformGrid(110.0f)));
 
     const auto heights = model.data(model.index(edgeRow), SurfacePatchModel::HeightsRole).value<QList<float>>();
     const double meshHeight = heights.at((vertexRow * (gridSize + 1)) + vertexCol);
@@ -423,6 +415,26 @@ void SurfacePatchModelTest::_terrainDataChangedOnlyOnFieldChanges()
     QCOMPARE_GT(dataSpy.count(), 0);
 }
 
+void SurfacePatchModelTest::_terrainRefetchedWhenItsDataIsReplaced()
+{
+    GeoMapCamera camera;
+    GeoScene scene;
+    SurfacePatchModel model;
+    setupCamera(camera);
+    model.setTerrain(true);
+    attach(model, scene, camera);
+
+    const QPointer<HeightField> staleField = model.heightField();
+    QVERIFY(staleField);
+    QSignalSpy dataSpy(&model, &SurfacePatchModel::terrainDataChanged);
+
+    TerrainDataMonitor* const monitor = TerrainDataMonitor::instance();
+    emit monitor->dataVersionChanged(QStringLiteral("1.0.1"));
+    QTRY_VERIFY_WITH_TIMEOUT(!staleField, TestTimeout::mediumMs());
+    QVERIFY(model.heightField());
+    QCOMPARE_GT(dataSpy.count(), 0);
+}
+
 void SurfacePatchModelTest::_segmentBelowTerrain_data()
 {
     QTest::addColumn<double>("fromAltitude");
@@ -430,7 +442,7 @@ void SurfacePatchModelTest::_segmentBelowTerrain_data()
     QTest::addColumn<double>("ignoreStartMeters");
     QTest::addColumn<double>("ignoreEndMeters");
     QTest::addColumn<double>("legMeters");
-    QTest::addColumn<int>("hillZoom");  // 300 m tile on the leg, 0 = none
+    QTest::addColumn<int>("hillZoom");             // 300 m tile on the leg, 0 = none
     QTest::addColumn<double>("hillOffsetMeters");  // hill position past the leg midpoint
     QTest::addColumn<bool>("belowTerrain");
 
@@ -544,8 +556,7 @@ void SurfacePatchModelTest::_surfacePickLandsOnPlateau()
 
     // And it lands nearer the camera than the ground-plane pick would
     const QGeoCoordinate plane = camera.coordinateAtScreenPoint(screenPos);
-    QCOMPARE_LT(groundDistance(camera.cameraGroundPosition(), TileMath::geoToWorld(pick)),
-                groundDistance(camera.cameraGroundPosition(), TileMath::geoToWorld(plane)));
+    QCOMPARE_LT(groundDistance(camera.cameraGroundPosition(), TileMath::geoToWorld(pick)), groundDistance(camera.cameraGroundPosition(), TileMath::geoToWorld(plane)));
 }
 
 void SurfacePatchModelTest::_surfacePickOccludesGroundBehindRidge()
@@ -577,8 +588,59 @@ void SurfacePatchModelTest::_surfacePickOccludesGroundBehindRidge()
     // The pick lands on the plateau top, not on the occluded ground behind it
     QCOMPARE_LE(std::abs(model.terrainHeightAt(pick) - 500.0), 1e-6);
     QCOMPARE_LT(pickWorld.y(), tileMaxY);
-    QCOMPARE_LT(groundDistance(camera.cameraGroundPosition(), pickWorld),
-                groundDistance(camera.cameraGroundPosition(), behind));
+    QCOMPARE_LT(groundDistance(camera.cameraGroundPosition(), pickWorld), groundDistance(camera.cameraGroundPosition(), behind));
+}
+
+void SurfacePatchModelTest::_surfaceHidesPointBehindIt_data()
+{
+    QTest::addColumn<double>("northOfPlateauMeters");  // from the plateau's north edge, negative is on the plateau
+    QTest::addColumn<double>("altitude");
+    QTest::addColumn<double>("zScale");
+    QTest::addColumn<bool>("hidden");
+
+    // A 500 m plateau under a camera that looks north over its edge from above it
+    QTest::addRow("ground behind the edge") << 1000.0 << 0.0 << 1.0 << true;
+    QTest::addRow("above the line of sight over the edge") << 1000.0 << 2000.0 << 1.0 << false;
+    QTest::addRow("inside the plateau") << -2000.0 << 100.0 << 1.0 << true;
+    QTest::addRow("above the plateau") << -2000.0 << 600.0 << 1.0 << false;
+    QTest::addRow("on the plateau is not behind it") << -2000.0 << 500.0 << 1.0 << false;
+    // PR 15546 review: the point itself is checked, not only the way to it
+    QTest::addRow("just under the plateau") << -2000.0 << 499.0 << 1.0 << true;
+    QTest::addRow("scaled with the terrain") << 1000.0 << 0.0 << 2.0 << true;
+    QTest::addRow("flattened terrain hides nothing") << 1000.0 << 0.0 << 0.0 << false;
+    QTest::addRow("no altitude") << 1000.0 << qQNaN() << 1.0 << false;
+    // PR 15546 review: the way to it cannot be sampled
+    QTest::addRow("no finite altitude") << 1000.0 << -qInf() << 1.0 << false;
+    QTest::addRow("no finite scale") << 1000.0 << 0.0 << qQNaN() << false;
+}
+
+void SurfacePatchModelTest::_surfaceHidesPointBehindIt()
+{
+    QFETCH(double, northOfPlateauMeters);
+    QFETCH(double, altitude);
+    QFETCH(double, zScale);
+    QFETCH(bool, hidden);
+
+    const TileMath::TileKey key = TileMath::tileForWorld(TileMath::geoToWorld(kCenter), 12);
+    const double span = TileMath::tileSpanAtZoom(12);
+    const QPointF tileCenter = TileMath::tileMinCorner(key) + QPointF(span / 2.0, span / 2.0);
+    const double tileMaxY = TileMath::tileMinCorner(key).y() + span;
+    QGeoCoordinate point = TileMath::worldToGeo(QPointF(tileCenter.x(), tileMaxY + northOfPlateauMeters));
+    point.setAltitude(altitude);
+
+    GeoMapCamera camera;
+    GeoScene scene;
+    SurfacePatchModel model;
+    setupCamera(camera, TileMath::worldToGeo(tileCenter));
+    camera.setTilt(70);
+    camera.setDistance(3000);
+    // No field without a scene: nothing to be behind
+    QVERIFY(!model.surfaceHidesPoint(&camera, point, zScale));
+    attach(model, scene, camera);
+    QVERIFY(model.heightField()->insertTile(key, uniformGrid(500.0f)));
+
+    QVERIFY(!model.surfaceHidesPoint(nullptr, point, zScale));
+    QCOMPARE(model.surfaceHidesPoint(&camera, point, zScale), hidden);
 }
 
 void SurfacePatchModelTest::_surfacePickSkyInvalid()
@@ -622,4 +684,4 @@ void SurfacePatchModelTest::_surfacePickZeroZScaleMatchesPlanePick()
     QCOMPARE_LT(groundDistance(TileMath::geoToWorld(pick), TileMath::geoToWorld(plane)), 0.01);
 }
 
-UT_REGISTER_TEST_LIGHTWEIGHT(SurfacePatchModelTest, TestLabel::Unit)
+UT_REGISTER_TEST(SurfacePatchModelTest, TestLabel::Unit)

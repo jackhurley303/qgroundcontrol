@@ -1,15 +1,17 @@
 #include "StatusTextHandlerTest.h"
 
+#include <cstring>
+
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QTimer>
+#include <QtTest/QSignalSpy>
+
 #include "MAVLinkLib.h"
 #include "StatusTextHandler.h"
 
-#include <cstring>
-#include <QtCore/QMetaObject>
-#include <QtTest/QSignalSpy>
-
 namespace {
 
-mavlink_message_t _makeStatusTextMessage(MAV_COMPONENT compId, MAV_SEVERITY severity, const QByteArray &text, uint16_t id, uint8_t chunkSeq)
+mavlink_message_t _makeStatusTextMessage(MAV_COMPONENT compId, MAV_SEVERITY severity, const QByteArray& text, uint16_t id, uint8_t chunkSeq)
 {
     char statusText[MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN] = {};
     const int copyLength = qMin<int>(text.size(), MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN);
@@ -22,7 +24,7 @@ mavlink_message_t _makeStatusTextMessage(MAV_COMPONENT compId, MAV_SEVERITY seve
     return message;
 }
 
-mavlink_message_t _makeRawStatusTextMessage(MAV_COMPONENT compId, MAV_SEVERITY severity, const QByteArray &text, uint16_t id, uint8_t chunkSeq)
+mavlink_message_t _makeRawStatusTextMessage(MAV_COMPONENT compId, MAV_SEVERITY severity, const QByteArray& text, uint16_t id, uint8_t chunkSeq)
 {
     mavlink_statustext_t statusText{};
     statusText.severity = severity;
@@ -39,15 +41,11 @@ mavlink_message_t _makeRawStatusTextMessage(MAV_COMPONENT compId, MAV_SEVERITY s
     return message;
 }
 
-} // namespace
+}  // namespace
 
 void StatusTextHandlerTest::_testGetMessageText()
 {
-    const mavlink_message_t message = _makeStatusTextMessage(MAV_COMP_ID_USER1,
-                                                             MAV_SEVERITY_INFO,
-                                                             QByteArrayLiteral("StatusTextHandlerTest"),
-                                                             0,
-                                                             0);
+    const mavlink_message_t message = _makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, QByteArrayLiteral("StatusTextHandlerTest"), 0, 0);
     const QString messageText = StatusTextHandler::getMessageText(message);
     QCOMPARE(messageText, "StatusTextHandlerTest");
 }
@@ -55,15 +53,12 @@ void StatusTextHandlerTest::_testGetMessageText()
 void StatusTextHandlerTest::_testHandleTextMessage()
 {
     StatusTextHandler* statusTextHandler = new StatusTextHandler(this);
-    statusTextHandler->handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, "StatusTextHandlerTestInfo",
-                                                    "This is the StatusTextHandlerTestInfo Test");
+    statusTextHandler->handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, "StatusTextHandlerTestInfo", "This is the StatusTextHandlerTestInfo Test");
     QString messages = statusTextHandler->formattedMessages();
     QVERIFY(!messages.isEmpty());
     QVERIFY(messages.contains("StatusTextHandlerTestInfo"));
     QCOMPARE(statusTextHandler->messages().count(), 1);
-    statusTextHandler->handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_WARNING,
-                                                    "StatusTextHandlerTestWarning",
-                                                    "This is the StatusTextHandlerTestWarning Test");
+    statusTextHandler->handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_WARNING, "StatusTextHandlerTestWarning", "This is the StatusTextHandlerTestWarning Test");
     messages = statusTextHandler->formattedMessages();
     QVERIFY(messages.contains("StatusTextHandlerTestInfo"));
     QVERIFY(messages.contains("StatusTextHandlerTestWarning"));
@@ -124,8 +119,7 @@ void StatusTextHandlerTest::_testUnreadCountsBySeverity()
     QVERIFY(criticalSpy.isValid());
     QVERIFY(warningSpy.isValid());
 
-    statusTextHandler.handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, static_cast<MAV_SEVERITY>(severity), "Message",
-                                                   "");
+    statusTextHandler.handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, static_cast<MAV_SEVERITY>(severity), "Message", "");
     QCOMPARE(statusTextHandler.unreadCriticalMessageCount(), expectedCritical);
     QCOMPARE(statusTextHandler.unreadWarningMessageCount(), expectedWarning);
     QCOMPARE(statusTextHandler.unreadMessageCount(), 1);
@@ -138,8 +132,7 @@ void StatusTextHandlerTest::_testUnreadCountsBySeverity()
     QCOMPARE(criticalSpy.count(), expectedCritical * 2);
     QCOMPARE(warningSpy.count(), expectedWarning * 2);
 
-    statusTextHandler.handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, static_cast<MAV_SEVERITY>(severity), "Message",
-                                                   "");
+    statusTextHandler.handleHTMLEscapedTextMessage(MAV_COMP_ID_USER1, static_cast<MAV_SEVERITY>(severity), "Message", "");
     statusTextHandler.clearMessages();
     QCOMPARE(statusTextHandler.unreadCriticalMessageCount(), 0);
     QCOMPARE(statusTextHandler.unreadWarningMessageCount(), 0);
@@ -266,34 +259,28 @@ void StatusTextHandlerTest::_testChunkedStatusTextReassembly_data()
 
     // Termination is a NUL in the raw bytes, decoding happens after reassembly (#15296)
     const QByteArray ascii48(48, 'A');
-    QTest::newRow("multibyteFullChunkDoesNotTerminate")
-        << QList<QByteArray>{ascii48 + QByteArray("\xC3\xA9"), QByteArrayLiteral("tail")} << QList<int>{0, 1}
-        << (QString(48, 'A') + QStringLiteral("\u00E9tail"));
+    QTest::newRow("multibyteFullChunkDoesNotTerminate") << QList<QByteArray>{ascii48 + QByteArray("\xC3\xA9"), QByteArrayLiteral("tail")} << QList<int>{0, 1}
+                                                        << (QString(48, 'A') + QStringLiteral("\u00E9tail"));
 
     const QByteArray ascii49(49, 'A');
-    QTest::newRow("multibyteCharSplitAcrossChunks")
-        << QList<QByteArray>{ascii49 + QByteArray("\xC3"), QByteArray("\xA9z")} << QList<int>{0, 1}
-        << (QString(49, 'A') + QStringLiteral("\u00E9z"));
+    QTest::newRow("multibyteCharSplitAcrossChunks") << QList<QByteArray>{ascii49 + QByteArray("\xC3"), QByteArray("\xA9z")} << QList<int>{0, 1}
+                                                    << (QString(49, 'A') + QStringLiteral("\u00E9z"));
 
     const QByteArray fullA(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A');
     const QByteArray fullB(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'B');
     const QString fullAText(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A');
     const QString fullBText(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'B');
 
-    QTest::newRow("emptyTerminatorIsNotMissingChunk")
-        << QList<QByteArray>{fullA, QByteArray()} << QList<int>{0, 1} << fullAText;
+    QTest::newRow("emptyTerminatorIsNotMissingChunk") << QList<QByteArray>{fullA, QByteArray()} << QList<int>{0, 1} << fullAText;
 
     // The terminating chunk has to arrive last or the message is emitted as soon as it is seen
-    QTest::newRow("outOfOrderChunksAreReordered")
-        << QList<QByteArray>{fullB, fullA, QByteArrayLiteral("end")} << QList<int>{1, 0, 2}
-        << (fullAText + fullBText + QStringLiteral("end"));
+    QTest::newRow("outOfOrderChunksAreReordered") << QList<QByteArray>{fullB, fullA, QByteArrayLiteral("end")} << QList<int>{1, 0, 2}
+                                                  << (fullAText + fullBText + QStringLiteral("end"));
 
-    QTest::newRow("duplicateChunkSeqOverwrites") << QList<QByteArray>{fullA, fullB, QByteArrayLiteral("end")}
-                                                 << QList<int>{0, 0, 1} << (fullBText + QStringLiteral("end"));
+    QTest::newRow("duplicateChunkSeqOverwrites") << QList<QByteArray>{fullA, fullB, QByteArrayLiteral("end")} << QList<int>{0, 0, 1} << (fullBText + QStringLiteral("end"));
 
-    QTest::newRow("skippedChunkIsRenderedMissing")
-        << QList<QByteArray>{fullA, QByteArrayLiteral("end")} << QList<int>{0, 2}
-        << (fullAText + QStringLiteral(" ... ") + QStringLiteral("end"));
+    QTest::newRow("skippedChunkIsRenderedMissing") << QList<QByteArray>{fullA, QByteArrayLiteral("end")} << QList<int>{0, 2}
+                                                   << (fullAText + QStringLiteral(" ... ") + QStringLiteral("end"));
 }
 
 void StatusTextHandlerTest::_testChunkedStatusTextReassembly()
@@ -310,8 +297,7 @@ void StatusTextHandlerTest::_testChunkedStatusTextReassembly()
 
     for (int i = 0; i < chunks.size(); i++) {
         QCOMPARE(textSpy.count(), 0);
-        statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(
-            MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, chunks.at(i), 5, static_cast<uint8_t>(chunkSeqs.at(i))));
+        statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, chunks.at(i), 5, static_cast<uint8_t>(chunkSeqs.at(i))));
     }
 
     QCOMPARE(textSpy.count(), 1);
@@ -328,36 +314,102 @@ void StatusTextHandlerTest::_testChunkedStatusTextLateChunkStartsNewSequence()
     // The terminating chunk arrives before chunk 1, so the message is emitted with chunk 1 missing
     const QByteArray fullA(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A');
     statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, fullA, 5, 0));
-    statusTextHandler.mavlinkMessageReceived(
-        _makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, QByteArrayLiteral("end"), 5, 2));
+    statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, QByteArrayLiteral("end"), 5, 2));
     QCOMPARE(textSpy.count(), 1);
-    QCOMPARE(textSpy.takeFirst().at(2).toString(),
-             QString(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A') + QStringLiteral(" ... end"));
+    QCOMPARE(textSpy.takeFirst().at(2).toString(), QString(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A') + QStringLiteral(" ... end"));
 
     // The late chunk is a new sequence whose earlier chunks were never received
-    statusTextHandler.mavlinkMessageReceived(
-        _makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, QByteArrayLiteral("mid"), 5, 1));
+    statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, QByteArrayLiteral("mid"), 5, 1));
     QCOMPARE(textSpy.count(), 1);
     QCOMPARE(textSpy.takeFirst().at(2).toString(), QStringLiteral(" ... mid"));
 }
 
-void StatusTextHandlerTest::_testChunkedStatusTextTimeoutAddsEllipsis()
+void StatusTextHandlerTest::_testOtherComponentTrafficDoesNotDelayTimeout_data()
 {
-    StatusTextHandler statusTextHandler;
+    QTest::addColumn<int>("otherChunkId");
+    QTest::addColumn<bool>("completeMessages");
+    QTest::addColumn<bool>("finishPending");
+    QTest::newRow("pendingThenTimeout") << 8 << false << false;
+    QTest::newRow("pendingThenComplete") << 8 << false << true;
+    QTest::newRow("completedChunked") << 8 << true << false;
+    QTest::newRow("completedIdZero") << 0 << true << false;
+}
 
+void StatusTextHandlerTest::_testOtherComponentTrafficDoesNotDelayTimeout()
+{
+    QFETCH(int, otherChunkId);
+    QFETCH(bool, completeMessages);
+    QFETCH(bool, finishPending);
+    const uint16_t otherId = static_cast<uint16_t>(otherChunkId);
+
+    StatusTextHandler statusTextHandler;
     QSignalSpy textSpy(&statusTextHandler, &StatusTextHandler::textMessageReceived);
     QVERIFY(textSpy.isValid());
 
-    const QByteArray chunk0(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'B');
-    statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, chunk0, 7, 0));
+    QString timedOutText;
+    (void) connect(&statusTextHandler, &StatusTextHandler::textMessageReceived, this, [&timedOutText](MAV_COMPONENT compId, MAV_SEVERITY, const QString& text, const QString&) {
+        if (compId == MAV_COMP_ID_USER1) {
+            timedOutText = text;
+        }
+    });
 
-    const bool invoked = QMetaObject::invokeMethod(&statusTextHandler, "_chunkedStatusTextTimeout", Qt::DirectConnection);
-    QVERIFY(invoked);
+    const QByteArray pendingChunk(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A');
+    const QByteArray otherChunk = completeMessages ? QByteArrayLiteral("complete") : QByteArray(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'B');
+    statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, pendingChunk, 7, 0));
+    const auto otherMessage = _makeStatusTextMessage(MAV_COMP_ID_USER2, MAV_SEVERITY_INFO, otherChunk, otherId, 0);
+    statusTextHandler.mavlinkMessageReceived(otherMessage);
 
-    QCOMPARE(textSpy.count(), 1);
-    const QString text = textSpy.takeFirst().at(2).toString();
-    QCOMPARE(text.length(), MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN + QStringLiteral(" ... ").length());
-    QVERIFY(text.endsWith(QStringLiteral(" ... ")));
+    QTimer trafficTimer;
+    int trafficCount = 0;
+    (void) connect(&trafficTimer, &QTimer::timeout, &statusTextHandler, [&]() {
+        ++trafficCount;
+        statusTextHandler.mavlinkMessageReceived(otherMessage);
+    });
+    trafficTimer.start(StatusTextHandler::kChunkedStatusTextTimeoutMs / 10);
+
+    QVERIFY_TRUE_WAIT(!timedOutText.isEmpty(), TestTimeout::mediumMs());
+    trafficTimer.stop();
+    QVERIFY(trafficCount > 0);
+    QCOMPARE(timedOutText, QString(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A') + QStringLiteral(" ... "));
+
+    if (completeMessages) {
+        // The first message, one per traffic tick, and the timed out sequence
+        QCOMPARE(textSpy.count(), trafficCount + 2);
+    } else {
+        QCOMPARE(textSpy.count(), 1);
+        if (finishPending) {
+            statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER2, MAV_SEVERITY_INFO, QByteArrayLiteral("end"), otherId, 1));
+            QCOMPARE(textSpy.count(), 2);
+        } else {
+            QCOMPARE_TRUE_WAIT(textSpy.count(), 2, TestTimeout::mediumMs());
+        }
+        QCOMPARE(textSpy.at(1).at(0).toInt(), static_cast<int>(MAV_COMP_ID_USER2));
+        QCOMPARE(textSpy.at(1).at(2).toString(), QString(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'B') + (finishPending ? QStringLiteral("end") : QStringLiteral(" ... ")));
+    }
+}
+
+void StatusTextHandlerTest::_testChunkIdChangeRestartsChunkTimeout()
+{
+    StatusTextHandler statusTextHandler;
+    QSignalSpy textSpy(&statusTextHandler, &StatusTextHandler::textMessageReceived);
+    QVERIFY(textSpy.isValid());
+
+    const QByteArray firstChunk(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A');
+    const QByteArray secondChunk(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'B');
+    statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, firstChunk, 7, 0));
+
+    // Sent at half the chunk timeout: a timer left over from the first sequence would end the second one
+    // after about half its timeout. The stopwatch starts first so a stall can only lengthen the measurement.
+    QElapsedTimer secondSequenceTimer;
+    QTimer::singleShot(StatusTextHandler::kChunkedStatusTextTimeoutMs / 2, &statusTextHandler, [&]() {
+        secondSequenceTimer.start();
+        statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, secondChunk, 8, 0));
+    });
+
+    QCOMPARE_TRUE_WAIT(textSpy.count(), 2, TestTimeout::mediumMs());
+    QVERIFY(secondSequenceTimer.elapsed() >= StatusTextHandler::kChunkedStatusTextTimeoutMs * 3 / 4);
+    QCOMPARE(textSpy.at(0).at(2).toString(), QString(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'A') + QStringLiteral(" ... "));
+    QCOMPARE(textSpy.at(1).at(2).toString(), QString(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'B') + QStringLiteral(" ... "));
 }
 
 void StatusTextHandlerTest::_testChunkedStatusTextResetsWhenChunkIdChanges()
@@ -368,11 +420,9 @@ void StatusTextHandlerTest::_testChunkedStatusTextResetsWhenChunkIdChanges()
     QVERIFY(textSpy.isValid());
 
     const QByteArray chunk0(MAVLINK_MSG_STATUSTEXT_FIELD_TEXT_LEN, 'C');
-    statusTextHandler.mavlinkMessageReceived(
-        _makeRawStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_WARNING, chunk0, 10, 0));
+    statusTextHandler.mavlinkMessageReceived(_makeRawStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_WARNING, chunk0, 10, 0));
 
-    statusTextHandler.mavlinkMessageReceived(
-        _makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, "NEW-ID", 11, 0));
+    statusTextHandler.mavlinkMessageReceived(_makeStatusTextMessage(MAV_COMP_ID_USER1, MAV_SEVERITY_INFO, "NEW-ID", 11, 0));
 
     QCOMPARE(textSpy.count(), 2);
 

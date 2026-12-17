@@ -12,8 +12,7 @@ endforeach()
 # Configures the fixture; extra arguments (e.g. --fresh) are passed to cmake.
 function(_qgc_configure_fixture)
     execute_process(
-        COMMAND "${CMAKE_COMMAND}" ${ARGN} -S "${FIXTURE_SOURCE_DIR}" -B "${FIXTURE_BINARY_DIR}"
-                "-DQGC_MODULE_DIR=${QGC_MODULE_DIR}"
+        COMMAND "${CMAKE_COMMAND}" ${ARGN} -S "${FIXTURE_SOURCE_DIR}" -B "${FIXTURE_BINARY_DIR}" "-DQGC_MODULE_DIR=${QGC_MODULE_DIR}"
         RESULT_VARIABLE _result
         OUTPUT_VARIABLE _output
         ERROR_VARIABLE _error
@@ -26,7 +25,7 @@ endfunction()
 _qgc_configure_fixture(--fresh)
 file(READ "${FIXTURE_BINARY_DIR}/moccache-scripts.txt" _scripts)
 if(_scripts STREQUAL ";")
-    message(STATUS "QGC_TEST_SKIPPED: moccache prerequisites (python3 >= 3.10) not found")
+    message(STATUS "QGC_TEST_SKIPPED: moccache prerequisites (a new enough python3) not found")
     return()
 endif()
 

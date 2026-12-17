@@ -82,7 +82,13 @@ qt_add_resources(
 # URI by PluginUIModule.cc and described to out-of-tree tooling by the derived
 # .qmltypes. Keep the two in step: PluginUIModuleTest fails if a name listed here
 # does not resolve under the module's URI at runtime.
-set(QGC_PLUGIN_UI_CPP_TYPES QGCPalette QGCFileDialogController PlanMasterController QGCPluginUIGlobal)
+# The GeoMap ones are unstable tier, as the map controls in the roster are.
+set(QGC_PLUGIN_UI_CPP_TYPES QGCPalette QGCFileDialogController PlanMasterController QGCPluginUIGlobal
+                            GeoMapItem GeoMapCamera GeoScene SurfacePatchModel)
+
+# Where those types are described: the app's own QML module, and the GeoMap module
+set(_qgc_plugin_ui_host_qmltypes "${CMAKE_BINARY_DIR}/qml/QGC/${CMAKE_PROJECT_NAME}.qmltypes"
+                                 "${CMAKE_BINARY_DIR}/qml/QGroundControl/GeoMap/GeoMapModule.qmltypes")
 
 set(_qgc_plugin_ui_sdk_dir "${CMAKE_BINARY_DIR}/plugin-sdk/qml/QGroundControl/PluginUI")
 
@@ -90,19 +96,21 @@ set(_qgc_plugin_ui_cpp_args "")
 foreach(qgc_plugin_ui_type IN LISTS QGC_PLUGIN_UI_CPP_TYPES)
     list(APPEND _qgc_plugin_ui_cpp_args --cpp-type "${qgc_plugin_ui_type}")
 endforeach()
+foreach(qgc_plugin_ui_qmltypes IN LISTS _qgc_plugin_ui_host_qmltypes)
+    list(APPEND _qgc_plugin_ui_cpp_args --qmltypes "${qgc_plugin_ui_qmltypes}")
+endforeach()
 
-# Depends on the app's qmltyperegistration target rather than on the .qmltypes
-# path: a custom-command output can only be named as a dependency from the
-# directory that produced it, and that one is produced at the root.
+# Depends on the qmltyperegistration targets rather than on the .qmltypes
+# paths: a custom-command output can only be named as a dependency from the
+# directory that produced it, and those are produced in other directories.
 add_custom_command(
     OUTPUT "${_qgc_plugin_ui_sdk_dir}/qmldir" "${_qgc_plugin_ui_sdk_dir}/QGroundControl.PluginUI.qmltypes"
     COMMAND
         ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" --qmldir "${QGC_PLUGIN_UI_ROSTER}"
-        --out-qmldir "${_qgc_plugin_ui_sdk_dir}/qmldir" --qmltypes
-        "${CMAKE_BINARY_DIR}/qml/QGC/${CMAKE_PROJECT_NAME}.qmltypes" --out-qmltypes
+        --out-qmldir "${_qgc_plugin_ui_sdk_dir}/qmldir" --out-qmltypes
         "${_qgc_plugin_ui_sdk_dir}/QGroundControl.PluginUI.qmltypes" ${_qgc_plugin_ui_cpp_args}
     DEPENDS "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" "${QGC_PLUGIN_UI_ROSTER}"
-            "${CMAKE_BINARY_DIR}/qml/QGC/${CMAKE_PROJECT_NAME}.qmltypes" ${CMAKE_PROJECT_NAME}_qmltyperegistration
+            ${_qgc_plugin_ui_host_qmltypes} ${CMAKE_PROJECT_NAME}_qmltyperegistration GeoMapModule_qmltyperegistration
     COMMENT "Deriving the packaged QGroundControl.PluginUI module"
     VERBATIM
 )

@@ -9,6 +9,7 @@
 #include <QtCore/QLocale>
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtQml/QQmlComponent>
@@ -26,6 +27,7 @@
 #include "QGCPluginManager.h"
 #include "QGCReplayExtension.h"
 #include "SettingsManager.h"
+#include "VideoManager.h"
 
 #if defined(Q_OS_MACOS)
 #include <sys/xattr.h>
@@ -55,16 +57,16 @@ using PluginTestSupport::pluginSettings;
 using PluginTestSupport::testPluginFixturePath;
 using PluginTestSupport::testPluginFixtureV2Path;
 
-// Minimal stub satisfying QGCReplayExtension's pure virtuals — never invoked,
-// only its identity (pointer value) matters to the emission-ordering test.
+// Minimal stub satisfying QGCReplayExtension's pure virtuals. The emission-ordering
+// test needs only its identity (pointer value).
 class StubReplayExtension : public QGCReplayExtension
 {
 public:
-    bool isActive() const override { return false; }
+    bool isActive() const override { return active; }
     QObject* logReplayLink() const override { return nullptr; }
     bool isPlaying() const override { return false; }
     qreal playbackSpeed() const override { return 1.0; }
-    bool hasVideo() const override { return false; }
+    bool hasVideo() const override { return video; }
     QString videoUrl() const override { return QString(); }
     qreal videoOffsetSecs() const override { return 0.0; }
     qint64 videoPositionMs() const override { return 0; }
@@ -74,6 +76,9 @@ public:
     void setPlaybackSpeed(qreal) override {}
     void seekTo(qreal) override {}
     void adjustVideoOffset(qreal) override {}
+
+    bool active = false;
+    bool video = false;
 };
 
 // A plugin whose replayExtension() always returns the same owned instance —
@@ -550,6 +555,28 @@ void QGCPluginManagerTest::_notifyEpilogueEmitsOnce_test()
     QVERIFY_SIGNAL_COUNT(spy, "loadedPluginsChanged", 1);
     QVERIFY_NO_SIGNAL(spy, "replayExtensionChanged");
     QCOMPARE(manager._recordStore.records().first().manifest.id, id);
+}
+
+void QGCPluginManagerTest::_replayVideoAllowsFullScreen_test()
+{
+    QGCPluginManager* const manager = QGCPluginManager::instance();
+    VideoManager* const videoManager = VideoManager::instance();
+    StubReplayExtension extension;
+    QGCReplayExtension* const previousExtension = manager->_replayExtension;
+    manager->_replayExtension = &extension;
+    const auto restore = qScopeGuard([manager, videoManager, previousExtension] {
+        videoManager->setFullScreen(false);
+        manager->_replayExtension = previousExtension;
+    });
+
+    // There is no live video and no connected vehicle, so only the replay video can allow full screen
+    extension.active = true;
+    videoManager->setFullScreen(true);
+    QVERIFY(!videoManager->fullScreen());
+
+    extension.video = true;
+    videoManager->setFullScreen(true);
+    QVERIFY(videoManager->fullScreen());
 }
 
 void QGCPluginManagerTest::_notifyEpilogueOwnsReplayExtension_test()

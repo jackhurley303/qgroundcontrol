@@ -1,6 +1,6 @@
 # ============================================================================
 # GeoMap Unit Tests
-# Tests for the experimental GeoMap engine backend
+# Tests for the GeoMap engine backend
 # ============================================================================
 
 target_sources(
@@ -8,6 +8,8 @@ target_sources(
     PRIVATE
         CheckerboardTextureDataTest.cc
         CheckerboardTextureDataTest.h
+        DrapedPolygonTest.cc
+        DrapedPolygonTest.h
         ElevationTilePyramidTest.cc
         ElevationTilePyramidTest.h
         FenceWallGeometryTest.cc
@@ -58,9 +60,10 @@ set_source_files_properties(
         SKIP_UNITY_BUILD_INCLUSION ON
 )
 
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test(CheckerboardTextureDataTest LABELS Unit)
+add_qgc_test(DrapedPolygonTest LABELS Unit)
 add_qgc_test(ElevationTilePyramidTest LABELS Unit)
 add_qgc_test(FenceWallGeometryTest LABELS Unit)
 add_qgc_test(FlightPathGeometryTest LABELS Unit)

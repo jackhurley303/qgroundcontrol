@@ -140,12 +140,10 @@ void ExifParserTest::_writeAndReadBackTest()
     constexpr double coordTolerance = 0.001;
     constexpr double altTolerance = 0.1;
 
-    QVERIFY2(qAbs(latitude - geotag.coordinate.latitude()) < coordTolerance,
-             qPrintable(QString("Latitude: expected %1, got %2").arg(geotag.coordinate.latitude()).arg(latitude)));
-    QVERIFY2(qAbs(longitude - geotag.coordinate.longitude()) < coordTolerance,
-             qPrintable(QString("Longitude: expected %1, got %2").arg(geotag.coordinate.longitude()).arg(longitude)));
-    QVERIFY2(qAbs(altitude - geotag.coordinate.altitude()) < altTolerance,
-             qPrintable(QString("Altitude: expected %1, got %2").arg(geotag.coordinate.altitude()).arg(altitude)));
+    QVERIFY2(qAbs(latitude - geotag.coordinate.latitude()) < coordTolerance, qPrintable(QString("Latitude: expected %1, got %2").arg(geotag.coordinate.latitude()).arg(latitude)));
+    QVERIFY2(
+        qAbs(longitude - geotag.coordinate.longitude()) < coordTolerance, qPrintable(QString("Longitude: expected %1, got %2").arg(geotag.coordinate.longitude()).arg(longitude)));
+    QVERIFY2(qAbs(altitude - geotag.coordinate.altitude()) < altTolerance, qPrintable(QString("Altitude: expected %1, got %2").arg(geotag.coordinate.altitude()).arg(altitude)));
 }
 
 void ExifParserTest::_writeNegativeCoordinatesTest()
@@ -206,6 +204,32 @@ void ExifParserTest::_writeNegativeAltitudeTest()
     QVERIFY(altRefEntry != nullptr);
     QCOMPARE(altRefEntry->data[0], static_cast<unsigned char>(1));  // 1 = below sea level
 
+    exif_data_unref(data);
+}
+
+void ExifParserTest::_writeWithoutAltitudeDropsOldAltitudeTest()
+{
+    QFile file(":/unittest/DSCN0010.jpg");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+
+    QByteArray buffer = file.readAll();
+    file.close();
+
+    GeoTagData geotag;
+    geotag.coordinate = QGeoCoordinate(31.5, 35.5, -400.0);
+    QVERIFY(ExifParser::write(buffer, geotag));
+
+    // A position without an altitude leaves none behind, not the earlier position's.
+    geotag.coordinate = QGeoCoordinate(47.3977, 8.5456);
+    QVERIFY(ExifParser::write(buffer, geotag));
+
+    ExifData* data = ExifUtility::loadFromBuffer(buffer);
+    QVERIFY(data != nullptr);
+    ExifContent* gpsIfd = data->ifd[EXIF_IFD_GPS];
+    QVERIFY(gpsIfd != nullptr);
+    QVERIFY(exif_content_get_entry(gpsIfd, static_cast<ExifTag>(EXIF_TAG_GPS_LATITUDE)) != nullptr);
+    QVERIFY(exif_content_get_entry(gpsIfd, static_cast<ExifTag>(EXIF_TAG_GPS_ALTITUDE)) == nullptr);
+    QVERIFY(exif_content_get_entry(gpsIfd, static_cast<ExifTag>(EXIF_TAG_GPS_ALTITUDE_REF)) == nullptr);
     exif_data_unref(data);
 }
 

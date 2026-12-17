@@ -49,10 +49,7 @@ if(NOT QGC_CUSTOM_DIR
    OR IS_ABSOLUTE "${QGC_CUSTOM_DIR}"
    OR QGC_CUSTOM_DIR MATCHES "(^|[/\\\\])[.][.]([/\\\\]|$)"
 )
-    message(
-        FATAL_ERROR "QGC_CUSTOM_DIR must be a non-empty path relative to the source root without '..': "
-                    "'${QGC_CUSTOM_DIR}'"
-    )
+    message(FATAL_ERROR "QGC_CUSTOM_DIR must be a non-empty path relative to the source root without '..': " "'${QGC_CUSTOM_DIR}'")
 endif()
 
 option(QGC_VERBOSE_CONFIGURE "Prefix configure messages with module context labels" OFF)
@@ -68,10 +65,7 @@ if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/${QGC_CUSTOM_DIR}")
     message(STATUS "QGC: Custom build directory detected: ${QGC_CUSTOM_DIR}")
     set(_qgc_custom_overrides "${CMAKE_SOURCE_DIR}/${QGC_CUSTOM_DIR}/cmake/CustomOverrides.cmake")
     if(NOT EXISTS "${_qgc_custom_overrides}" OR NOT EXISTS "${CMAKE_SOURCE_DIR}/${QGC_CUSTOM_DIR}/CMakeLists.txt")
-        message(
-            FATAL_ERROR "QGC custom overlay '${QGC_CUSTOM_DIR}' must contain CMakeLists.txt and "
-                        "cmake/CustomOverrides.cmake"
-        )
+        message(FATAL_ERROR "QGC custom overlay '${QGC_CUSTOM_DIR}' must contain CMakeLists.txt and " "cmake/CustomOverrides.cmake")
     endif()
     set(QGC_CUSTOM_BUILD ON)
     list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/${QGC_CUSTOM_DIR}/cmake")
@@ -126,6 +120,15 @@ endif()
 # ----------------------------------------------------------------------------
 # Project Declaration
 # ----------------------------------------------------------------------------
+# CMake 4.5 treats qt-cmake's bin/../ path as a toolchain change inside try_compile().
+# Keep the preset or -D toolchain instead of letting the probe inherit the wrapper's default.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5
+   AND CMAKE_TOOLCHAIN_FILE
+   AND NOT "$ENV{CMAKE_TOOLCHAIN_FILE}" STREQUAL "${CMAKE_TOOLCHAIN_FILE}"
+)
+    unset(ENV{CMAKE_TOOLCHAIN_FILE}) # cmake-lint: disable=W0106
+endif()
+
 project(
     ${QGC_APP_NAME}
     VERSION ${QGC_APP_VERSION}
@@ -172,7 +175,7 @@ if(NOT CPM_SOURCE_CACHE)
     endif()
 endif()
 include(CPM)
-include(CPMTrackHead)
+include(GitSparseCheckout)
 
 # ----------------------------------------------------------------------------
 # Toolchain Configuration (Compiler, Linker, Build Settings)
@@ -183,7 +186,7 @@ include(Toolchain)
 # Python interpreter for code generators (prefer workspace .venv)
 # ----------------------------------------------------------------------------
 include(PythonVenv)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(Python3 ${QGC_PYTHON_VERSION} REQUIRED COMPONENTS Interpreter)
 include(QGCQmlCodegen)
 
 # ----------------------------------------------------------------------------
@@ -253,10 +256,8 @@ set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 ${QGC_QT_MINIMUM_VERSION} QUIET COMPONENTS Core)
 if(NOT Qt6_FOUND)
     message(
-        FATAL_ERROR
-            "Qt6 ${QGC_QT_MINIMUM_VERSION}+ not found.\n" "Set CMAKE_PREFIX_PATH to your Qt installation, e.g.:\n"
-            "  cmake -DCMAKE_PREFIX_PATH=~/Qt/6.8.3/gcc_64 ..\n" "  (or use qt-cmake which sets this automatically)\n"
-            "Searched: ${CMAKE_PREFIX_PATH}"
+        FATAL_ERROR "Qt6 ${QGC_QT_MINIMUM_VERSION}+ not found.\n" "Set CMAKE_PREFIX_PATH to your Qt installation, e.g.:\n" "  cmake -DCMAKE_PREFIX_PATH=~/Qt/6.8.3/gcc_64 ..\n"
+                    "  (or use qt-cmake which sets this automatically)\n" "Searched: ${CMAKE_PREFIX_PATH}"
     )
 endif()
 
@@ -269,9 +270,9 @@ find_package(
         Gui
         HttpServer
         LinguistTools
-        Location
-        LocationPrivate
         Multimedia
+        MultimediaPrivate
+        MultimediaQuickPrivate
         Network
         Positioning
         Qml
@@ -287,11 +288,20 @@ find_package(
         Xml
         Quick3D
         StateMachine
-    OPTIONAL_COMPONENTS Bluetooth MultimediaQuickPrivate OpenGL QuickTest SerialPort Test
+    OPTIONAL_COMPONENTS Bluetooth OpenGL QuickTest SerialPort Test
 )
 
 if(LINUX AND NOT ANDROID)
     find_package(Qt6 ${QGC_QT_MINIMUM_VERSION}...${QGC_QT_MAXIMUM_VERSION} COMPONENTS WaylandClient)
+endif()
+
+# On Android QGC has its own serial port (src/Android/Serial), under the class and header names of Qt Serial Port,
+# which Qt installs there as well and whose classes differ in size. Every target of an Android build therefore finds
+# QGC's <QtSerialPort/...> headers ahead of Qt's, whether or not it links QGCAndroidSerialPort: nothing would report
+# a target that compiled against Qt's classes. Directory scope is intentional for that, set before the first
+# directory is added.
+if(ANDROID)
+    include_directories(BEFORE "${CMAKE_SOURCE_DIR}/src/Android/Serial/include")
 endif()
 
 if(QGC_USE_MOCCACHE)
@@ -300,9 +310,7 @@ endif()
 
 qgc_config_rcc_launcher()
 
-qt_standard_project_setup(
-    REQUIRES ${QGC_QT_MINIMUM_VERSION} SUPPORTS_UP_TO ${QGC_QT_MAXIMUM_VERSION} I18N_SOURCE_LANGUAGE en
-)
+qt_standard_project_setup(REQUIRES ${QGC_QT_MINIMUM_VERSION} SUPPORTS_UP_TO ${QGC_QT_MAXIMUM_VERSION} I18N_SOURCE_LANGUAGE en)
 
 # ----------------------------------------------------------------------------
 # Qt Policies (Enable modern Qt6 behaviors)
@@ -359,11 +367,8 @@ set_source_files_properties(
         QT_RESOURCE_ALIAS "SplashScreen"
 )
 
-set(QGC_FONT_RESOURCES
-    "${CMAKE_SOURCE_DIR}/resources/fonts/OpenSans-Regular.ttf"
-    "${CMAKE_SOURCE_DIR}/resources/fonts/OpenSans-Semibold.ttf"
-    "${CMAKE_SOURCE_DIR}/resources/fonts/NanumGothic-Regular.ttf"
-    "${CMAKE_SOURCE_DIR}/resources/fonts/NanumGothic-Bold.ttf"
+set(QGC_FONT_RESOURCES "${CMAKE_SOURCE_DIR}/resources/fonts/OpenSans-Regular.ttf" "${CMAKE_SOURCE_DIR}/resources/fonts/OpenSans-Semibold.ttf"
+                       "${CMAKE_SOURCE_DIR}/resources/fonts/NanumGothic-Regular.ttf" "${CMAKE_SOURCE_DIR}/resources/fonts/NanumGothic-Bold.ttf"
 )
 set_source_files_properties(
     "${CMAKE_SOURCE_DIR}/resources/fonts/OpenSans-Regular.ttf"
@@ -424,6 +429,13 @@ include(Sanitizers)
 
 include(Coverage)
 
+# The autogen step (moc) of every project target waits for the generated protocol headers instead of the libraries
+# the target links (qgc_configure_target). Custom builds may introduce additional generators, so they retain CMake's
+# dependency graph.
+if(NOT QGC_CUSTOM_BUILD)
+    set(QGC_AUTOGEN_TARGET_DEPENDS qgc-analysis-headers)
+endif()
+
 qgc_apply_warning_flags()
 
 # ============================================================================
@@ -473,7 +485,7 @@ if(QGC_BUILD_TESTING)
     # Marks test-capable builds at the preprocessor level so production code can
     # compile out unit-test-only hooks (e.g. QGCCacheWorker::setUnitTestTileGenerator).
     # Directory scope is intentional: the hooks live in sources compiled into several
-    # targets (${CMAKE_PROJECT_NAME}, QGroundControlModule, QGCLocation), so a single
+    # targets (${CMAKE_PROJECT_NAME}, QGroundControlModule, QGCMapTiles), so a single
     # target-scoped definition would not cover them all.
     add_compile_definitions(QGC_UNITTEST_BUILD)
 endif()
@@ -509,23 +521,15 @@ add_custom_target(
     COMMENT "Generate protocol headers for compiler analysis"
 )
 
-# moc needs generated protocol headers, not completed linked libraries. Custom
-# builds may introduce additional generators, so retain their dependency graph.
-if(NOT QGC_CUSTOM_BUILD)
-    set_property(TARGET ${CMAKE_PROJECT_NAME} PROPERTY AUTOGEN_ORIGIN_DEPENDS OFF)
-    set_property(
-        TARGET ${CMAKE_PROJECT_NAME}
-        APPEND
-        PROPERTY AUTOGEN_TARGET_DEPENDS qgc-analysis-headers
+if(QGC_AUTOGEN_TARGET_DEPENDS
+   AND QGC_BUILD_TESTING
+   AND CMAKE_GENERATOR STREQUAL "Ninja"
+)
+    add_test(
+        NAME CMake.AutogenGraph COMMAND "${CMAKE_COMMAND}" "-DNINJA=${CMAKE_MAKE_PROGRAM}" "-DBUILD_DIR=${PROJECT_BINARY_DIR}" "-DAPP_TARGET=${CMAKE_PROJECT_NAME}" -P
+                                        "${CMAKE_SOURCE_DIR}/cmake/tests/check_autogen_graph.cmake"
     )
-    if(QGC_BUILD_TESTING AND CMAKE_GENERATOR STREQUAL "Ninja")
-        add_test(
-            NAME CMake.ApplicationAutogenGraph
-            COMMAND "${CMAKE_COMMAND}" "-DNINJA=${CMAKE_MAKE_PROGRAM}" "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
-                    "-DAPP_TARGET=${CMAKE_PROJECT_NAME}" -P "${CMAKE_SOURCE_DIR}/cmake/tests/check_autogen_graph.cmake"
-        )
-        set_tests_properties(CMake.ApplicationAutogenGraph PROPERTIES LABELS "CMake;Unit")
-    endif()
+    set_tests_properties(CMake.AutogenGraph PROPERTIES LABELS "CMake;Unit")
 endif()
 
 if(QGC_BUILD_PORTABLE_TESTS)
@@ -539,7 +543,9 @@ if(QGC_CUSTOM_BUILD)
 endif()
 if(QGC_BUILD_TESTING)
     qgc_configure_directory_targets("${CMAKE_SOURCE_DIR}/test")
-elseif(QGC_BUILD_PORTABLE_TESTS)
+endif()
+# test/Portable is added from this directory, so configuring test/ does not reach it.
+if(QGC_BUILD_PORTABLE_TESTS)
     qgc_configure_directory_targets("${CMAKE_SOURCE_DIR}/test/Portable")
 endif()
 

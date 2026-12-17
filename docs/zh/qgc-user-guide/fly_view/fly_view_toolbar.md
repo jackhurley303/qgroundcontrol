@@ -21,11 +21,14 @@ Next are multiple toolbar indicators for vehicle status. 每个工具栏指示�
 
 - **准备好飞速** (_绿色背景) - 载具已准备就绪。
 - **准备好飞行** (_黄色背景) - 载具已准备好在当前飞行模式下飞行。但有些警告可能造成问题。
-- **尚未准备好** - 载具没有准备好飞行，也不会起飞。
+- **Not Ready** (_red background_) - Vehicle reports that it would not arm, an enforced [Pre-Flight Checklist](fly_tools.md#preflight_checklist) is incomplete, or, for vehicles which report neither, a sensor is unhealthy or vehicle setup is incomplete.
+- **Not Ready** (_yellow background_) - QGroundControl is still syncing with the vehicle after connecting, waiting for the vehicle's first health and arming check report, or the vehicle's health report does not cover the current flight mode.
 - **解锁** - 载具已解锁并准备起飞。
 - **飞行** - 载具在空中飞行和飞行中。
 - **着陆** - 载具正在着陆。
 - **通信丢失** - QGroundControl已失去与载具的通信。
+
+When the vehicle reports that it would not accept them, **Arm**, **Takeoff** and **Start Mission** are shown disabled. Takeoff and Start Mission are checked against the flight mode they use, so they can be disabled while the vehicle is ready to arm in its current mode.
 
 The Flight Status indicator dropdown fills the window and also gives you access to:
 
@@ -41,6 +44,12 @@ The Flight Status indicator dropdown fills the window and also gives you access 
 
 每个问题解决后，将从用户界面中消失。当所有阻止解锁的问题被移除时，你现在应该可以准备飞行了。
 
+#### Acknowledging Warnings
+
+With PX4 health and arming checks, press **Acknowledge All Warnings** on the **Overall Status** tab once you have reviewed the warnings, for example high wind or magnetic interference. Acknowledged warnings stay in the list, dimmed and marked **Acknowledged**, but no longer count toward the **Warning** status label or the yellow **Ready To Fly** background, so a new warning still gets your attention.
+
+An acknowledgement is kept while the warning persists, even if values in its message (such as the wind speed) change or you switch flight modes. It is cleared if the warning becomes an error or is resolved, so the warning shows again if it comes back. Errors cannot be acknowledged, and acknowledging never affects whether the vehicle can arm. Acknowledgements are not kept after the vehicle disconnects.
+
 ### Flight Mode <img src="../../../assets/fly/toolbar/flight_modes_indicator.png" alt="Flight Mode indicator" style="height: 1.15em; vertical-align: text-bottom;" />
 
 飞行模式指示器显示您当前的飞行模式。下拉菜单允许您在飞行模式之间切换。扩展页面允许您：
@@ -55,15 +64,17 @@ The Flight Status indicator dropdown fills the window and also gives you access 
 
 Small badges can appear at the top right of the Flight Status indicator: a blue update icon when newer stable vehicle firmware is available, an orange power icon when the vehicle needs a reboot, and a status label showing the most severe issue across the dropdown tabs. Click the indicator to open the dropdown and act on them.
 
+While QGroundControl is still loading the vehicle's parameters, plan and other information after connecting, a **Vehicle Sync** badge (_yellow_) replaces all of the other badges. Progress is shown as a line along the bottom of the toolbar. **Arm**, **Takeoff** and **Start Mission** are disabled until the sync completes, and joystick **Arm** and **Toggle Arm** buttons will not arm the vehicle. **Force Arm** is not locked out by the sync.
+
 The status label shows the worst of:
 
 - **Error** (_red_) - Unread critical vehicle messages, or health and arming check errors.
-- **Warning** (_orange_) - Unread warning or notice messages, health and arming check warnings, or an incomplete [Pre-Flight Checklist](fly_tools.md#preflight_checklist) while the vehicle is disarmed.
+- **Warning** (_orange_) - Unread warning or notice messages, health and arming check warnings, or an incomplete [Pre-Flight Checklist](fly_tools.md#preflight_checklist) while the vehicle is disarmed. When the incomplete checklist is the only warning, the label reads **Pre-Flight** instead. Otherwise a separate **Pre-Flight** label is shown beside the **Warning** or **Error** label.
 - **Info** (_blue_) - Other unread vehicle messages.
 
 #### Vehicle Messages
 
-Opening the dropdown does not mark messages as read. Press **Mark as Read** in the message list to clear their contribution to the status label while keeping the messages, or use **Clear** to delete the messages. Health and arming check issues and an incomplete checklist keep the label shown until they are resolved.
+Opening the dropdown does not mark messages as read. Press **Mark as Read** in the message list to clear their contribution to the status label while keeping the messages, or use **Clear** to delete the messages. Health and arming check errors and an incomplete checklist keep the label shown until they are resolved. Health and arming check warnings keep it shown until they are resolved or [acknowledged](#acknowledging-warnings).
 
 In the dropdown message list, unread messages are shown in bold and read messages in normal weight. Critical messages are shown in red and warnings and notices in orange. New messages are always unread, even after earlier ones were marked as read.
 
@@ -96,6 +107,10 @@ When the vehicle reports GPS resilience telemetry (authentication, spoofing, or 
 
 The dropdown also shows the GNSS receiver status, the correction stream sent to vehicles, the NTRIP connection with a **Connect** button once a caster is configured, and the ground station position. Expand it for the [GNSS Receiver](../settings_view/gnss_receiver.md#receiver) settings.
 
+### Video
+
+The Video indicator appears while a video source is set up, whether its video plays or not. It shows the frame rate and the stream's bitrate (a USB camera's resolution), and turns orange while a stream loses packets, drops frames or falls well below the camera's frame rate. While no video plays it shows why instead: **Waiting**, **Reconnecting**, **Stopped** or **Disabled while disarmed**. The dropdown shows the [video statistics](video.md#video-statistics) of the video stream and of a thermal stream, or of the USB camera, and of the streams in [tiles](video.md#video-tiles). The expanded page changes the video settings that apply to a running stream, restarts the video, and opens the video settings.
+
 ### Battery <img src="../../../assets/fly/toolbar/battery_indicator.png" alt="Battery indicator" style="height: 1.15em; vertical-align: text-bottom;" />
 
 电池指示器向您展示了一个可配置的充电图标。它也可以配置为显示剩余的电压或两种电压。扩展页面允许您：
@@ -126,7 +141,55 @@ The RC RSSI indicator appears when RC signal information is available. It shows 
 
 ### Gimbal <img src="../../../assets/fly/toolbar/gimbal_indicator.png" alt="Gimbal indicator" style="height: 1.15em; vertical-align: text-bottom;" />
 
-The Gimbal indicator is shown when the vehicle supports the [MAVLink Gimbal Protocol](https://mavlink.io/en/services/gimbal_v2.html). It displays active gimbal status and provides access to gimbal controls and settings.
+The Gimbal indicator appears in the toolbar when the vehicle supports the [MAVLink Gimbal Protocol v2](https://mavlink.io/en/services/gimbal_v2.html). It displays the current gimbal status and provides controls for gimbal operation.
+
+#### Gimbal Status Display
+
+The toolbar indicator shows:
+
+- **Pitch angle** - Current pitch position in degrees
+- **Yaw value** - Either local yaw (relative to vehicle heading) or azimuth (absolute earth frame), depending on settings
+- **Yaw Lock status** - Visual indicator showing whether yaw lock is enabled or disabled
+  - **Yaw Lock (Locked icon)** - Gimbal yaw is locked to earth frame (maintains absolute heading)
+  - **Yaw Follow (Follow icon)** - Gimbal yaw follows vehicle body frame (rotates with vehicle)
+
+#### Gimbal Controls
+
+Clicking the gimbal indicator opens a dropdown panel with the following controls:
+
+##### Quick controls
+
+- **Center** - Points the gimbal forward (0° pitch, 0° yaw relative to vehicle)
+- **Tilt 90** - Points the gimbal straight down (-90° pitch)
+- **Point Home** - Points the gimbal towards the home position
+- **Retract** - Sets gimbal to retracted position. This is not supported by all gimbals.
+- **Yaw Lock/Unlock** - More info below
+- **Gimbal Control Acquisition** - More info below
+
+##### Yaw Lock Mode Toggle
+
+Toggle between two yaw control modes:
+
+- **Yaw Lock** - Gimbal maintains a fixed heading relative to earth/north. When the vehicle rotates, the gimbal counter-rotates to maintain its absolute heading.
+- **Yaw Follow** - Gimbal yaw is relative to the vehicle body. When the vehicle rotates, the gimbal rotates with it.
+
+##### Gimbal Control Acquisition
+
+If the option "Show Acquire/Release control button" is set, a new **Acquire/Release Control** button will appear
+
+- Click to request control from the current operator, or to release control if we have it.
+- Control is typically needed before sending gimbal commands. If not in control, **it will be requested automatically** when sending other commands.
+
+#### Yaw Lock Behavior with Center and Tilt 90 Commands
+
+By default, the Center and Tilt 90 buttons preserve the current yaw lock status:
+
+- In Yaw Follow mode, both commands are sent relative to the vehicle and the gimbal stays in Yaw Follow mode.
+- In Yaw Lock mode, the gimbal stays in Yaw Lock mode. Center points the gimbal at the current vehicle heading and holds that earth heading, and Tilt 90 points the gimbal straight down while keeping its current earth heading.
+
+**Example**: If you're in Yaw Lock mode and press "Center", the gimbal points forward and then keeps that absolute earth heading when the vehicle rotates, instead of switching to Yaw Follow mode.
+
+To make these commands always switch the gimbal to Yaw Follow mode, turn off the setting "Preserve yaw lock status on tilt 90 and center commands, don't force yaw follow".
 
 ### VTOL Transitions <img src="../../../assets/fly/toolbar/vtol_indicator.png" alt="VTOL indicator" style="height: 1.15em; vertical-align: text-bottom;" />
 

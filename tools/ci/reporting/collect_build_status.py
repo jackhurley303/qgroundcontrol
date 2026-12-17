@@ -15,7 +15,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +34,7 @@ from common.io import write_json
 
 from ci.reporting.workflow_runs import add_workflow_run_query_args, select_latest_runs_by_name
 
-PRECOMMIT_WORKFLOW = "pre-commit"
+PRECOMMIT_WORKFLOW = "pre-commit-required"
 ANALYSIS_WORKFLOW = "Code Analysis"
 
 _FAILED_CONCLUSIONS = {"failure", "timed_out", "startup_failure"}
@@ -225,7 +225,7 @@ def main(argv: list[str] | None = None) -> int:
         status = {
             "repo": args.repo,
             "head_sha": args.head_sha,
-            "collected_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "collected_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "platforms": [
                 describe_workflow(args.repo, name, latest.get(name)) for name in platforms
             ],

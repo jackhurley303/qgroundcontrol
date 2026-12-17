@@ -101,11 +101,22 @@ To update the firmware use [Vehicle Configuration > Firmware](../setup_view/firm
 The GPS indicator shows satellite and GNSS status in the toolbar, and the dropdown provides additional GPS details.
 
 While the vehicle reports GPS, the indicator shows its satellite count and HDOP. Otherwise it shows the connected [GNSS receiver](../settings_view/gnss_receiver.md): the satellites it uses and its fix, or the state of a configured base station.
-A vertical _RTK_ label appears while corrections for vehicles are configured or flowing (orange while they are awaited), and _GNSS_ while only a GNSS receiver is connected; the label turns orange when the receiver reports jamming, spoofing or an antenna fault.
+The vertical label shows _RTK_ for a fixed RTK solution and _Float_ for a float solution, even if corrections reach the vehicle independently of QGC.
+With corrections enabled, other vehicle fixes show _GNSS_ in orange. The label also turns orange while waiting for corrections or when the active vehicle's high-latency primary link prevents forwarding.
+Without vehicle GPS telemetry, _RTK_ indicates a configured correction source and _GNSS_ indicates a connected receiver without corrections.
+If the main receiver is disconnected, the indicator can show the [position receiver](../settings_view/gnss_receiver.md#position_receiver)'s satellites and fix.
+When both ground receivers are connected, the main receiver takes priority.
+Either ground receiver can turn the label orange by reporting jamming, spoofing, or an antenna fault.
 
 When the vehicle reports GPS resilience telemetry (authentication, spoofing, or jamming state), icons next to the indicator show the worse of the vehicle's GPS receivers, and the dropdown lists the state of each receiver that reports it.
 
-The dropdown also shows the GNSS receiver status, the correction stream sent to vehicles, the NTRIP connection with a **Connect** button once a caster is configured, and the ground station position. Expand it for the [GNSS Receiver](../settings_view/gnss_receiver.md#receiver) settings.
+The dropdown also shows the status of each enabled ground receiver, the selected correction stream, the NTRIP connection with a **Connect** button once a caster is configured, and the ground station position.
+The correction stream lists RTCM message types, counts, rates, observed constellations, and the distance to the base station when known. Open [RTK Corrections](../settings_view/ntrip_rtk.md) for the base coordinates.
+Expand the dropdown for the [GNSS Receiver](../settings_view/gnss_receiver.md#receiver) settings.
+
+### Video
+
+The Video indicator appears while a video source is set up, whether its video plays or not. It shows the frame rate and the stream's bitrate (a USB camera's resolution), and turns orange while a stream loses packets, drops frames or falls well below the camera's frame rate. While no video plays it shows why instead: **Waiting**, **Reconnecting**, **Stopped** or **Disabled while disarmed**. The dropdown shows the [video statistics](video.md#video-statistics) of the video stream and of a thermal stream, or of the USB camera, and of the streams in [tiles](video.md#video-tiles). The expanded page changes the video settings that apply to a running stream, restarts the video, and opens the video settings.
 
 ### Battery <img src="../../../assets/fly/toolbar/battery_indicator.png" alt="Battery indicator" style="height: 1.15em; vertical-align: text-bottom;" />
 
@@ -137,7 +148,55 @@ The RC RSSI indicator appears when RC signal information is available. It shows 
 
 ### Gimbal <img src="../../../assets/fly/toolbar/gimbal_indicator.png" alt="Gimbal indicator" style="height: 1.15em; vertical-align: text-bottom;" />
 
-The Gimbal indicator is shown when the vehicle supports the [MAVLink Gimbal Protocol](https://mavlink.io/en/services/gimbal_v2.html). It displays active gimbal status and provides access to gimbal controls and settings.
+The Gimbal indicator appears in the toolbar when the vehicle supports the [MAVLink Gimbal Protocol v2](https://mavlink.io/en/services/gimbal_v2.html). It displays the current gimbal status and provides controls for gimbal operation.
+
+#### Gimbal Status Display
+
+The toolbar indicator shows:
+
+- **Pitch angle** - Current pitch position in degrees
+- **Yaw value** - Either local yaw (relative to vehicle heading) or azimuth (absolute earth frame), depending on settings
+- **Yaw Lock status** - Visual indicator showing whether yaw lock is enabled or disabled
+  - **Yaw Lock (Locked icon)** - Gimbal yaw is locked to earth frame (maintains absolute heading)
+  - **Yaw Follow (Follow icon)** - Gimbal yaw follows vehicle body frame (rotates with vehicle)
+
+#### Gimbal Controls
+
+Clicking the gimbal indicator opens a dropdown panel with the following controls:
+
+##### Quick controls
+
+- **Center** - Points the gimbal forward (0° pitch, 0° yaw relative to vehicle)
+- **Tilt 90** - Points the gimbal straight down (-90° pitch)
+- **Point Home** - Points the gimbal towards the home position
+- **Retract** - Sets gimbal to retracted position. This is not supported by all gimbals.
+- **Yaw Lock/Unlock** - More info below
+- **Gimbal Control Acquisition** - More info below
+
+##### Yaw Lock Mode Toggle
+
+Toggle between two yaw control modes:
+
+- **Yaw Lock** - Gimbal maintains a fixed heading relative to earth/north. When the vehicle rotates, the gimbal counter-rotates to maintain its absolute heading.
+- **Yaw Follow** - Gimbal yaw is relative to the vehicle body. When the vehicle rotates, the gimbal rotates with it.
+
+##### Gimbal Control Acquisition
+
+If the option "Show Acquire/Release control button" is set, a new **Acquire/Release Control** button will appear
+
+- Click to request control from the current operator, or to release control if we have it.
+- Control is typically needed before sending gimbal commands. If not in control, **it will be requested automatically** when sending other commands.
+
+#### Yaw Lock Behavior with Center and Tilt 90 Commands
+
+By default, the Center and Tilt 90 buttons preserve the current yaw lock status:
+
+- In Yaw Follow mode, both commands are sent relative to the vehicle and the gimbal stays in Yaw Follow mode.
+- In Yaw Lock mode, the gimbal stays in Yaw Lock mode. Center points the gimbal at the current vehicle heading and holds that earth heading, and Tilt 90 points the gimbal straight down while keeping its current earth heading.
+
+**Example**: If you're in Yaw Lock mode and press "Center", the gimbal points forward and then keeps that absolute earth heading when the vehicle rotates, instead of switching to Yaw Follow mode.
+
+To make these commands always switch the gimbal to Yaw Follow mode, turn off the setting "Preserve yaw lock status on tilt 90 and center commands, don't force yaw follow".
 
 ### VTOL Transitions <img src="../../../assets/fly/toolbar/vtol_indicator.png" alt="VTOL indicator" style="height: 1.15em; vertical-align: text-bottom;" />
 

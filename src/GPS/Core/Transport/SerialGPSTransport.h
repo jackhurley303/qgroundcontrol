@@ -18,8 +18,7 @@ public:
     /// How long open() keeps retrying a device it is not permitted to open yet.
     static constexpr std::chrono::milliseconds OPEN_TIMEOUT{30000};
 
-    SerialGPSTransport(QString device, GPSCancelToken cancelToken,
-                       std::chrono::milliseconds openTimeout = OPEN_TIMEOUT);
+    SerialGPSTransport(QString device, GPSCancelToken cancelToken, std::chrono::milliseconds openTimeout = OPEN_TIMEOUT);
     ~SerialGPSTransport() override;
 
     /// Open the device, retrying briefly while it settles after startup. Aborts the
@@ -30,6 +29,7 @@ public:
     bool fatalError() const override;
 
     bool setBaudrate(unsigned baudrate) override;
+    bool discardInput() override;
 
 protected:
     QIODevice* device() const override;
@@ -41,9 +41,9 @@ protected:
 
 private:
     /// Write waits run in slices this long to observe a stop: waitForBytesWritten() blocks on the port alone, and an
-    /// event wait cannot replace it, as QSerialPort hands a block to the device without a signal (its bytesWritten()
-    /// reports it only once the next block starts) and Android's backend sends queued writes under its own timeout.
-    /// Read and open waits dispatch the port's events and wake at once.
+    /// event wait cannot replace it, as desktop QSerialPort hands a block to the device without a signal (its
+    /// bytesWritten() reports it only once the next block starts). Read and open waits dispatch the port's events
+    /// and wake at once.
     static constexpr std::chrono::milliseconds CANCELLATION_POLL{50};
     static constexpr std::chrono::milliseconds OPEN_RETRY{500};
 

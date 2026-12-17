@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -14,6 +15,7 @@ from unittest.mock import patch
 import pytest
 from ci.compile.cmake_helper import (
     INCLUDE_PATH_VARIABLES,
+    MAX_RETRIED_TESTS,
     PACKAGE_INVENTORIES,
     BuildRun,
     _maybe_wrap_xvfb,
@@ -21,9 +23,13 @@ from ci.compile.cmake_helper import (
     counter_delta,
     detect_jobs,
     main,
+    merge_retry,
+    retry_failed_tests,
     system_header_digest,
     write_build_summary,
 )
+from ci.reporting.junit_report import passed_on_retry
+from common.junit import parse_junit
 
 from .._helpers import REPO_ROOT, get_step, get_steps, load_action, read_github_file
 from ..test_build_errors import (
@@ -32,6 +38,7 @@ from ..test_build_errors import (
     VALIJSON_CLONE_CONFIGURE,
     ZSTD_ASM_CONFIGURE,
 )
+from ..test_junit import ASAN_FAILURE, QT_FAILURE, junit_xml
 
 if TYPE_CHECKING:
     from qgc_tools.cmake_configure import CMakeConfig
@@ -100,6 +107,7 @@ def _clear_action_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in [
         *CONFIGURE_INPUTS,
         *BUILD_INPUTS,
+        "INPUT_OBJECTS_UNDER",
         *CTEST_INPUTS,
         "QGC_CACHE_PROGRAM",
         "QGC_CHECK_RESULT_CACHE_DIR",
@@ -127,6 +135,7 @@ CTEST_INPUTS = {
     "INPUT_PARALLEL": "2",
     "INPUT_INCLUDE_LABELS": "Integration",
     "INPUT_EXCLUDE_LABELS": "Flaky|Network",
+    "INPUT_TESTS_REGEX": "^(Gst|Video)",
 }
 STABLE_REF = {"GITHUB_REF_TYPE": "tag", "GITHUB_REF": "refs/tags/v5.0.0"}
 
@@ -291,6 +300,80 @@ def test_build_reads_action_inputs(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     assert build.logs == [str(tmp_path / "build-output.log")]
 
 
+def _write_compile_commands(build: Path, source: Path, entries: list[tuple[str, str]]) -> None:
+    """Configure *build* for *source* with one compile command per (file, output) of *entries*."""
+    build.mkdir()
+    (build / "CMakeCache.txt").write_text(
+        f"CMAKE_HOME_DIRECTORY:INTERNAL={source}\n", encoding="utf-8"
+    )
+    commands = [
+        {"directory": str(build), "file": file, "output": output} for file, output in entries
+    ]
+    (build / "compile_commands.json").write_text(json.dumps(commands), encoding="utf-8")
+
+
+def test_build_selects_the_objects_of_the_sources_below_a_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    source, build = tmp_path / "checkout", tmp_path / "build"
+    _write_compile_commands(
+        build,
+        source,
+        [
+            # One source that two targets compile, with an absolute and a relative output.
+            (
+                str(source / "src/Video/Sink.cc"),
+                str(build / "CMakeFiles/App.dir/src/Video/Sink.cc.o"),
+            ),
+            (str(source / "src/Video/Sink.cc"), "src/Video/CMakeFiles/Video.dir/Sink.cc.o"),
+            (
+                str(source / "test/Video/SinkTest.cc"),
+                "test/CMakeFiles/Tests.dir/Video/SinkTest.cc.o",
+            ),
+            # Outside the directories: another module, one whose name only starts alike, and a
+            # generated source, which is in the build directory.
+            (str(source / "src/Vehicle/Vehicle.cc"), "CMakeFiles/App.dir/src/Vehicle/Vehicle.cc.o"),
+            (str(source / "src/VideoManager/Manager.cc"), "CMakeFiles/App.dir/Manager.cc.o"),
+            (
+                str(build / "src/Video/Video_autogen/mocs.cpp"),
+                "src/Video/CMakeFiles/Video.dir/mocs.cpp.o",
+            ),
+        ],
+    )
+    monkeypatch.chdir(build)
+    monkeypatch.setenv("INPUT_TARGET", "all")
+    monkeypatch.setenv("INPUT_OBJECTS_UNDER", "src/Video test/Video")
+    fake = _fake_build(monkeypatch, 0)
+
+    assert main(["build"]) == 0
+    assert fake.commands == [
+        [
+            "cmake",
+            "--build",
+            ".",
+            "--target",
+            "CMakeFiles/App.dir/src/Video/Sink.cc.o",
+            "src/Video/CMakeFiles/Video.dir/Sink.cc.o",
+            "test/CMakeFiles/Tests.dir/Video/SinkTest.cc.o",
+        ]
+    ]
+
+
+def test_build_fails_for_a_directory_whose_sources_the_build_does_not_compile(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, build = tmp_path / "checkout", tmp_path / "build"
+    _write_compile_commands(
+        build, source, [(str(source / "src/Video/Sink.cc"), "CMakeFiles/App.dir/Sink.cc.o")]
+    )
+    monkeypatch.chdir(build)
+    fake = _fake_build(monkeypatch, 0)
+
+    assert main(["build", "--objects-under", "src/Video", "src/Renamed"]) == 1
+    assert fake.commands == []
+    assert "the build compiles no source below src/Renamed" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(
     ("cache", "explicit", "expected"),
     [
@@ -358,21 +441,27 @@ def test_ctest_resolves_auto_jobs_and_forwards_selection(monkeypatch: pytest.Mon
             "Unit",
             "--exclude-labels",
             "Flaky|Network",
+            "--tests-regex",
+            "^Gst",
         )
     assert command == [
         "ctest",
         "--output-on-failure",
-        "--no-tests=error",
-        "--output-junit",
-        "junit.xml",
+        "--test-output-truncation",
+        "middle",
         "--parallel",
         "6",
         "-C",
         "Release",
+        "--no-tests=error",
+        "--output-junit",
+        "junit.xml",
         "-L",
         "Unit",
         "-LE",
         "Flaky|Network",
+        "-R",
+        "^Gst",
     ]
 
 
@@ -384,6 +473,7 @@ def test_ctest_defaults_to_auto_jobs_and_propagates_failure(
     assert command[command.index("--parallel") + 1] == "3"
     assert "-C" not in command
     assert "-L" not in command
+    assert "-R" not in command
 
 
 def test_ctest_reads_action_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -399,16 +489,229 @@ def test_ctest_reads_action_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("ci.compile.cmake_helper.run_tee", fake_run_tee)
     monkeypatch.setattr("ci.compile.cmake_helper._maybe_wrap_xvfb", lambda command: command)
     assert main(["ctest"]) == 0
-    assert invocation[3:] == [
-        "--output-junit",
-        "junit.xml",
+    assert invocation[4:] == [
         "--parallel",
         "2",
+        "--no-tests=error",
+        "--output-junit",
+        "junit.xml",
         "-L",
         "Integration",
         "-LE",
         "Flaky|Network",
+        "-R",
+        "^(Gst|Video)",
     ]
+
+
+Case = tuple[str, str, float, str, str]
+FLAKY: Case = ("MissionControllerTest", "failed", 44.0, "Failed", QT_FAILURE)
+BROKEN: Case = ("FTPManagerTest", "failed", 61.5, "Timeout", "")
+STABLE: Case = ("VehicleTest", "passed", 2.0, "", "")
+# CTest reports a test it could not run (no executable) as skipped, and exits 8 for it.
+NOT_RUN: Case = ("MissingTest", "skipped", 0, "", "")
+UBSAN_FAILURE = "src/a.cc:3:9: runtime error: load of null pointer of type 'int'\n"
+TSAN_FAILURE = "WARNING: ThreadSanitizer: data race (pid=4242)\n"
+
+
+def passed(case: Case) -> Case:
+    return (case[0], "passed", 40.0, "", "PASS   : second attempt\n")
+
+
+def merged_junit(first: list[Case], retry: list[Case]) -> str:
+    """The JUnit report cmake_helper.py leaves after rerunning the failed tests of *first*."""
+    root = ET.fromstring(junit_xml(first, 60))
+    merge_retry(root, ET.fromstring(junit_xml(retry, 60)))
+    return ET.tostring(root, encoding="unicode")
+
+
+def run_ctest_with_retry(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    first: list[Case] | None,
+    retry: list[Case] | None = None,
+    retry_exit: int = 0,
+) -> tuple[int, list[list[str]]]:
+    """Run `cmake_helper.py ctest` in tmp_path against a CTest that writes these JUnit results.
+
+    The first run fails with exit code 8; None writes no report. Returns main()'s exit code and
+    the CTest commands, each behind the `xvfb-run` that stands in for the display wrapper.
+    """
+    commands: list[list[str]] = []
+    runs = iter([(first, 8), (retry, retry_exit)])
+
+    def fake_run_tee(command: list[str], output_file: str | Path) -> int:
+        cases, exit_code = next(runs)
+        commands.append(command)
+        Path(output_file).write_text(f"ctest run {len(commands)}\n", encoding="utf-8")
+        if cases is not None:
+            junit = Path(command[command.index("--output-junit") + 1])
+            junit.write_text(junit_xml(cases, 60), encoding="utf-8")
+        return exit_code
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("ci.compile.cmake_helper.run_tee", fake_run_tee)
+    monkeypatch.setattr(
+        "ci.compile.cmake_helper._maybe_wrap_xvfb", lambda command: ["xvfb-run", *command]
+    )
+    arguments = ["--junit-output", "junit.xml", "--ctest-output", "output.txt", "--jobs", "2"]
+    return main(["ctest", *arguments, "--include-labels", "Integration"]), commands
+
+
+def test_ctest_passes_when_the_failed_tests_pass_on_retry(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exit_code, commands = run_ctest_with_retry(
+        monkeypatch, tmp_path, [STABLE, FLAKY], retry=[passed(FLAKY)]
+    )
+
+    assert exit_code == 0
+    # Both runs get a display.
+    assert commands[0][:2] == ["xvfb-run", "ctest"]
+    # The retry reruns what CTest recorded as failed, so it takes no label or name selection.
+    assert commands[1] == [
+        "xvfb-run",
+        "ctest",
+        "--output-on-failure",
+        "--test-output-truncation",
+        "middle",
+        "--parallel",
+        "2",
+        "--rerun-failed",
+        "--output-junit",
+        "junit-retry.xml",
+    ]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["junit.xml", "output.txt"]
+    assert (tmp_path / "output.txt").read_text(encoding="utf-8") == "ctest run 1\nctest run 2\n"
+    cases, wall = parse_junit(tmp_path / "junit.xml")
+    assert [(case.name, case.outcome, case.seconds) for case in cases] == [
+        ("VehicleTest", "passed", 2.0),
+        ("MissionControllerTest", "passed", 40.0),
+    ]
+    assert wall == 120
+    assert ET.parse(tmp_path / "junit.xml").getroot().get("failures") == "0"
+    (retried,) = passed_on_retry(tmp_path / "junit.xml")
+    assert retried.name == "MissionControllerTest"
+    assert retried.excerpt[0].startswith("FAIL!  : MissionControllerTest::_testGimbalRecalc()")
+    assert _annotations(capsys.readouterr().out) == [
+        "::warning title=Flaky test::MissionControllerTest failed, then passed on retry"
+    ]
+
+
+def test_ctest_still_fails_when_a_test_fails_twice(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    exit_code, _ = run_ctest_with_retry(
+        monkeypatch, tmp_path, [FLAKY, BROKEN], retry=[passed(FLAKY), BROKEN], retry_exit=8
+    )
+
+    assert exit_code == 8
+    cases, _ = parse_junit(tmp_path / "junit.xml")
+    assert [(case.name, case.outcome) for case in cases] == [
+        ("MissionControllerTest", "passed"),
+        ("FTPManagerTest", "failed"),
+    ]
+    assert ET.parse(tmp_path / "junit.xml").getroot().get("failures") == "1"
+    assert [case.name for case in passed_on_retry(tmp_path / "junit.xml")] == [
+        "MissionControllerTest"
+    ]
+
+
+def test_ctest_still_fails_when_the_retry_fails_without_a_failed_test(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The retry cannot run the missing test either: its report has every failed test passing,
+    # and only its exit code says the run failed.
+    exit_code, commands = run_ctest_with_retry(
+        monkeypatch, tmp_path, [FLAKY, NOT_RUN], retry=[passed(FLAKY), NOT_RUN], retry_exit=8
+    )
+
+    assert exit_code == 8
+    assert len(commands) == 2
+    cases, _ = parse_junit(tmp_path / "junit.xml")
+    assert [(case.name, case.outcome) for case in cases] == [
+        ("MissionControllerTest", "passed"),
+        ("MissingTest", "skipped"),
+    ]
+
+
+def test_ctest_retries_as_many_failed_tests_as_the_limit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    first: list[Case] = [
+        (f"T{index}", "failed", 1.0, "Failed", "") for index in range(MAX_RETRIED_TESTS)
+    ]
+    exit_code, commands = run_ctest_with_retry(
+        monkeypatch, tmp_path, first, retry=[passed(case) for case in first]
+    )
+
+    assert exit_code == 0
+    assert len(commands) == 2
+
+
+@pytest.mark.parametrize(
+    ("first", "reason"),
+    [
+        (
+            [("LinkTest", "failed", 1.0, "Failed", ASAN_FAILURE), FLAKY],
+            "sanitizer report in LinkTest",
+        ),
+        ([("UBTest", "failed", 1.0, "Failed", UBSAN_FAILURE)], "sanitizer report in UBTest"),
+        ([("RaceTest", "failed", 1.0, "Failed", TSAN_FAILURE)], "sanitizer report in RaceTest"),
+        (
+            [(f"T{index}", "failed", 1.0, "Failed", "") for index in range(MAX_RETRIED_TESTS + 1)],
+            f"{MAX_RETRIED_TESTS + 1} tests failed",
+        ),
+        (None, "cannot read junit.xml"),
+        # CTest failed without a failed test: no tests found, or one it could not run.
+        ([STABLE, NOT_RUN], ""),
+    ],
+    ids=["asan", "ubsan", "tsan", "too-many", "no-report", "no-failed-test"],
+)
+def test_ctest_does_not_retry_findings_or_broken_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    first: list[Case] | None,
+    reason: str,
+) -> None:
+    exit_code, commands = run_ctest_with_retry(monkeypatch, tmp_path, first)
+
+    assert exit_code == 8
+    assert len(commands) == 1
+    output = capsys.readouterr().out
+    assert ("Not retrying" in output) == bool(reason)
+    assert reason in output
+    if first is not None:
+        assert (tmp_path / "junit.xml").read_text(encoding="utf-8") == junit_xml(first, 60)
+
+
+@pytest.mark.parametrize(
+    "retry",
+    [[], None, [("MissionControllerTest", "skipped", 0, "", "")]],
+    ids=["not-rerun", "no-retry-report", "skipped-on-retry"],
+)
+def test_ctest_fails_unless_the_retry_reports_every_failed_test_passed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, retry: list[Case] | None
+) -> None:
+    exit_code, commands = run_ctest_with_retry(monkeypatch, tmp_path, [FLAKY], retry=retry)
+
+    assert exit_code == 8
+    assert len(commands) == 2
+    cases, _ = parse_junit(tmp_path / "junit.xml")
+    assert [case.outcome for case in cases] == ["failed"]
+
+
+def test_a_junit_report_with_a_dtd_is_not_read_for_a_retry(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    junit = tmp_path / "junit.xml"
+    dtd = '<!DOCTYPE testsuite [<!ENTITY name "value">]>'
+    junit.write_text(junit_xml([FLAKY], 60).replace("?>", f"?>\n{dtd}", 1), encoding="utf-8")
+    monkeypatch.setattr("ci.compile.cmake_helper.run_tee", lambda *_args: pytest.fail("ctest ran"))
+
+    assert retry_failed_tests(["ctest"], junit, tmp_path / "output.txt", 8) == 8
+    assert f"Not retrying: cannot read {junit}: unexpected DTD" in capsys.readouterr().out
 
 
 def test_ctest_requires_its_output_files(capsys: pytest.CaptureFixture[str]) -> None:

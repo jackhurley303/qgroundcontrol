@@ -13,15 +13,12 @@ import QGroundControl
 import QGroundControl.GeoMap
 
 /// Mission-item overlay for the GeoMap: instantiates the GeoMap-native visual
-/// declared by each item's VisualMissionItem.geoMapVisualQML (mirrors the
-/// existing mapVisualQML dispatch consumed by src/PlanView/MissionItemMapVisual.qml
-/// — every item type states its own visual, simple items included, rather
-/// than special-casing GeoMapWaypointItem outside the dispatch). Items with
-/// no GeoMap-native visual render nothing: the home item (already shown via
-/// its own GeoMapPin) and the Survey/Corridor/Structure complex items, which
-/// never appear in the fly-view controller (vehicle downloads reconstruct
-/// only simple items and landing patterns).
-/// Overlapping waypoint markers are grouped (MissionItemIndicatorGroup parity): a
+/// declared by each item's VisualMissionItem.geoMapVisualQML (every item
+/// type states its own visual, simple items included, rather than
+/// special-casing GeoMapWaypointItem outside the dispatch). Items with
+/// no GeoMap-native visual render nothing: the home item, already shown via
+/// its own GeoMapPin, and any item that declares none.
+/// Overlapping waypoint markers are grouped: a
 /// click reports the whole group in either mode, and settled top-down 2D also
 /// collapses each group into one badged marker.
 Item {
@@ -31,10 +28,26 @@ Item {
     property var scene
     property var surfaceModel
     property real homeTerrainBias: 0   ///< See GeoMapWaypointItem.homeTerrainBias
+    property bool interactive: false   ///< The current item can be edited by dragging its markers
+    property bool pickable: true       ///< The markers take clicks; false lets them through to the map
+    property var mapView               ///< GeoMapView for the polygon tools of the items edited by an area
 
-    /// A marker was clicked; item is its VisualMissionItem (mirrors
-    /// MissionItemMapVisual.clicked as consumed by PlanMapItems)
+    /// Screen distance within which waypoint markers are grouped: a small marker's radius. 0 while no waypoint
+    /// marker is loaded.
+    readonly property real groupingDistance: _sizeMarker ? _sizeMarker.smallIndicatorSize / 2 : 0
+
+    // A loaded waypoint marker, for the size of the markers
+    property Item _sizeMarker: null
+
+    /// A marker was clicked; item is its VisualMissionItem
     signal itemClicked(var item)
+
+    /// The current item's marker was dragged; coordinate is the horizontal position it was dragged to
+    signal itemDragged(var item, var coordinate)
+
+    /// As itemDragged, for a takeoff marker that stands on the launch position (see
+    /// GeoMapWaypointItem.atLaunchPosition): the launch position is what the drag moves
+    signal launchPositionDragged(var item, var coordinate)
 
     /// A marker overlapping others was clicked; items are the group's
     /// VisualMissionItems by sequence number, marker the clicked GeoMapWaypointItem
@@ -57,9 +70,19 @@ Item {
             const item = items.get(i)
             if (item.isSimpleItem && item.specifiesCoordinate) {
                 state.push([item.coordinate, item.isCurrentItem])
+            } else if (item.isTakeoffItem) {
+                // Shown at the launch position, see GeoMapWaypointItem
+                state.push([item.launchCoordinate, item.isCurrentItem])
             }
         }
         return state
+    }
+
+    function _trackMarkerSize() {
+        if (!root._sizeMarker) {
+            const markers = root._waypointMarkers()
+            root._sizeMarker = markers.length > 0 ? markers[0] : null
+        }
     }
 
     function _waypointMarkers() {
@@ -89,7 +112,6 @@ Item {
             return []
         }
         const points = markers.map(marker => marker.mapToItem(root, marker.anchorPoint.x, marker.anchorPoint.y))
-        // A small marker's radius, as MissionItemIndicatorGroup
         const representatives = MapMarkerGrouping.representatives(points, markers[0].smallIndicatorSize / 2)
         const groups = []
         const groupsByRepresentative = {}
@@ -143,6 +165,8 @@ Item {
         groupsInvalidated()
     }
     on_GroupingStateChanged: _scheduleRegroup()
+    // The tracked marker was unloaded: another one stands in
+    on_SizeMarkerChanged: _trackMarkerSize()
 
     Connections {
         target: root._camera
@@ -190,8 +214,30 @@ Item {
                     item.homeTerrainBias = Qt.binding(() => root.homeTerrainBias)
                 }
                 const visual = item
+                if (visual.pickable !== undefined) {
+                    visual.pickable = Qt.binding(() => root.pickable)
+                }
+                if (visual.node3DOpacity !== undefined) {
+                    // The 3D node does not follow this container's opacity
+                    visual.node3DOpacity = Qt.binding(() => root.opacity)
+                }
+                if (visual.draggable !== undefined) {
+                    visual.draggable = Qt.binding(() => root.interactive && object.isCurrentItem
+                                                    && !(object.homePositionFromVehicle && object.launchTakeoffAtSameLocation))
+                }
+                if (visual.hasOwnProperty("mapView")) {
+                    visual.mapView = Qt.binding(() => root.mapView)
+                }
                 if (visual.hasOwnProperty("collapsed")) {
+                    root._trackMarkerSize()
                     visual.clicked.connect(() => root._markerClicked(visual))
+                    visual.dragged.connect((coordinate) => {
+                        if (visual.atLaunchPosition) {
+                            root.launchPositionDragged(object, coordinate)
+                        } else {
+                            root.itemDragged(object, coordinate)
+                        }
+                    })
                     root._scheduleRegroup()
                 } else if (visual.clicked !== undefined) {
                     visual.clicked.connect(() => root.itemClicked(object))

@@ -43,18 +43,19 @@ qt_add_resources(
 
 #===========================================================================#
 
-CPMAddPackage(
+# ArduPilot regenerates this metadata on main every few days and tags no releases, so the pin is a commit of main.
+# The parameter definitions are 66 MB of a 440 MB tree, so only they are checked out.
+qgc_git_sparse_checkout(
     NAME ArduPilotParams
     GITHUB_REPOSITORY ArduPilot/ParameterRepository
-    GIT_TAG main
-    GIT_SHALLOW TRUE
-    DOWNLOAD_ONLY TRUE
+    GIT_TAG 6a2d10be5c74e8231fec5df6a55d576d8d124437
+    PATTERNS "/*/apm.pdef.json"
+    SOURCE_DIR_VAR _apm_params_dir
 )
-qgc_track_git_head(
-    REPO_PATH "${ArduPilotParams_SOURCE_DIR}"
-    GIT_REF main
-    INTERVAL 3600
-    OFFLINE_OK
+CPMAddPackage(
+    NAME ArduPilotParams
+    SOURCE_DIR "${_apm_params_dir}"
+    DOWNLOAD_ONLY TRUE
 )
 
 # Filters applied to discovered ArduPilot parameter dirs (e.g. "Copter-4.7").
@@ -110,10 +111,7 @@ list(LENGTH _apm_param_resources _apm_param_count)
 message(STATUS "APM: Found ${_apm_param_count} parameter definition files")
 if(_apm_param_skipped)
     list(LENGTH _apm_param_skipped _apm_param_skipped_count)
-    message(
-        STATUS
-            "APM: Excluded ${_apm_param_skipped_count} parameter dirs by QGC_APM_PARAMS_EXCLUDE: ${_apm_param_skipped}"
-    )
+    message(STATUS "APM: Excluded ${_apm_param_skipped_count} parameter dirs by QGC_APM_PARAMS_EXCLUDE: ${_apm_param_skipped}")
 endif()
 
 qgc_add_big_resources(

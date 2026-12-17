@@ -29,7 +29,7 @@ public:
     ~GPSSourceHealth() override;
 
     /// Default position age at which health becomes Stale and the position stops being usable.
-    static constexpr std::chrono::milliseconds FRESHNESS_TIMEOUT{5000};
+    static constexpr auto FRESHNESS_TIMEOUT = GPSPositionReport::FRESHNESS_TIMEOUT;
 
     void setFreshnessTimeout(std::chrono::milliseconds timeout);
 
@@ -37,11 +37,12 @@ public:
 
     quint64 observationRevision() const { return _observationRevision; }
 
-    std::optional<GPSObservation> acceptedObservation(
-        GPSObservation::PositionUse use = GPSObservation::PositionUse::GroundStation,
-        std::optional<std::chrono::milliseconds> maximumAge = std::nullopt) const;
+    std::optional<GPSObservation> acceptedObservation(GPSObservation::PositionUse use = GPSObservation::PositionUse::GroundStation,
+                                                      std::optional<std::chrono::milliseconds> maximumAge = std::nullopt) const;
 
     void updateObservation(const GPSObservation& observation);
+    /// Amend a published observation without signalling a new position or extending its lifetime.
+    void updateSatellitesUsed(quint64 positionTimestampUs, int satellitesUsed);
     void invalidatePosition();
     void reset();
 
@@ -58,8 +59,7 @@ private:
     void _schedulePositionExpiry();
     /// Empty for a missing or future timestamp.
     std::optional<std::chrono::milliseconds> _age(quint64 timestampUs) const;
-    std::chrono::microseconds _remaining(quint64 timestampUs,
-                                         std::optional<std::chrono::milliseconds> maximumAge = std::nullopt) const;
+    std::chrono::microseconds _remaining(quint64 timestampUs, std::optional<std::chrono::milliseconds> maximumAge = std::nullopt) const;
 
     struct PositionState
     {

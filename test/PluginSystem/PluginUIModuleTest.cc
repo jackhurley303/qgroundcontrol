@@ -26,6 +26,10 @@ constexpr const char* kRosterPath = ":/qml/QGroundControl/PluginUI/qmldir";
 const QStringList kCppTypes = {
     QStringLiteral("QGCPalette"),
     QStringLiteral("PlanMasterController"),
+    QStringLiteral("GeoMapItem"),
+    QStringLiteral("GeoMapCamera"),
+    QStringLiteral("GeoScene"),
+    QStringLiteral("SurfacePatchModel"),
 };
 
 struct RosterEntry

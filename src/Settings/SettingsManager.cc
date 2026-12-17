@@ -26,6 +26,7 @@
 #include "OfflineMapsSettings.h"
 #include "PlanViewSettings.h"
 #include "PluginSettings.h"
+#include "PositionReceiverSettings.h"
 #include "QGCCorePlugin.h"
 #include "QGCLoggingCategory.h"
 #include "RTKSettings.h"
@@ -39,7 +40,7 @@ QGC_LOGGING_CATEGORY(SettingsManagerLog, "Utilities.SettingsManager")
 
 Q_APPLICATION_STATIC(SettingsManager, _settingsManagerInstance);
 
-SettingsManager::SettingsManager(QObject *parent)
+SettingsManager::SettingsManager(QObject* parent)
     : QQmlPropertyMap(this, parent)
 {
     qCDebug(SettingsManagerLog) << this;
@@ -50,14 +51,14 @@ SettingsManager::~SettingsManager()
     qCDebug(SettingsManagerLog) << this;
 }
 
-SettingsManager *SettingsManager::instance()
+SettingsManager* SettingsManager::instance()
 {
     return _settingsManagerInstance();
 }
 
 void SettingsManager::init()
 {
-    _unitsSettings = new UnitsSettings(this); // Must be first since AppSettings references it
+    _unitsSettings = new UnitsSettings(this);  // Must be first since AppSettings references it
 
     _appSettings = new AppSettings(this);
     _loadSettingsFiles();
@@ -74,6 +75,7 @@ void SettingsManager::init()
     _offlineMapsSettings = new OfflineMapsSettings(this);
     _planViewSettings = new PlanViewSettings(this);
     _pluginSettings = new PluginSettings(this);
+    _positionReceiverSettings = new PositionReceiverSettings(this);
     _remoteIDSettings = new RemoteIDSettings(this);
     _rtkSettings = new RTKSettings(this);
     _gpsCorrectionSettings = new GPSCorrectionSettings(this);
@@ -90,7 +92,7 @@ void SettingsManager::init()
     QGCCorePlugin::instance()->registerCustomSettings(this);
 }
 
-void SettingsManager::registerCustomSettingsGroup(const QString &accessorName, SettingsGroup *group)
+void SettingsManager::registerCustomSettingsGroup(const QString& accessorName, SettingsGroup* group)
 {
     // Must be a valid QML identifier or generated pages can't resolve the group via dot notation
     static const QRegularExpression validAccessorRe(QStringLiteral("^[a-z_][A-Za-z0-9_]*$"));
@@ -118,37 +120,117 @@ void SettingsManager::registerCustomSettingsGroup(const QString &accessorName, S
     qCDebug(SettingsManagerLog) << "Registered custom settings group" << accessorName;
 }
 
-ADSBVehicleManagerSettings *SettingsManager::adsbVehicleManagerSettings() const { return _adsbVehicleManagerSettings; }
-APMMavlinkStreamRateSettings *SettingsManager::apmMavlinkStreamRateSettings() const { return _apmMavlinkStreamRateSettings; }
-AppSettings *SettingsManager::appSettings() const { return _appSettings; }
-AutoConnectSettings *SettingsManager::autoConnectSettings() const { return _autoConnectSettings; }
-BatteryIndicatorSettings *SettingsManager::batteryIndicatorSettings() const { return _batteryIndicatorSettings; }
-MavlinkActionsSettings *SettingsManager::mavlinkActionsSettings() const { return _mavlinkActionsSettings; }
-FirmwareUpgradeSettings *SettingsManager::firmwareUpgradeSettings() const { return _firmwareUpgradeSettings; }
-FlightMapSettings *SettingsManager::flightMapSettings() const { return _flightMapSettings; }
-FlightModeSettings *SettingsManager::flightModeSettings() const { return _flightModeSettings; }
-FlyViewSettings *SettingsManager::flyViewSettings() const { return _flyViewSettings; }
-GimbalControllerSettings *SettingsManager::gimbalControllerSettings() const { return _gimbalControllerSettings; }
-MapsSettings *SettingsManager::mapsSettings() const { return _mapsSettings; }
-OfflineMapsSettings *SettingsManager::offlineMapsSettings() const { return _offlineMapsSettings; }
-PlanViewSettings *SettingsManager::planViewSettings() const { return _planViewSettings; }
-PluginSettings *SettingsManager::pluginSettings() const { return _pluginSettings; }
-RemoteIDSettings *SettingsManager::remoteIDSettings() const { return _remoteIDSettings; }
-RTKSettings *SettingsManager::rtkSettings() const { return _rtkSettings; }
-UnitsSettings *SettingsManager::unitsSettings() const { return _unitsSettings; }
-NTRIPSettings *SettingsManager::ntripSettings() const { return _ntripSettings; }
+ADSBVehicleManagerSettings* SettingsManager::adsbVehicleManagerSettings() const
+{
+    return _adsbVehicleManagerSettings;
+}
+APMMavlinkStreamRateSettings* SettingsManager::apmMavlinkStreamRateSettings() const
+{
+    return _apmMavlinkStreamRateSettings;
+}
+AppSettings* SettingsManager::appSettings() const
+{
+    return _appSettings;
+}
+AutoConnectSettings* SettingsManager::autoConnectSettings() const
+{
+    return _autoConnectSettings;
+}
+BatteryIndicatorSettings* SettingsManager::batteryIndicatorSettings() const
+{
+    return _batteryIndicatorSettings;
+}
+MavlinkActionsSettings* SettingsManager::mavlinkActionsSettings() const
+{
+    return _mavlinkActionsSettings;
+}
+FirmwareUpgradeSettings* SettingsManager::firmwareUpgradeSettings() const
+{
+    return _firmwareUpgradeSettings;
+}
+FlightMapSettings* SettingsManager::flightMapSettings() const
+{
+    return _flightMapSettings;
+}
+FlightModeSettings* SettingsManager::flightModeSettings() const
+{
+    return _flightModeSettings;
+}
+FlyViewSettings* SettingsManager::flyViewSettings() const
+{
+    return _flyViewSettings;
+}
+GimbalControllerSettings* SettingsManager::gimbalControllerSettings() const
+{
+    return _gimbalControllerSettings;
+}
+MapsSettings* SettingsManager::mapsSettings() const
+{
+    return _mapsSettings;
+}
+OfflineMapsSettings* SettingsManager::offlineMapsSettings() const
+{
+    return _offlineMapsSettings;
+}
+PositionReceiverSettings* SettingsManager::positionReceiverSettings() const
+{
+    return _positionReceiverSettings;
+}
+
+PlanViewSettings* SettingsManager::planViewSettings() const
+{
+    return _planViewSettings;
+}
+PluginSettings* SettingsManager::pluginSettings() const
+{
+    return _pluginSettings;
+}
+RemoteIDSettings* SettingsManager::remoteIDSettings() const
+{
+    return _remoteIDSettings;
+}
+RTKSettings* SettingsManager::rtkSettings() const
+{
+    return _rtkSettings;
+}
+UnitsSettings* SettingsManager::unitsSettings() const
+{
+    return _unitsSettings;
+}
+NTRIPSettings* SettingsManager::ntripSettings() const
+{
+    return _ntripSettings;
+}
 
 GPSCorrectionSettings* SettingsManager::gpsCorrectionSettings() const
 {
     return _gpsCorrectionSettings;
 }
 
-VideoSettings *SettingsManager::videoSettings() const { return _videoSettings; }
-MavlinkSettings *SettingsManager::mavlinkSettings() const { return _mavlinkSettings; }
-JoystickManagerSettings *SettingsManager::joystickManagerSettings() const { return _joystickManagerSettings; }
-LogManagerSettings *SettingsManager::logManagerSettings() const { return _logManagerSettings; }
-LogViewerSettings *SettingsManager::logViewerSettings() const { return _logViewerSettings; }
-Viewer3DSettings *SettingsManager::viewer3DSettings() const { return _viewer3DSettings; }
+VideoSettings* SettingsManager::videoSettings() const
+{
+    return _videoSettings;
+}
+MavlinkSettings* SettingsManager::mavlinkSettings() const
+{
+    return _mavlinkSettings;
+}
+JoystickManagerSettings* SettingsManager::joystickManagerSettings() const
+{
+    return _joystickManagerSettings;
+}
+LogManagerSettings* SettingsManager::logManagerSettings() const
+{
+    return _logManagerSettings;
+}
+LogViewerSettings* SettingsManager::logViewerSettings() const
+{
+    return _logViewerSettings;
+}
+Viewer3DSettings* SettingsManager::viewer3DSettings() const
+{
+    return _viewer3DSettings;
+}
 
 void SettingsManager::_loadSettingsFiles()
 {
@@ -178,9 +260,11 @@ void SettingsManager::_loadSettingsFiles()
     }
 
     QStringList settingsFiles = settingsDir.entryList(QStringList() << QString("*.%1").arg(_appSettings->settingsFileExtension), QDir::Files);
-    for (const QString &fileName : settingsFiles) {
+    for (const QString& fileName : settingsFiles) {
         QFileInfo fileInfo(settingsDir, fileName);
-        if (!fileInfo.isFile()) continue;
+        if (!fileInfo.isFile()) {
+            continue;
+        }
 
         // Load the settings file
         qCDebug(SettingsManagerLog) << "Loading settings file:" << fileInfo.absoluteFilePath();
@@ -205,7 +289,7 @@ void SettingsManager::_loadSettingsFiles()
 
         // groups key is an object
         static const QList<JsonParsing::KeyValidateInfo> keyInfoList = {
-            { kJsonGroupsObjectKey, QJsonValue::Object, true },
+            {kJsonGroupsObjectKey, QJsonValue::Object, true},
         };
         if (!JsonParsing::validateKeys(jsonObject, keyInfoList, errorString)) {
             qCWarning(SettingsManagerLog) << "Settings file incorrect format:" << fileInfo.absoluteFilePath() << errorString;
@@ -213,23 +297,21 @@ void SettingsManager::_loadSettingsFiles()
         }
 
         auto groupsObject = jsonObject[kJsonGroupsObjectKey].toObject();
-        for (const QString &groupName : groupsObject.keys()) {
+        for (const QString& groupName : groupsObject.keys()) {
             qCDebug(SettingsManagerLog) << "  Loading settings group:" << groupName;
 
-            const QJsonValue &groupValue = groupsObject[groupName];
+            const QJsonValue& groupValue = groupsObject[groupName];
             if (!groupValue.isObject()) {
-                qCWarning(SettingsManagerLog) << "Settings file incorrect format, group is not an object:" << fileInfo.absoluteFilePath()
-                                            << groupName;
+                qCWarning(SettingsManagerLog) << "Settings file incorrect format, group is not an object:" << fileInfo.absoluteFilePath() << groupName;
                 continue;
             }
 
             auto groupObject = groupValue.toObject();
-            for (const QString &settingName : groupObject.keys()) {
+            for (const QString& settingName : groupObject.keys()) {
                 qCDebug(SettingsManagerLog) << "  Loading settings:" << groupName << settingName;
 
                 if (!groupObject[settingName].isObject()) {
-                    qCWarning(SettingsManagerLog) << "Settings file incorrect format, setting is not an object:" << fileInfo.absoluteFilePath()
-                                                << groupName << settingName;
+                    qCWarning(SettingsManagerLog) << "Settings file incorrect format, setting is not an object:" << fileInfo.absoluteFilePath() << groupName << settingName;
                     continue;
                 }
 
@@ -241,11 +323,11 @@ void SettingsManager::_loadSettingsFiles()
     }
 }
 
-void SettingsManager::adjustSettingMetaData(const QString &settingsGroup, FactMetaData &metaData, bool &userVisible)
+void SettingsManager::adjustSettingMetaData(const QString& settingsGroup, FactMetaData& metaData, bool& userVisible)
 {
-    userVisible = true; // By default all settings are visible
+    userVisible = true;  // By default all settings are visible
 
-    SettingsManager *settingsManager = SettingsManager::instance();
+    SettingsManager* settingsManager = SettingsManager::instance();
     if (!settingsManager) {
         qCWarning(SettingsManagerLog) << "SettingsManager instance not available";
         return;
@@ -253,7 +335,7 @@ void SettingsManager::adjustSettingMetaData(const QString &settingsGroup, FactMe
 
     if (!QGC::runningUnitTests()) {
         // Apply settings file overrides
-        const auto &groupOverrides = settingsManager->_settingsFileOverrides;
+        const auto& groupOverrides = settingsManager->_settingsFileOverrides;
         if (groupOverrides.contains(settingsGroup) && groupOverrides[settingsGroup].contains(metaData.name())) {
             QJsonObject settingOverrideJsonObject = groupOverrides[settingsGroup][metaData.name()];
 
@@ -280,7 +362,7 @@ void SettingsManager::adjustSettingMetaData(const QString &settingsGroup, FactMe
                 qCWarning(SettingsManagerLog) << "Ignoring settings file override which failed validation:" << settingsGroup << metaData.name();
             } else {
                 // Apply Fact metadata overrides
-                for (const QString &metaDataName : factMetaDataJsonObject.keys()) {
+                for (const QString& metaDataName : factMetaDataJsonObject.keys()) {
                     if (metaDataName == FactMetaData::_defaultValueJsonKey) {
                         qCDebug(SettingsManagerLog) << "  Setting default to" << overrideMetaData->rawDefaultValue();
                         metaData.setRawDefaultValue(overrideMetaData->rawDefaultValue());

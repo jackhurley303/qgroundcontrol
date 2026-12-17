@@ -16,9 +16,9 @@ import QGroundControl.Controls
 import QGroundControl.FlightMap
 import QGroundControl.GeoMap
 
-/// Fly-view 2D/3D map: the GeoMap-engine counterpart of FlyViewMap.
+/// Fly-view 2D/3D map.
 /// Fly-view specific map content (vehicle items, trajectory, ...) lands here.
-GeoMap {
+GeoMapView {
     id: root
 
     allowGCSLocationCenter: true
@@ -166,8 +166,7 @@ GeoMap {
         surfaceModel: root.surfaceModel
         missionController: root._missionController
         homeTerrainBias: root._activeVehicleHomeTerrainBias
-        // Same action as PlanMapItems in the QtLocation fly view: clicking a
-        // marker adjusts the vehicle's current mission item (after confirm)
+        // Clicking a marker adjusts the vehicle's current mission item after confirmation
         onItemClicked: (item) => root._confirmSetWaypoint(item.sequenceNumber)
         onGroupClicked: (items, marker) => {
             root._closeMissionItemSelectionPanel()
@@ -237,11 +236,13 @@ GeoMap {
     Repeater {
         model: root._rallyPointController ? root._rallyPointController.points : undefined
 
-        GeoMapMissionLabel {
+        GeoMapRallyPoint {
             scene: root.scene
             surfaceModel: root.surfaceModel
-            coordinate: object.coordinate
-            label: qsTr("R", "rally point map item label")
+            rallyPoint: object
+            vehicle: root._activeVehicle
+            homeAltitude: root._activeVehicle ? root._activeVehicle.homePosition.altitude : NaN
+            homeTerrainBias: root._activeVehicleHomeTerrainBias
         }
     }
 

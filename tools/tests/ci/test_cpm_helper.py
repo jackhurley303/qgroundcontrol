@@ -32,18 +32,18 @@ class TestFingerprint:
         assert before != after
 
 
-def test_gstreamer_fingerprint_follows_only_the_gstreamer_section(tmp_path):
+def test_gstreamer_fingerprint_follows_only_what_decides_an_sdk_tree(tmp_path):
     config = tmp_path / ".github/build-config.json"
     config.parent.mkdir()
 
-    def fingerprint(qt: str, android: str) -> str:
-        sections = {"qt": {"version": qt}, "gstreamer": {"version": {"android": android}}}
-        config.write_text(json.dumps(sections))
+    def fingerprint(qt: str, sdk: str, plugin: str) -> str:
+        gstreamer = {"version": {"sdk": sdk}, "plugins": {"common": [plugin]}}
+        config.write_text(json.dumps({"qt": {"version": qt}, "gstreamer": gstreamer}))
         return compute_gstreamer_fingerprint(tmp_path)
 
-    before = fingerprint("6.10", "1.28.4")
-    assert fingerprint("6.11", "1.28.4") == before
-    assert fingerprint("6.11", "1.28.5") != before
+    before = fingerprint("6.10", "1.28.4", "coreelements")
+    assert fingerprint("6.11", "1.28.4", "playback") == before
+    assert fingerprint("6.11", "1.28.5", "playback") != before
 
 
 class TestPrepareCache:
@@ -81,7 +81,12 @@ def test_fingerprint_includes_dependency_defaults_and_patches(tmp_path):
     changed = compute_cpm_fingerprint(tmp_path)
     assert before != changed
     (tmp_path / "src/dependency.patch").write_text("a patch\n")
-    assert changed != compute_cpm_fingerprint(tmp_path)
+    patched = compute_cpm_fingerprint(tmp_path)
+    assert changed != patched
+    # The sparse checkout module declares no package but decides what a cached checkout holds.
+    (tmp_path / "cmake/modules").mkdir()
+    (tmp_path / "cmake/modules/GitSparseCheckout.cmake").write_text("function(checkout)\n")
+    assert patched != compute_cpm_fingerprint(tmp_path)
 
 
 def test_fingerprint_ignores_build_scripts_without_dependency_declarations(tmp_path):

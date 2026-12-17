@@ -29,6 +29,7 @@ private slots:
     void _loggingControllerFromManifest_test();
     void _notifyEpilogueEmitsOnce_test();
     void _notifyEpilogueOwnsReplayExtension_test();
+    void _replayVideoAllowsFullScreen_test();
     void _lateActivationResolvesPluginQml_test();
 
     void _teardownInvertsActivation_test();

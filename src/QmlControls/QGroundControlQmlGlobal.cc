@@ -4,7 +4,6 @@
 #include "AppSettings.h"
 #include "AudioOutput.h"
 #include "FirmwarePluginManager.h"
-#include "FlightMapSettings.h"
 #include "GPSManager.h"
 #include "LinkManager.h"
 #include "LoggingCategoryModel.h"
@@ -32,16 +31,16 @@
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 
-#include "qgc_version.h"
-
 #include "QGCLoggingCategory.h"
+#include "qgc_version.h"
 
 QGC_LOGGING_CATEGORY(GuidedActionsControllerLog, "QMLControls.GuidedActionsController")
 
-QGeoCoordinate QGroundControlQmlGlobal::_coord = QGeoCoordinate(0.0,0.0);
+QGeoCoordinate QGroundControlQmlGlobal::_coord = QGeoCoordinate(0.0, 0.0);
 double QGroundControlQmlGlobal::_zoom = 2;
+double QGroundControlQmlGlobal::_heading = 0;
 
-QGroundControlQmlGlobal::QGroundControlQmlGlobal(QObject *parent)
+QGroundControlQmlGlobal::QGroundControlQmlGlobal(QObject* parent)
     : QObject(parent)
     , _mapEngineManager(QGCMapEngineManager::instance())
     , _adsbVehicleManager(ADSBVehicleManager::instance())
@@ -61,36 +60,40 @@ QGroundControlQmlGlobal::QGroundControlQmlGlobal(QObject *parent)
     // Load last coordinates and zoom from config file
     QSettings settings;
     settings.beginGroup(_flightMapPositionSettingsGroup);
-    _coord.setLatitude(settings.value(_flightMapPositionLatitudeSettingsKey,    _coord.latitude()).toDouble());
-    _coord.setLongitude(settings.value(_flightMapPositionLongitudeSettingsKey,  _coord.longitude()).toDouble());
+    _coord.setLatitude(settings.value(_flightMapPositionLatitudeSettingsKey, _coord.latitude()).toDouble());
+    _coord.setLongitude(settings.value(_flightMapPositionLongitudeSettingsKey, _coord.longitude()).toDouble());
     _zoom = settings.value(_flightMapZoomSettingsKey, _zoom).toDouble();
+    _heading = settings.value(_flightMapHeadingSettingsKey, _heading).toDouble();
     _flightMapPositionSettledTimer.setSingleShot(true);
     _flightMapPositionSettledTimer.setInterval(1000);
     (void) connect(&_flightMapPositionSettledTimer, &QTimer::timeout, this, []() {
-        // When they settle, save flightMapPosition and Zoom to the config file
+        // When they settle, save flightMapPosition, Zoom and Heading to the config file
         QSettings settingsInner;
         settingsInner.beginGroup(_flightMapPositionSettingsGroup);
         settingsInner.setValue(_flightMapPositionLatitudeSettingsKey, _coord.latitude());
         settingsInner.setValue(_flightMapPositionLongitudeSettingsKey, _coord.longitude());
         settingsInner.setValue(_flightMapZoomSettingsKey, _zoom);
+        settingsInner.setValue(_flightMapHeadingSettingsKey, _heading);
     });
-    connect(this, &QGroundControlQmlGlobal::flightMapPositionChanged, this, [this](QGeoCoordinate){
+    connect(this, &QGroundControlQmlGlobal::flightMapPositionChanged, this, [this](QGeoCoordinate) {
         if (!_flightMapPositionSettledTimer.isActive()) {
             _flightMapPositionSettledTimer.start();
         }
     });
-    connect(this, &QGroundControlQmlGlobal::flightMapZoomChanged, this, [this](double){
+    connect(this, &QGroundControlQmlGlobal::flightMapZoomChanged, this, [this](double) {
         if (!_flightMapPositionSettledTimer.isActive()) {
             _flightMapPositionSettledTimer.start();
         }
     });
-    (void) connect(QGCVersionCheck::instance(), &QGCVersionCheck::newStableVersionChanged, this,
-                   &QGroundControlQmlGlobal::newStableVersionChanged);
+    connect(this, &QGroundControlQmlGlobal::flightMapHeadingChanged, this, [this](double) {
+        if (!_flightMapPositionSettledTimer.isActive()) {
+            _flightMapPositionSettledTimer.start();
+        }
+    });
+    (void) connect(QGCVersionCheck::instance(), &QGCVersionCheck::newStableVersionChanged, this, &QGroundControlQmlGlobal::newStableVersionChanged);
 }
 
-QGroundControlQmlGlobal::~QGroundControlQmlGlobal()
-{
-}
+QGroundControlQmlGlobal::~QGroundControlQmlGlobal() {}
 
 GPSManager* QGroundControlQmlGlobal::gpsManager() const
 {
@@ -102,28 +105,28 @@ PositionManager* QGroundControlQmlGlobal::positionManager() const
     return GPSManager::instance()->positionManager();
 }
 
-void QGroundControlQmlGlobal::saveGlobalSetting (const QString& key, const QString& value)
+void QGroundControlQmlGlobal::saveGlobalSetting(const QString& key, const QString& value)
 {
     QSettings settings;
     settings.beginGroup(kQmlGlobalKeyName);
     settings.setValue(key, value);
 }
 
-QString QGroundControlQmlGlobal::loadGlobalSetting (const QString& key, const QString& defaultValue)
+QString QGroundControlQmlGlobal::loadGlobalSetting(const QString& key, const QString& defaultValue)
 {
     QSettings settings;
     settings.beginGroup(kQmlGlobalKeyName);
     return settings.value(key, defaultValue).toString();
 }
 
-void QGroundControlQmlGlobal::saveBoolGlobalSetting (const QString& key, bool value)
+void QGroundControlQmlGlobal::saveBoolGlobalSetting(const QString& key, bool value)
 {
     QSettings settings;
     settings.beginGroup(kQmlGlobalKeyName);
     settings.setValue(key, value);
 }
 
-bool QGroundControlQmlGlobal::loadBoolGlobalSetting (const QString& key, bool defaultValue)
+bool QGroundControlQmlGlobal::loadBoolGlobalSetting(const QString& key, bool defaultValue)
 {
     QSettings settings;
     settings.beginGroup(kQmlGlobalKeyName);
@@ -154,7 +157,7 @@ void QGroundControlQmlGlobal::stopOneMockLink(void)
 #ifdef QT_DEBUG
     QList<SharedLinkInterfacePtr> sharedLinks = LinkManager::instance()->links();
 
-    for (int i=0; i<sharedLinks.count(); i++) {
+    for (int i = 0; i < sharedLinks.count(); i++) {
         LinkInterface* link = sharedLinks[i].get();
         MockLink* mockLink = qobject_cast<MockLink*>(link);
         if (mockLink) {
@@ -185,6 +188,11 @@ bool QGroundControlQmlGlobal::apmFirmwareSupported()
     return FirmwarePluginManager::instance()->firmwareClassSupported(QGCMAVLink::FirmwareClassArduPilot);
 }
 
+bool QGroundControlQmlGlobal::betaflightFirmwareSupported()
+{
+    return FirmwarePluginManager::instance()->firmwareClassSupported(QGCMAVLink::FirmwareClassBetaflight);
+}
+
 QString QGroundControlQmlGlobal::bigSizeToString(quint64 size)
 {
     return QGC::bigSizeToString(size);
@@ -196,8 +204,7 @@ bool QGroundControlQmlGlobal::linesIntersect(QPointF line1A, QPointF line1B, QPo
 
     auto intersect = QLineF(line1A, line1B).intersects(QLineF(line2A, line2B), &intersectPoint);
 
-    return  intersect == QLineF::BoundedIntersection &&
-            intersectPoint != line1A && intersectPoint != line1B;
+    return intersect == QLineF::BoundedIntersection && intersectPoint != line1A && intersectPoint != line1B;
 }
 
 void QGroundControlQmlGlobal::setFlightMapPosition(QGeoCoordinate& coordinate)
@@ -217,15 +224,20 @@ void QGroundControlQmlGlobal::setFlightMapZoom(double zoom)
     }
 }
 
+void QGroundControlQmlGlobal::setFlightMapHeading(double heading)
+{
+    if (heading != flightMapHeading()) {
+        _heading = heading;
+        emit flightMapHeadingChanged(heading);
+    }
+}
+
 QString QGroundControlQmlGlobal::qgcVersion(void)
 {
     QString versionStr = QCoreApplication::applicationVersion();
-    if(QSysInfo::buildAbi().contains("32"))
-    {
+    if (QSysInfo::buildAbi().contains("32")) {
         versionStr += QStringLiteral(" %1").arg(tr("32 bit"));
-    }
-    else if(QSysInfo::buildAbi().contains("64"))
-    {
+    } else if (QSysInfo::buildAbi().contains("64")) {
         versionStr += QStringLiteral(" %1").arg(tr("64 bit"));
     }
     return versionStr;
@@ -272,7 +284,7 @@ QString QGroundControlQmlGlobal::altitudeFrameShortDescription(AltitudeFrame alt
     case AltitudeFrameAbsolute:
         return tr("Absolute (%1)").arg(altitudeFrameExtraUnits(altFrame));
     case AltitudeFrameCalcAboveTerrain:
-        return tr("Above Terrain Calced (%1)").arg(altitudeFrameExtraUnits(altFrame));
+        return tr("Above Terrain Calculated (%1)").arg(altitudeFrameExtraUnits(altFrame));
     case AltitudeFrameTerrain:
         return tr("Above Terrain (%1)").arg(altitudeFrameExtraUnits(altFrame));
     case AltitudeFrameMixed:
@@ -283,13 +295,7 @@ QString QGroundControlQmlGlobal::altitudeFrameShortDescription(AltitudeFrame alt
     return QString();
 }
 
-void QGroundControlQmlGlobal::showMessageDialog(
-    QObject* owner,
-    const QString& title,
-    const QString& text,
-    int buttons,
-    QJSValue acceptFunction,
-    QJSValue closeFunction)
+void QGroundControlQmlGlobal::showMessageDialog(QObject* owner, const QString& title, const QString& text, int buttons, QJSValue acceptFunction, QJSValue closeFunction)
 {
     emit showMessageDialogRequested(owner, title, text, buttons, acceptFunction, closeFunction);
 }
@@ -302,16 +308,6 @@ void QGroundControlQmlGlobal::testAudioOutput()
 void QGroundControlQmlGlobal::copyToClipboard(const QString& text)
 {
     QGuiApplication::clipboard()->setText(text);
-}
-
-QString QGroundControlQmlGlobal::elevationProviderName()
-{
-    return _settingsManager->flightMapSettings()->elevationMapProvider()->rawValue().toString();
-}
-
-QString QGroundControlQmlGlobal::elevationProviderNotice()
-{
-    return _settingsManager->flightMapSettings()->elevationMapProvider()->rawValue().toString();
 }
 
 QString QGroundControlQmlGlobal::parameterFileExtension() const

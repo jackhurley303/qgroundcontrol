@@ -6,8 +6,6 @@
 target_sources(
     QGCUnitTests
     PRIVATE
-        GeoJsonHelperTest.cc
-        GeoJsonHelperTest.h
         GeoTest.cc
         GeoTest.h
         KMLDomDocumentTest.cc
@@ -18,7 +16,7 @@ target_sources(
         ShapeTest.h
 )
 
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # ----------------------------------------------------------------------------
 # Test Data Resources
@@ -40,7 +38,6 @@ qt_add_resources(
 )
 
 add_qgc_test(GeoTest LABELS Unit Utilities)
-add_qgc_test(GeoJsonHelperTest LABELS Unit Utilities)
 add_qgc_test(KMLDomDocumentTest LABELS Unit Utilities)
 add_qgc_test(PlanarGeometryTest LABELS Unit Utilities)
 add_qgc_test(ShapeTest LABELS Unit Utilities)

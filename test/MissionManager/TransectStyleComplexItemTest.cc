@@ -3,7 +3,8 @@
 #include "MultiSignalSpy.h"
 #include "PlanMasterController.h"
 #include "QGroundControlQmlGlobal.h"
-#include "TerrainQueryTest.h"
+#include "TerrainElevation.h"
+#include "TerrainTest.h"
 
 void TransectStyleComplexItemTest::init()
 {
@@ -43,8 +44,8 @@ void TransectStyleComplexItemTest::_testDirty()
     _multiSpy->clearAllSignals();
     // These facts should set dirty when changed
     QList<Fact*> rgFacts;
-    rgFacts << _transectStyleItem->turnAroundDistance() << _transectStyleItem->cameraTriggerInTurnAround()
-            << _transectStyleItem->hoverAndCapture() << _transectStyleItem->refly90Degrees();
+    rgFacts << _transectStyleItem->turnAroundDistance() << _transectStyleItem->cameraTriggerInTurnAround() << _transectStyleItem->hoverAndCapture()
+            << _transectStyleItem->refly90Degrees();
     for (Fact* fact : rgFacts) {
         qCDebug(UnitTestLog) << fact->name();
         QVERIFY(!_transectStyleItem->dirty());
@@ -54,7 +55,7 @@ void TransectStyleComplexItemTest::_testDirty()
         _multiSpy->clearAllSignals();
     }
     rgFacts.clear();
-    _transectStyleItem->adjustSurveAreaPolygon();
+    _transectStyleItem->adjustSurveyAreaPolygon();
     QVERIFY_TRUE_WAIT(_transectStyleItem->dirty(), TestTimeout::mediumMs());
     _transectStyleItem->setDirty(false);
     QVERIFY(!_transectStyleItem->surveyAreaPolygon()->dirty());
@@ -73,11 +74,10 @@ void TransectStyleComplexItemTest::_testRebuildTransects()
     //  _rebuildTransects calls
     //  coveredAreaChanged signal
     //  lastSequenceNumberChanged signal
-    _transectStyleItem->adjustSurveAreaPolygon();
+    _transectStyleItem->adjustSurveyAreaPolygon();
     QVERIFY_TRUE_WAIT(_transectStyleItem->rebuildTransectsPhase1Called, TestTimeout::mediumMs());
     QVERIFY_TRUE_WAIT(_transectStyleItem->recalcCameraShotsCalled, TestTimeout::mediumMs());
-    QVERIFY_TRUE_WAIT(_multiSpy->emitted("coveredAreaChanged", "lastSequenceNumberChanged"),
-                      TestTimeout::mediumMs());
+    QVERIFY_TRUE_WAIT(_multiSpy->emitted("coveredAreaChanged", "lastSequenceNumberChanged"), TestTimeout::mediumMs());
     _transectStyleItem->rebuildTransectsPhase1Called = false;
     _transectStyleItem->recalcCameraShotsCalled = false;
     _transectStyleItem->recalcComplexDistanceCalled = false;
@@ -87,9 +87,8 @@ void TransectStyleComplexItemTest::_testRebuildTransects()
     //  _rebuildTransects calls
     //  lastSequenceNumberChanged signal
     QList<Fact*> rgFacts;
-    rgFacts << _transectStyleItem->turnAroundDistance() << _transectStyleItem->cameraTriggerInTurnAround()
-            << _transectStyleItem->hoverAndCapture() << _transectStyleItem->refly90Degrees()
-            << _transectStyleItem->cameraCalc()->frontalOverlap() << _transectStyleItem->cameraCalc()->sideOverlap();
+    rgFacts << _transectStyleItem->turnAroundDistance() << _transectStyleItem->cameraTriggerInTurnAround() << _transectStyleItem->hoverAndCapture()
+            << _transectStyleItem->refly90Degrees() << _transectStyleItem->cameraCalc()->frontalOverlap() << _transectStyleItem->cameraCalc()->sideOverlap();
     for (Fact* fact : rgFacts) {
         qCDebug(UnitTestLog) << fact->name();
         changeFactValue(fact);
@@ -125,14 +124,12 @@ void TransectStyleComplexItemTest::_testRebuildTransects()
 
 void TransectStyleComplexItemTest::_testDistanceSignalling()
 {
-    _transectStyleItem->adjustSurveAreaPolygon();
-    QVERIFY_TRUE_WAIT(_multiSpy->emitted("complexDistanceChanged", "greatestDistanceToChanged"),
-                      TestTimeout::mediumMs());
+    _transectStyleItem->adjustSurveyAreaPolygon();
+    QVERIFY_TRUE_WAIT(_multiSpy->emitted("complexDistanceChanged", "greatestDistanceToChanged"), TestTimeout::mediumMs());
     _transectStyleItem->setDirty(false);
     _multiSpy->clearAllSignals();
     QList<Fact*> rgFacts;
-    rgFacts << _transectStyleItem->turnAroundDistance() << _transectStyleItem->hoverAndCapture()
-            << _transectStyleItem->refly90Degrees();
+    rgFacts << _transectStyleItem->turnAroundDistance() << _transectStyleItem->hoverAndCapture() << _transectStyleItem->refly90Degrees();
     for (Fact* fact : rgFacts) {
         qCDebug(UnitTestLog) << fact->name();
         changeFactValue(fact);
@@ -158,19 +155,163 @@ void TransectStyleComplexItemTest::_testAltitudes()
     }
 }
 
+void TransectStyleComplexItemTest::_testStaleTerrainAnswerIsIgnored()
+{
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameCalcAboveTerrain);
+    _transectStyleItem->adjustSurveyAreaPolygon();
+    _transectStyleItem->terrainAnswerFailed();
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::NotReadyForSaveTerrain);
+
+    QSignalSpy modeReadySpy(_transectStyleItem, &VisualMissionItem::readyForSaveStateChanged);
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameRelative);
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::ReadyForSave);
+    QVERIFY(!modeReadySpy.isEmpty());
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameCalcAboveTerrain);
+
+    const TerrainPathHeights::Segment segmentHeights{.heights = {10.0, 10.0}};
+    _transectStyleItem->terrainAnswerArrived({segmentHeights});
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::ReadyForSave);
+    QSignalSpy readySpy(_transectStyleItem, &VisualMissionItem::readyForSaveStateChanged);
+    _transectStyleItem->terrainAnswerArrived({segmentHeights, segmentHeights, segmentHeights});
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::ReadyForSave);
+    QCOMPARE(readySpy.count(), 0);
+
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameTerrain);
+    _transectStyleItem->adjustSurveyAreaPolygon();
+    _transectStyleItem->terrainAnswerArrived({segmentHeights});
+    QVERIFY(qIsNaN(_transectStyleItem->amslEntryAlt()));
+
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameCalcAboveTerrain);
+    _transectStyleItem->surveyAreaPolygon()->clear();
+    _transectStyleItem->terrainAnswerFailed();
+    QCOMPARE(_transectStyleItem->_transectCount(), 0);
+    _transectStyleItem->terrainAnswerArrived({segmentHeights});
+    QCOMPARE(_transectStyleItem->terrainSegmentCount(), 0);
+}
+
+void TransectStyleComplexItemTest::_terrainRebuildCancelsOldPath_data()
+{
+    QTest::addColumn<bool>("outsideCoverage");
+    QTest::newRow("old path succeeds") << false;
+    QTest::newRow("old path fails") << true;
+}
+
+void TransectStyleComplexItemTest::_terrainRebuildCancelsOldPath()
+{
+    QFETCH(bool, outsideCoverage);
+
+    const auto square = [](const QGeoCoordinate& origin) {
+        return QList<QGeoCoordinate>{origin, origin.atDistanceAndAzimuth(100, 90), origin.atDistanceAndAzimuth(140, 135), origin.atDistanceAndAzimuth(100, 180)};
+    };
+    const QGeoCoordinate oldOrigin = outsideCoverage ? QGeoCoordinate(86.0, 10.0) : UnitTestTerrainData::flat10Region.center();
+    const QList<QGeoCoordinate> oldPath = square(oldOrigin);
+    _transectStyleItem->cameraCalc()->setDistanceMode(QGroundControlQmlGlobal::AltitudeFrameCalcAboveTerrain);
+    _transectStyleItem->surveyAreaPolygon()->setPath(oldPath);
+
+    if (!outsideCoverage) {
+        std::optional<TerrainPathHeights> warmed;
+        const TerrainRequest request =
+            TerrainElevation::instance()->requestPathHeights({oldPath.first(), oldPath.at(2)}, this, [&warmed](const TerrainPathHeights& result) { warmed = result; });
+        QTRY_VERIFY_WITH_TIMEOUT(warmed.has_value(), TestTimeout::mediumMs());
+        QVERIFY(warmed->ok());
+    }
+
+    QVERIFY(QMetaObject::invokeMethod(_transectStyleItem, "_reallyQueryTransectsPathHeightInfo"));
+    _transectStyleItem->surveyAreaPolygon()->setPath(square(QGeoCoordinate(0.005, 0.005)));
+    const TerrainPathHeights::Segment currentSegment{.distanceBetween = 100.0, .heights = {100.0, 100.0}};
+    _transectStyleItem->terrainAnswerArrived({currentSegment});
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::ReadyForSave);
+    const double currentAltitude = _transectStyleItem->amslEntryAlt();
+    QVERIFY(!qIsNaN(currentAltitude));
+
+    QCoreApplication::sendPostedEvents(TerrainElevation::instance(), QEvent::MetaCall);
+    QCOMPARE(_transectStyleItem->readyForSaveState(), VisualMissionItem::ReadyForSave);
+    QCOMPARE(_transectStyleItem->amslEntryAlt(), currentAltitude);
+}
+
+void TransectStyleComplexItemTest::_amslAltitudeIsUnknownWithoutTerrainHeights_data()
+{
+    QTest::addColumn<int>("distanceMode");
+    QTest::addColumn<bool>("known");
+
+    QTest::newRow("absolute") << static_cast<int>(QGroundControlQmlGlobal::AltitudeFrameAbsolute) << true;
+    // The vehicle follows the terrain: the plan only has the height above it, which is not an AMSL altitude
+    QTest::newRow("terrain frame") << static_cast<int>(QGroundControlQmlGlobal::AltitudeFrameTerrain) << false;
+}
+
+void TransectStyleComplexItemTest::_amslAltitudeIsUnknownWithoutTerrainHeights()
+{
+    QFETCH(int, distanceMode);
+    QFETCH(bool, known);
+
+    _transectStyleItem->cameraCalc()->distanceToSurface()->setRawValue(50);
+    _transectStyleItem->cameraCalc()->setDistanceMode(static_cast<QGroundControlQmlGlobal::AltitudeFrame>(distanceMode));
+    _transectStyleItem->adjustSurveyAreaPolygon();
+    QVERIFY(_transectStyleItem->visualTransectPoints().count() >= 2);
+
+    if (known) {
+        QCOMPARE(_transectStyleItem->amslEntryAlt(), 50.0);
+        QCOMPARE(_transectStyleItem->amslExitAlt(), 50.0);
+    } else {
+        QVERIFY2(qIsNaN(_transectStyleItem->amslEntryAlt()), qPrintable(QStringLiteral("entry at %1").arg(_transectStyleItem->amslEntryAlt())));
+        QVERIFY2(qIsNaN(_transectStyleItem->amslExitAlt()), qPrintable(QStringLiteral("exit at %1").arg(_transectStyleItem->amslExitAlt())));
+    }
+}
+
+void TransectStyleComplexItemTest::_boundingCubeHoldsTransects_data()
+{
+    QTest::addColumn<QGeoCoordinate>("southWest");
+
+    QTest::newRow("awayFromAntimeridian") << UnitTestTerrainData::linearSlopeRegion.center();
+    // The survey area is 100m wide from 50m west of the line (mavlink/qgroundcontrol#15551)
+    QTest::newRow("acrossAntimeridian") << QGeoCoordinate(-17.0, 179.9995);
+}
+
+void TransectStyleComplexItemTest::_boundingCubeHoldsTransects()
+{
+    QFETCH(QGeoCoordinate, southWest);
+
+    const QGeoCoordinate northWest = southWest.atDistanceAndAzimuth(100.0, 0.0);
+    QGCMapPolygon* const surveyArea = _transectStyleItem->surveyAreaPolygon();
+    surveyArea->clear();
+    surveyArea->appendVertices({
+        southWest,
+        northWest,
+        northWest.atDistanceAndAzimuth(100.0, 90.0),
+        southWest.atDistanceAndAzimuth(100.0, 90.0),
+    });
+    const QVariantList transectPoints = _transectStyleItem->visualTransectPoints();
+    QCOMPARE_GE(transectPoints.count(), 2);
+
+    // From its west edge eastward the cube is as wide as the transects, not the rest of the way around the world
+    const QGCGeoBoundingCube* const cube = _transectStyleItem->boundingCube();
+    QVERIFY(cube->isValid());
+    const auto degreesEastOfWestEdge = [cube](double longitude) {
+        const double degrees = longitude - cube->pointNW.longitude();
+        return (degrees < 0.0) ? (degrees + 360.0) : degrees;
+    };
+    const double width = degreesEastOfWestEdge(cube->pointSE.longitude());
+    QCOMPARE_LT(width, 0.01);
+    for (const QVariant& point : transectPoints) {
+        const QGeoCoordinate coordinate = point.value<QGeoCoordinate>();
+        QCOMPARE_LE(degreesEastOfWestEdge(coordinate.longitude()), width);
+        QCOMPARE_LE(coordinate.latitude(), cube->pointNW.latitude());
+        QCOMPARE_GE(coordinate.latitude(), cube->pointSE.latitude());
+    }
+}
+
 TestTransectStyleItem::TestTransectStyleItem(PlanMasterController* masterController)
-    : TransectStyleComplexItem(masterController, false /* flyView */, QStringLiteral("UnitTestTransect")),
-      rebuildTransectsPhase1Called(false),
-      recalcComplexDistanceCalled(false),
-      recalcCameraShotsCalled(false)
+    : TransectStyleComplexItem(masterController, false /* flyView */, QStringLiteral("UnitTestTransect"))
+    , rebuildTransectsPhase1Called(false)
+    , recalcComplexDistanceCalled(false)
+    , recalcCameraShotsCalled(false)
 {
     // We use a 100m by 100m square test polygon
     const double edgeDistance = 100;
     surveyAreaPolygon()->appendVertex(UnitTestTerrainData::linearSlopeRegion.center());
     surveyAreaPolygon()->appendVertex(surveyAreaPolygon()->vertexCoordinate(0).atDistanceAndAzimuth(edgeDistance, 90));
     surveyAreaPolygon()->appendVertex(surveyAreaPolygon()->vertexCoordinate(1).atDistanceAndAzimuth(edgeDistance, 180));
-    surveyAreaPolygon()->appendVertex(
-        surveyAreaPolygon()->vertexCoordinate(2).atDistanceAndAzimuth(edgeDistance, -90.0));
+    surveyAreaPolygon()->appendVertex(surveyAreaPolygon()->vertexCoordinate(2).atDistanceAndAzimuth(edgeDistance, -90.0));
 }
 
 void TestTransectStyleItem::_rebuildTransectsPhase1()
@@ -180,9 +321,8 @@ void TestTransectStyleItem::_rebuildTransectsPhase1()
     if (_surveyAreaPolygon.count() < 3) {
         return;
     }
-    _transects.append(
-        QList<TransectStyleComplexItem::CoordInfo_t>{{surveyAreaPolygon()->vertexCoordinate(0), CoordTypeSurveyEntry},
-                                                     {surveyAreaPolygon()->vertexCoordinate(2), CoordTypeSurveyExit}});
+    _transects.append(QList<TransectStyleComplexItem::CoordInfo_t>{
+        {surveyAreaPolygon()->vertexCoordinate(0), CoordTypeSurveyEntry}, {surveyAreaPolygon()->vertexCoordinate(2), CoordTypeSurveyExit}});
 }
 
 void TestTransectStyleItem::_recalcCameraShots()
@@ -190,7 +330,7 @@ void TestTransectStyleItem::_recalcCameraShots()
     recalcCameraShotsCalled = true;
 }
 
-void TestTransectStyleItem::adjustSurveAreaPolygon()
+void TestTransectStyleItem::adjustSurveyAreaPolygon()
 {
     QGeoCoordinate vertex = surveyAreaPolygon()->vertexCoordinate(0);
     vertex.setLatitude(vertex.latitude() + 1);

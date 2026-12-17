@@ -14,8 +14,6 @@ QGCGroupBox {
 
     property NTRIPManager ntripManager: QGroundControl.gpsManager.ntrip
     property Fact enabledFact: root._ntripSettings.ntripServerConnectEnabled
-    /// Supplies the bytes queued to vehicle links.
-    property GPSCorrectionManager corrections: QGroundControl.gpsManager.corrections
 
     readonly property NTRIPSettings _ntripSettings: QGroundControl.settingsManager.ntripSettings
     readonly property bool   _isActive:  root.enabledFact.rawValue
@@ -25,7 +23,7 @@ QGCGroupBox {
     readonly property bool   _connected: root._status === NTRIPManager.Connected
     readonly property string _ggaSource: root.ntripManager.ggaSource
     readonly property string _securityWarning: root.ntripManager.securityWarning
-    readonly property string _mountpoint: root._ntripSettings.ntripMountpoint.valueString
+    readonly property string _mountpoint: root.ntripManager.streamMountpoint
 
     heading: qsTr("NTRIP Connection")
     visible: root._ntripSettings.userVisible
@@ -48,14 +46,14 @@ QGCGroupBox {
         statusText: root.ntripManager.statusMessage || root.ntripManager.connectionStatusText
         buttonText: {
             switch (root._status) {
-            case NTRIPManager.Connecting:   return qsTr("Connecting…")
+            case NTRIPManager.Connecting:   return qsTr("Cancel connection")
             case NTRIPManager.Reconnecting: return qsTr("Cancel reconnect")
             case NTRIPManager.Connected:    return qsTr("Disconnect")
             case NTRIPManager.Error:        return qsTr("Retry")
             default:                        return qsTr("Connect")
             }
         }
-        buttonEnabled: root._status !== NTRIPManager.Connecting && (root._isActive || root._hasHost)
+        buttonEnabled: root._isActive || root._hasHost
         // Explicit targets keep repeated clicks idempotent while the manager debounces the setting change.
         onClicked: {
             switch (root._status) {
@@ -80,12 +78,34 @@ QGCGroupBox {
     }
 
     GPSNoteLabel {
+        objectName:     "ntripMessageFilterError"
+        text:           root.ntripManager.messageFilterError
+        warning:        true
+        visible:        text !== ""
+    }
+
+    GPSNoteLabel {
         text:           qsTr("Connected but no data received recently")
         warning:        true
-        visible:        root._stats.dataStale && root._connected
+        visible:        root._connected && root._stats.messagesReceived > 0 && root._stats.dataStale
     }
 
     LabelledLabel {
+        objectName: "ntripDataUsage"
+        label: qsTr("Session download")
+        labelText: root.ntripManager.dataUsage
+        visible: labelText !== ""
+    }
+
+    GPSNoteLabel {
+        objectName: "ntripDataLimitWarning"
+        text: qsTr("At least 80% of the data limit has been used. Corrections will stop at the limit.")
+        warning: true
+        visible: root.ntripManager.dataLimitWarning
+    }
+
+    LabelledLabel {
+        objectName:      "ntripMountpoint"
         label:           qsTr("Mountpoint")
         labelText:       root._mountpoint
         labelTextFormat: Text.PlainText
@@ -136,13 +156,7 @@ QGCGroupBox {
     GPSNoteLabel {
         text:           qsTr("Warning: Data usage: %1 — consider connection costs").arg(QGroundControl.bigSizeToString(root._stats.bytesReceived))
         warning:        true
-        visible:        root._connected && root._stats.dataUsageHigh
-    }
-
-    LabelledLabel {
-        label:     qsTr("Queued to vehicle links (any source)")
-        labelText: QGroundControl.bigSizeToString(root.corrections.vehicleBytesSubmitted)
-        visible:   root._connected && root.corrections.vehicleBytesSubmitted > 0
+        visible:        root._connected && root._stats.dataUsageHigh && !root.ntripManager.dataLimitWarning
     }
 
     LabelledLabel {

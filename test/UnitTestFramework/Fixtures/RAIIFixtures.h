@@ -8,6 +8,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonParseError>
 #include <QtCore/QList>
+#include <QtCore/QPointer>
 #include <QtCore/QString>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTemporaryFile>
@@ -51,13 +52,13 @@ public:
     /// Set offline editing vehicle type
     void setOfflineVehicleType(MAV_TYPE vehicleType);
 
-    /// Set a Fact value (will be restored on destruction)
+    /// Restore the Fact's original value on destruction if it still exists.
     void setFactValue(Fact* fact, const QVariant& value);
 
 private:
     struct SavedFact
     {
-        Fact* fact;
+        QPointer<Fact> fact;
         QVariant originalValue;
     };
 
@@ -138,10 +139,7 @@ public:
     TempFileFixture& operator=(const TempFileFixture&) = delete;
 
     /// Check if file was created successfully
-    bool isValid() const
-    {
-        return _file && _file->isOpen();
-    }
+    bool isValid() const { return _file && _file->isOpen(); }
 
     /// Get the file path
     QString path() const;
@@ -154,10 +152,7 @@ public:
     QByteArray readAll();
 
     /// Get underlying QTemporaryFile
-    QTemporaryFile* file() const
-    {
-        return _file.get();
-    }
+    QTemporaryFile* file() const { return _file.get(); }
 
 private:
     std::unique_ptr<QTemporaryFile> _file;
@@ -206,7 +201,9 @@ public:
 
     ~EnvVarFixture()
     {
-        if (!_name) return; // moved-from
+        if (!_name) {
+            return;  // moved-from
+        }
         if (_wasSet) {
             qputenv(_name, _value);
         } else {
@@ -289,10 +286,7 @@ public:
     TempDirFixture& operator=(const TempDirFixture&) = delete;
 
     /// Check if directory was created successfully
-    bool isValid() const
-    {
-        return _dir && _dir->isValid();
-    }
+    bool isValid() const { return _dir && _dir->isValid(); }
 
     /// Get the directory path
     QString path() const;

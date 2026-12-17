@@ -222,6 +222,8 @@ PLUGIN_SDK = PRSpec(
         "src/QGCApplication.cc",
         "src/Comms/MAVLinkProtocol.h",
         "src/Comms/MAVLinkProtocol.cc",
+        "test/AnalyzeView/MavlinkLogTest.h",
+        "test/AnalyzeView/MavlinkLogTest.cc",
         "src/Comms/LogReplayLink.h",
         "src/Comms/LogReplayLink.cc",
         "src/Comms/LinkManager.h",
@@ -266,6 +268,7 @@ PLUGIN_SDK = PRSpec(
         "src/QmlControls/QGroundControlQmlGlobal.cc",
         "src/FlyView/FlyView.qml",
         "src/FlyView/FlyViewVideo.qml",
+        "src/VideoManager/VideoManager.cc",
         "src/FlyView/FlyViewWidgetLayer.qml",
         "src/PlanView/PlanView.qml",
         "src/Toolbar/SelectViewDropdown.qml",
@@ -408,6 +411,8 @@ PLUGIN_SDK = PRSpec(
             (
                 "src/Comms/MAVLinkProtocol.h",
                 "src/Comms/MAVLinkProtocol.cc",
+                "test/AnalyzeView/MavlinkLogTest.h",
+                "test/AnalyzeView/MavlinkLogTest.cc",
                 "src/Comms/LogReplayLink.h",
                 "src/Comms/LogReplayLink.cc",
                 "src/Comms/LinkManager.h",
@@ -437,6 +442,7 @@ PLUGIN_SDK = PRSpec(
                 "src/FlyView/FlightDisplayViewReplayVideo.qml",
                 "src/FlyView/FlyView.qml",
                 "src/FlyView/FlyViewVideo.qml",
+                "src/VideoManager/VideoManager.cc",
                 "src/FlyView/FlyViewWidgetLayer.qml",
                 "src/FlyView/CMakeLists.txt",
                 "src/PlanView/PlanViewPluginPanel.qml",
@@ -729,7 +735,7 @@ REPLAY_FIDELITY = PRSpec(
         "src/Vehicle/TrajectoryPoints.cc",
         "src/Vehicle/Vehicle.h",
         "src/Vehicle/Vehicle.cc",
-        "src/FlyView/FlyViewMap.qml",
+        "src/GeoMap/GeoMapFlightPath.qml",
         "src/QmlControls/LogReplayStatusBar.qml",
         "test/Comms/LogReplayLinkTest.h",
         "test/Comms/LogReplayLinkTest.cc",
@@ -749,13 +755,12 @@ GSTREAMER_RPATH = PRSpec(
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(GStreamer): stop shadowing Qt's FFmpeg libraries",
     # Independent of the other two specs — a stock-QGC defect fix (routing rule 1), sharing no
-    # file with them, so it is a sibling of replay-fidelity rather than stacked on it. All three
+    # file with them, so it is a sibling of replay-fidelity rather than stacked on it. Both
     # paths are unmodified-upstream on mainline apart from this fix, which is what makes a
     # wholesale take sound here.
     include_paths=(
-        "cmake/GStreamer/Link.cmake",
         "cmake/GStreamer/Targets.cmake",
-        "src/VideoManager/VideoReceiver/GStreamer/CMakeLists.txt",
+        "src/VideoManager/GStreamer/CMakeLists.txt",
     ),
 )
 
@@ -793,19 +798,18 @@ MOCKLINK_BYTESSENT = PRSpec(
     include_paths=("src/Comms/MockLink/MockLink.cc",),
 )
 
-# Routing rule 1, a sibling like the three above. A host kernel with Bluetooth support but no
-# adapter (GitHub's 7.0 Azure runner kernel) lets Qt open its HCI socket, so BlueZ warns about
-# the missing device instead of the socket, and the test's strict log check failed on the two
-# new warnings.
-BLUETOOTH_TEST_HCI = PRSpec(
-    branch="upstream-pr-bluetooth-test-hci",
+# Routing rule 1, a sibling like the ones above. The map's position tracker remembers that a first
+# vehicle position arrived, so a test that waits on it alone can run before its own vehicle has a
+# position. The camera then gets a NaN center, and the tests after it fail too.
+FLYVIEW_TEST_POSITION = PRSpec(
+    branch="upstream-pr-flyview-test-position",
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
-    commit_subject="test(Bluetooth): ignore BlueZ warnings on hosts with no HCI device",
-    include_paths=("test/Comms/Bluetooth/BluetoothWorkerTest.cc",),
+    commit_subject="test(FlyView): wait for the vehicle position before using it",
+    include_paths=("test/QmlUITests/FlyViewGeoUITest.cc",),
 )
 
-# Routing rule 1, a sibling like the four above. A mission-visual delegate removed while its
+# Routing rule 1, a sibling like the three above. A mission-visual delegate removed while its
 # asynchronous Loader is still loading keeps the Loader alive with an invalid context, and the
 # completed load then warns "Cannot create a component in an invalid context". The UI tests'
 # strict log check failed on it intermittently. Upstream fixed the same race for the editors
@@ -815,10 +819,7 @@ MAP_VISUAL_LOADER = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(PlanView): stop mission map visual loads in removed delegates",
-    include_paths=(
-        "src/PlanView/MissionItemMapVisual.qml",
-        "src/GeoMap/GeoMapMissionItems.qml",
-    ),
+    include_paths=("src/GeoMap/GeoMapMissionItems.qml",),
 )
 
 # Stock QGC gains a vehicle library (name, image, airframe, sensors, flight controller, notes),
@@ -984,7 +985,7 @@ SPECS: dict[str, PRSpec] = {
     "media-backend": MEDIA_BACKEND,
     "initial-connect-skip": INITIAL_CONNECT_SKIP,
     "mocklink-bytessent": MOCKLINK_BYTESSENT,
-    "bluetooth-test-hci": BLUETOOTH_TEST_HCI,
+    "flyview-test-position": FLYVIEW_TEST_POSITION,
     "map-visual-loader": MAP_VISUAL_LOADER,
     "vehicle-profiles": VEHICLE_PROFILES,
 }

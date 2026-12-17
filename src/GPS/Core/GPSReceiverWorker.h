@@ -34,8 +34,7 @@ public:
     using TransportFactory = std::function<std::unique_ptr<GPSTransport>(GPSCancelToken)>;
 
     /// The session's receive deadlines and inactivity limit run on @a clock; the default is the steady clock.
-    GPSReceiverWorker(TransportFactory transportFactory, GPSType type, const GPSReceiverConfig& config,
-                      QObject* parent = nullptr, GPSClock clock = {});
+    GPSReceiverWorker(TransportFactory transportFactory, GPSType type, const GPSReceiverConfig& config, QObject* parent = nullptr, GPSClock clock = {});
     ~GPSReceiverWorker() override;
 
     /// Starts the session once; later calls are ignored.
@@ -55,9 +54,10 @@ public:
 
     /// Longest wait for one read before the session re-checks cancellation.
     static constexpr std::chrono::milliseconds RECEIVE_TIMEOUT{1200};
-    /// A receiver that ends when idle ends after this long without useful data; one that stays connected reports
-    /// inputProblem() after this long without a position.
+    /// Warn after this long without useful base data or without a position from a passive receiver.
     static constexpr std::chrono::milliseconds USEFUL_DATA_TIMEOUT = 3 * RECEIVE_TIMEOUT;
+    /// Reconnecting configures the base again and restarts its survey. Give a quiet link time to recover first.
+    static constexpr std::chrono::seconds IDLE_SESSION_TIMEOUT{30};
 
 signals:
     void satelliteInfoUpdated(const GPSSatelliteReport& message);
@@ -70,8 +70,8 @@ signals:
     /// The family a GPSType::automatic session detected, before it configures the receiver, or the protocol a passive
     /// session's input carries (GPSDriverSinks::onReceiverDetected).
     void receiverDetected(GPSType type);
-    /// Why a session that does not end when idle has delivered no position for USEFUL_DATA_TIMEOUT; None once positions
-    /// arrive. The session keeps running.
+    void baudProbeStarted(unsigned baud, unsigned index, unsigned count);
+    /// NoData for a silent base, or why a passive receiver has no position. None on recovery.
     void inputProblem(GPSInputProblem problem);
     /// identity is the receiver model and firmware, or empty when the family does not report them.
     void receiverReady(const QString& identity = {});

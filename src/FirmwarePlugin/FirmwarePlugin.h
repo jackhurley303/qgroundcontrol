@@ -6,9 +6,9 @@
 #include <QtCore/QVariantList>
 #include <QtPositioning/QGeoCoordinate>
 
+#include "FollowMe.h"
 #include "MAVLinkEnums.h"
 #include "QGCMAVLinkTypes.h"
-#include "FollowMe.h"
 #include "VehicleTypes.h"
 
 class Vehicle;
@@ -26,19 +26,14 @@ class ParameterMetaData;
 
 struct FirmwareFlightMode
 {
-    FirmwareFlightMode(const QString &mName, uint32_t cMode, bool cbs = false, bool adv = false)
+    FirmwareFlightMode(const QString& mName, uint32_t cMode, bool cbs = false, bool adv = false)
         : mode_name(mName)
         , custom_mode(cMode)
         , canBeSet(cbs)
         , advanced(adv)
-    {
+    {}
 
-    }
-
-    FirmwareFlightMode(const QString &mName, uint8_t sMode, uint32_t cMode,
-                       bool cbs = false, bool adv = false,
-                       bool fWing = false, bool mRotor = true
-    )
+    FirmwareFlightMode(const QString& mName, uint8_t sMode, uint32_t cMode, bool cbs = false, bool adv = false, bool fWing = false, bool mRotor = true)
         : mode_name(mName)
         , standard_mode(sMode)
         , custom_mode(cMode)
@@ -46,9 +41,7 @@ struct FirmwareFlightMode
         , advanced(adv)
         , fixedWing(fWing)
         , multiRotor(mRotor)
-    {
-
-    }
+    {}
 
     QString mode_name = "Unknown";
     uint8_t standard_mode = 0;
@@ -62,7 +55,7 @@ struct FirmwareFlightMode
 /*===========================================================================*/
 
 typedef QList<FirmwareFlightMode> FlightModeList;
-typedef QMap<uint32_t,QString> FlightModeCustomModeMap;
+typedef QMap<uint32_t, QString> FlightModeCustomModeMap;
 
 /// \brief The FirmwarePlugin class represents the methods and objects which are specific to a certain Firmware flight stack.
 ///
@@ -75,20 +68,23 @@ class FirmwarePlugin : public QObject
     Q_OBJECT
 
 public:
-    explicit FirmwarePlugin(QObject *parent = nullptr);
+    explicit FirmwarePlugin(QObject* parent = nullptr);
     virtual ~FirmwarePlugin();
 
     /// Set of optional capabilites which firmware may support
-    enum FirmwareCapabilities {
-        SetFlightModeCapability =   1 << 0, ///< FirmwarePlugin::setFlightMode method is supported
-        PauseVehicleCapability =    1 << 1, ///< Vehicle supports pausing at current location
-        GuidedModeCapability =      1 << 2, ///< Vehicle supports guided mode commands
-        OrbitModeCapability =       1 << 3, ///< Vehicle supports orbit mode
-        TakeoffVehicleCapability =  1 << 4, ///< Vehicle supports taking off
-        ROIModeCapability =         1 << 5, ///< Vehicle supports ROI (both in Fly guided mode and from Plan creation)
-        ChangeHeadingCapability =   1 << 6, ///< Vehicle supports changing heading at current location
-        GuidedTakeoffCapability =   1 << 7, ///< Vehicle supports guided takeoff
+    enum FirmwareCapabilities
+    {
+        // clang-format off
+        SetFlightModeCapability          = 1 << 0, ///< FirmwarePlugin::setFlightMode method is supported
+        PauseVehicleCapability           = 1 << 1, ///< Vehicle supports pausing at current location
+        GuidedModeCapability             = 1 << 2, ///< Vehicle supports guided mode commands
+        OrbitModeCapability              = 1 << 3, ///< Vehicle supports orbit mode
+        TakeoffVehicleCapability         = 1 << 4, ///< Vehicle supports taking off
+        ROIModeCapability                = 1 << 5, ///< Vehicle supports ROI (both in Fly guided mode and from Plan creation)
+        ChangeHeadingCapability          = 1 << 6, ///< Vehicle supports changing heading at current location
+        GuidedTakeoffCapability          = 1 << 7, ///< Vehicle supports guided takeoff
         VTOLMulticopterTakeoffCapability = 1 << 8, ///< VTOL supports MAV_CMD_NAV_TAKEOFF while remaining in multicopter mode
+        // clang-format on
     };
 
     /// Parameter name remapping support:
@@ -120,7 +116,7 @@ public:
     typedef QMap<int, remapParamNameMinorVersionRemapMap_t> remapParamNameMajorVersionMap_t;
 
     /// @return The AutoPilotPlugin associated with this firmware plugin. Must be overridden.
-    virtual AutoPilotPlugin *autopilotPlugin(Vehicle *vehicle) const;
+    virtual AutoPilotPlugin* autopilotPlugin(Vehicle* vehicle) const;
 
     /// Called when Vehicle is first created to perform any firmware specific setup.
     virtual void initializeVehicle(Vehicle* /*vehicle*/) {}
@@ -140,7 +136,7 @@ public:
     /// Sets base_mode and custom_mode to specified flight mode.
     ///     @param[out] base_mode Base mode for SET_MODE mavlink message
     ///     @param[out] custom_mode Custom mode for SET_MODE mavlink message
-    virtual bool setFlightMode(const QString &flightMode, uint8_t *base_mode, uint32_t *custom_mode) const;
+    virtual bool setFlightMode(const QString& flightMode, uint8_t* base_mode, uint32_t* custom_mode) const;
 
     /// returns true if this flight stack supports MAV_CMD_DO_SET_MODE
     virtual bool MAV_CMD_DO_SET_MODE_is_supported() const { return false; }
@@ -159,6 +155,9 @@ public:
 
     virtual bool supportsSmartRTL() const { return false; }
 
+    /// @return true if the vehicle flies the leg into a MAV_CMD_NAV_SPLINE_WAYPOINT as a curve
+    virtual bool supportsSplineWaypoints(const Vehicle* /*vehicle*/) const { return false; }
+
     /// Returns the flight mode for Land
     virtual QString landFlightMode() const { return QString(); }
 
@@ -175,7 +174,7 @@ public:
     virtual QString takeControlFlightMode() const { return QString(); }
 
     /// Returns whether the vehicle is in guided mode or not.
-    virtual bool isGuidedMode(const Vehicle * /*vehicle*/) const { return false; }
+    virtual bool isGuidedMode(const Vehicle* /*vehicle*/) const { return false; }
 
     /// Returns the flight mode which the vehicle will be in if it is performing a goto location
     virtual QString gotoFlightMode() const { return QString(); }
@@ -184,29 +183,29 @@ public:
     virtual QString followFlightMode() const { return QString(); }
 
     /// Set guided flight mode
-    virtual void setGuidedMode(Vehicle *vehicle, bool guidedMode) const;
+    virtual void setGuidedMode(Vehicle* vehicle, bool guidedMode) const;
 
     /// Causes the vehicle to stop at current position. If guide mode is supported, vehicle will be let in guide mode.
     /// If not, vehicle will be left in Loiter.
-    virtual void pauseVehicle(Vehicle *vehicle) const;
+    virtual void pauseVehicle(Vehicle* vehicle) const;
 
     /// Command vehicle to return to launch
-    virtual void guidedModeRTL(Vehicle *vehicle, bool smartRTL) const;
+    virtual void guidedModeRTL(Vehicle* vehicle, bool smartRTL) const;
 
     /// Command vehicle to land at current location
-    virtual void guidedModeLand(Vehicle *vehicle) const;
+    virtual void guidedModeLand(Vehicle* vehicle) const;
 
     /// Command vehicle to takeoff from current location to the specified height.
-    virtual void guidedModeTakeoff(Vehicle *vehicle, double takeoffAltRel) const;
+    virtual void guidedModeTakeoff(Vehicle* vehicle, double takeoffAltRel) const;
 
     /// Command vehicle to rotate towards specified location.
-    virtual void guidedModeChangeHeading(Vehicle *vehicle, const QGeoCoordinate &headingCoord) const;
+    virtual void guidedModeChangeHeading(Vehicle* vehicle, const QGeoCoordinate& headingCoord) const;
 
     /// Command vehicle to set a Region Of Interest at the specified location.
     ///     @param roiCenterCoord ROI location (altitude within the coordinate is ignored)
     ///     @param relativeAltitudeMeters ROI altitude in meters above home
     /// @return true: ROI command sent, false: unable to send
-    virtual bool guidedModeROI(Vehicle *vehicle, const QGeoCoordinate &roiCenterCoord, double relativeAltitudeMeters) const;
+    virtual bool guidedModeROI(Vehicle* vehicle, const QGeoCoordinate& roiCenterCoord, double relativeAltitudeMeters) const;
 
     /// @return The minimum takeoff altitude (relative) for guided takeoff.
     virtual double minimumTakeoffAltitudeMeters(Vehicle* /*vehicle*/) const { return 3.048; }
@@ -230,27 +229,27 @@ public:
     virtual bool fixedWingAirSpeedLimitsAvailable(Vehicle* /*vehicle*/) const { return false; }
 
     /// Command the vehicle to start a takeoff
-    virtual void startTakeoff(Vehicle *vehicle) const;
+    virtual void startTakeoff(Vehicle* vehicle) const;
 
     /// Command the vehicle to start the mission
-    virtual void startMission(Vehicle *vehicle) const;
+    virtual void startMission(Vehicle* vehicle) const;
 
     /// Command vehicle to move to specified location (altitude is ignored, vehicle uses current altitude)
     /// @return true: goto command accepted, false: goto failed (vehicle not moved)
-    virtual bool guidedModeGotoLocation(Vehicle *vehicle, const QGeoCoordinate &gotoCoord, double forwardFlightLoiterRadius = 0.0) const;
+    virtual bool guidedModeGotoLocation(Vehicle* vehicle, const QGeoCoordinate& gotoCoord, double forwardFlightLoiterRadius = 0.0) const;
 
     /// Command vehicle to change altitude
     ///     @param altitudeChange If > 0, go up by amount specified, if < 0, go down by amount specified
     ///     @param pauseVehicle true: pause vehicle prior to altitude change
-    virtual void guidedModeChangeAltitude(Vehicle *vehicle, double altitudeChange, bool pauseVehicle);
+    virtual void guidedModeChangeAltitude(Vehicle* vehicle, double altitudeChange, bool pauseVehicle);
 
     /// Command vehicle to change groundspeed
     ///     @param groundspeed Groundspeed in m/s
-    virtual void guidedModeChangeGroundSpeedMetersSecond(Vehicle *vehicle, double groundspeed) const;
+    virtual void guidedModeChangeGroundSpeedMetersSecond(Vehicle* vehicle, double groundspeed) const;
 
     /// Command vehicle to change equivalent airspeed
     ///     @param airspeed_equiv Equivalent airspeed in m/s
-    virtual void guidedModeChangeEquivalentAirspeedMetersSecond(Vehicle *vehicle, double airspeed_equiv) const;
+    virtual void guidedModeChangeEquivalentAirspeedMetersSecond(Vehicle* vehicle, double airspeed_equiv) const;
 
     /// Default tx mode to apply to joystick axes
     /// TX modes are as outlined here: http://www.rc-airplane-world.com/rc-transmitter-modes.html
@@ -269,6 +268,9 @@ public:
     /// setup page. Returns true by default.
     virtual bool supportsRadio() const { return true; }
 
+    /// Returns whether the firmware is expected to provide component metadata.
+    virtual bool expectsComponentMetadata() const { return true; }
+
     /// Returns true if the firmware supports the AP_JSButton library, which allows joystick buttons
     /// to be assigned via parameters in firmware. Default is false.
     virtual bool supportsJSButton() const { return false; }
@@ -276,6 +278,12 @@ public:
     /// Returns true if the firmware supports calibrating motor interference offsets for the compass
     /// (CompassMot). Default is true.
     virtual bool supportsMotorInterference() const { return true; }
+
+    /// Returns true if the firmware accepts MAV_CMD_NAV_FENCE_HOME_CIRCLE_INCLUSION fence items. Default is false.
+    virtual bool supportsFenceHomeCircle(const Vehicle* /*vehicle*/) const { return false; }
+
+    /// Returns true if the vehicle flies to the fence breach return point. Default is false.
+    virtual bool supportsFenceBreachReturnPoint(const Vehicle* /*vehicle*/) const { return false; }
 
     /// Called before any mavlink message is processed by Vehicle such that the firmwre plugin
     /// can adjust any message characteristics. This is handy to adjust or differences in mavlink
@@ -315,18 +323,12 @@ public:
 
     /// Returns the mapping structure which is used to map from one parameter name to another based on firmware version.
     /// See remapParamNameMap_t for details on how remapping works.
-    virtual const remapParamNameMajorVersionMap_t &paramNameRemapMajorVersionMap() const;
+    virtual const remapParamNameMajorVersionMap_t& paramNameRemapMajorVersionMap() const;
 
     /// Returns the highest minor version number that has remap entries for the specified major version.
     /// The remap logic iterates backwards from this version down to the vehicle's actual minor version.
     /// Return VehicleTypes::versionNotSetValue if remapping is not supported for the given major version.
     virtual int remapParamNameHigestMinorVersionNumber(int /*majorVersionNumber*/) const { return VehicleTypes::versionNotSetValue; }
-
-    /// @return true: Motors are coaxial like an X8 config, false: Quadcopter for example
-    virtual bool multiRotorCoaxialMotors(Vehicle* /*vehicle*/) const { return false; }
-
-    /// @return true: X confiuration, false: Plus configuration
-    virtual bool multiRotorXConfig(Vehicle* /*vehicle*/) const { return false; }
 
     /// Return the resource file which contains the set of params loaded for offline editing.
     virtual QString offlineEditingParamFile(Vehicle* /*vehicle*/) const { return QString(); }
@@ -342,22 +344,22 @@ public:
     /// Returns the list of toolbar tool indicators associated with a vehicle
     ///     signals toolIndicatorsChanged
     /// @return A list of QUrl with the indicators
-    virtual const QVariantList &toolIndicators(const Vehicle *vehicle);
+    virtual const QVariantList& toolIndicators(const Vehicle* vehicle);
 
     /// Creates vehicle camera manager.
-    virtual QGCCameraManager *createCameraManager(Vehicle *vehicle) const;
+    virtual QGCCameraManager* createCameraManager(Vehicle* vehicle) const;
 
     /// Camera control.
-    virtual MavlinkCameraControlInterface *createCameraControl(const mavlink_camera_information_t *info, Vehicle *vehicle, int compID, QObject *parent = nullptr) const;
+    virtual MavlinkCameraControlInterface* createCameraControl(const mavlink_camera_information_t* info, Vehicle* vehicle, int compID, QObject* parent = nullptr) const;
 
     /// Returns a pointer to a dictionary of firmware-specific FactGroups
-    virtual QMap<QString, FactGroup*> *factGroups() { return nullptr; }
+    virtual QMap<QString, FactGroup*>* factGroups() { return nullptr; }
 
     /// Returns the data needed to do battery consumption calculations
     ///     @param[out] mAhBattery Battery milliamp-hours rating (0 for no battery data available)
     ///     @param[out] hoverAmps Current draw in amps during hover
     ///     @param[out] cruiseAmps Current draw in amps during cruise
-    virtual void batteryConsumptionData(Vehicle *vehicle, int &mAhBattery, double &hoverAmps, double &cruiseAmps) const;
+    virtual void batteryConsumptionData(Vehicle* vehicle, int& mAhBattery, double& hoverAmps, double& cruiseAmps) const;
 
     // Returns the parameter which control auto-disarm. Assume == 0 means no auto disarm
     virtual QString autoDisarmParameter(Vehicle* /*vehicle*/) const { return QString(); }
@@ -367,13 +369,13 @@ public:
     ///     @param[out] pitchSupported Gimbal supports pitch
     ///     @param[out] yawSupported Gimbal supports yaw
     /// @return true: vehicle has gimbal, false: gimbal support unknown
-    virtual bool hasGimbal(Vehicle *vehicle, bool &rollSupported, bool &pitchSupported, bool &yawSupported) const;
+    virtual bool hasGimbal(Vehicle* vehicle, bool& rollSupported, bool& pitchSupported, bool& yawSupported) const;
 
     /// Convert from HIGH_LATENCY2.custom_mode value to correct 32 bit value.
     virtual uint32_t highLatencyCustomModeTo32Bits(uint16_t hlCustomMode) const { return hlCustomMode; }
 
     /// Used to check if running firmware is latest stable version.
-    virtual void checkIfIsLatestStable(Vehicle *vehicle) const;
+    virtual void checkIfIsLatestStable(Vehicle* vehicle) const;
 
     /// Settings key identifying the stable firmware stream (firmware + vehicle class) for this vehicle
     static QString stableFirmwareSettingsKey(const Vehicle* vehicle);
@@ -383,8 +385,8 @@ public:
 
     /// Used to check if running current version is equal or higher than the one being compared.
     /// returns 1 if current > compare, 0 if current == compare, -1 if current < compare
-    int versionCompare(const Vehicle *vehicle, const QString &compare) const;
-    int versionCompare(const Vehicle *vehicle, int major, int minor, int patch) const;
+    int versionCompare(const Vehicle* vehicle, const QString& compare) const;
+    int versionCompare(const Vehicle* vehicle, int major, int minor, int patch) const;
 
     /// Allows the Firmware plugin to override the facts meta data.
     ///     @param vehicleType - Type of current vehicle
@@ -392,23 +394,27 @@ public:
     virtual void adjustMetaData(MAV_TYPE /*vehicleType*/, FactMetaData* /*metaData*/) {}
 
     /// Sends the appropriate mavlink message for follow me support
-    virtual void sendGCSMotionReport(Vehicle *vehicle, const FollowMe::GCSMotionReport &motionReport, uint8_t estimationCapabilities) const;
+    virtual void sendGCSMotionReport(Vehicle* vehicle, const FollowMe::GCSMotionReport& motionReport, uint8_t estimationCapabilities) const;
 
     /// gets hobbs meter from autopilot. This should be reimplmeented for each firmware
-    virtual QString getHobbsMeter(Vehicle *vehicle) const { Q_UNUSED(vehicle); return QStringLiteral("Not Supported"); }
+    virtual QString getHobbsMeter(Vehicle* vehicle) const
+    {
+        Q_UNUSED(vehicle);
+        return QStringLiteral("Not Supported");
+    }
 
     /// Creates Autotune object.
-    virtual Autotune *createAutotune(Vehicle *vehicle) const;
+    virtual Autotune* createAutotune(Vehicle* vehicle) const;
 
     /// Creates the vehicle's guided action readiness. The base readiness does not know which flight modes the guided
     /// actions use, so firmware with takeoff or mission modes returns a subclass that declares them.
     virtual VehicleReadiness* createVehicleReadiness(Vehicle* vehicle) const;
 
     /// Update Available flight modes received from vehicle
-    virtual void updateAvailableFlightModes(FlightModeList &flightModeList) { _updateFlightModeList(flightModeList); }
+    virtual void updateAvailableFlightModes(FlightModeList& flightModeList) { _updateFlightModeList(flightModeList); }
 
-    ParameterMetaData *loadParameterMetaData(const Vehicle *vehicle);
-    void cacheParameterMetaDataFile(const QString &metaDataFile);
+    ParameterMetaData* loadParameterMetaData(const Vehicle* vehicle);
+    void cacheParameterMetaDataFile(const QString& metaDataFile);
 
 signals:
     void toolIndicatorsChanged();
@@ -416,26 +422,28 @@ signals:
 protected:
     /// Arms the vehicle with validation and retries
     ///     @return: true - vehicle armed, false - vehicle failed to arm
-    bool _armVehicleAndValidate(Vehicle *vehicle) const;
+    bool _armVehicleAndValidate(Vehicle* vehicle) const;
 
     /// Build + send MAV_CMD_DO_SET_ROI_LOCATION (COMMAND_INT when the vehicle supports it).
-    void _sendROICommand(Vehicle *vehicle, const QGeoCoordinate &coord, MAV_FRAME frame, float altitude) const;
+    void _sendROICommand(Vehicle* vehicle, const QGeoCoordinate& coord, MAV_FRAME frame, float altitude) const;
 
     /// Sets the vehicle to the specified flight mode with validation and retries
     ///     @return: true - vehicle in specified flight mode, false - flight mode change failed
-    bool _setFlightModeAndValidate(Vehicle *vehicle, const QString &flightMode) const;
+    bool _setFlightModeAndValidate(Vehicle* vehicle, const QString& flightMode) const;
 
     virtual QString _internalParameterMetaDataFile(const Vehicle* /*vehicle*/) const { return QString(); }
     virtual MAV_AUTOPILOT _autopilotType() const { return MAV_AUTOPILOT_GENERIC; }
-    virtual ParameterMetaData *_createParameterMetaData() { return nullptr; }
-    QString _cachedParameterMetaDataFile(const Vehicle *vehicle) const;
+    virtual ParameterMetaData* _createParameterMetaData() { return nullptr; }
+    QString _cachedParameterMetaDataFile(const Vehicle* vehicle) const;
 
     /// returns url with latest firmware release information.
     virtual QString _getLatestVersionFileUrl(Vehicle* /*vehicle*/) const { return QString(); }
 
     /// Callback to process file with latest release information
-    virtual void _versionFileDownloadFinished(const QString& remoteFile, const QString& localFile,
-                                              Vehicle* vehicle) const;
+    virtual void _versionFileDownloadFinished(const QString& remoteFile, const QString& localFile, Vehicle* vehicle) const;
+
+    /// Negates NAV_CONTROLLER_OUTPUT.alt_error, for firmware which sends current altitude minus setpoint
+    static void _negateNavControllerOutputAltError(mavlink_message_t* message);
 
     /// Returns regex QString to extract version information from text
     virtual QString _versionRegex() const { return QString(); }
@@ -447,8 +455,8 @@ protected:
     virtual uint32_t _convertToCustomFlightModeEnum(uint32_t val) const { return val; }
 
     // Update internal mappings for a list of flight modes
-    void _updateFlightModeList(FlightModeList &flightModeList);
-    void _addNewFlightMode(FirmwareFlightMode &flightMode);
+    void _updateFlightModeList(FlightModeList& flightModeList);
+    void _addNewFlightMode(FirmwareFlightMode& flightMode);
 
     FlightModeList _flightModeList;
     FlightModeCustomModeMap _modeEnumToString;
@@ -468,7 +476,8 @@ public:
 
     // support for detecting whether the firmware a vehicle is running
     // supports a given MAV_CMD:
-    enum class CommandSupportedResult : uint8_t {
+    enum class CommandSupportedResult : uint8_t
+    {
         SUPPORTED = 23,
         UNSUPPORTED = 24,
         UNKNOWN = 25,

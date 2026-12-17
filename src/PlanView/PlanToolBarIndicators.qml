@@ -1,21 +1,17 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import QGroundControl
 import QGroundControl.Controls
-import QGroundControl.FactControls
+import QGroundControl.Toolbar
 
 // Toolbar for Plan View
 RowLayout {
-    required property var planMasterController
-    property bool showRallyPointsHelp: false
-
-    signal toolbarButtonClicked()
-
     id: root
-    spacing: ScreenTools.defaultFontPixelWidth
+
+    required property var planMasterController
+    property string statusHint: ""     ///< Guidance for the user, shown as a pill; empty hides it
 
     property var _planMasterController: planMasterController
     property var _missionController: _planMasterController.missionController
@@ -26,9 +22,11 @@ RowLayout {
     property var _uploadDirty: _planMasterController.dirtyForUpload
     property var _syncInProgress: _planMasterController.syncInProgress
     property var _visualItems: _missionController.visualItems
-    property bool _hasPlanItems: _planMasterController.containsItems
+    property bool _hasPlanItems: !_planMasterController.empty
 
     readonly property real _margins: ScreenTools.defaultFontPixelWidth
+
+    signal toolbarButtonClicked()
 
     function _uploadClicked() {
         _planMasterController.upload()
@@ -71,10 +69,12 @@ RowLayout {
         if (_planMasterController.currentPlanFile === "") {
             // No file yet — open the file dialog regardless of plugin overrides
             _planMasterController.saveToSelectedFile()
-        } else if (PlanViewActionContext.hasSaveOverride) {
-            PlanViewActionContext.triggerSave(_planMasterController)
-        } else {
-            _planMasterController.saveToCurrent()
+        } else if (_planMasterController.checkReadyForSaveUpload(true /* save */)) {
+            if (PlanViewActionContext.hasSaveOverride) {
+                PlanViewActionContext.triggerSave(_planMasterController)
+            } else {
+                _planMasterController.saveToCurrent()
+            }
         }
     }
 
@@ -108,6 +108,8 @@ RowLayout {
             _vehicleClearButtonClicked();
         }
     }
+
+    spacing: ScreenTools.defaultFontPixelWidth
 
     QGCPalette { id: qgcPal }
 
@@ -160,9 +162,11 @@ RowLayout {
         }
     }
 
-    QGCLabel {
-        text:    qsTr("Click in map to add rally points")
-        visible: root.showRallyPointsHelp
+    StatusPill {
+        objectName: "planToolbar_statusHint"
+        text: root.statusHint
+        color: qgcPal.colorBlue
+        fontPointSize: ScreenTools.defaultFontPointSize
         Layout.alignment: Qt.AlignVCenter
     }
 
@@ -171,6 +175,7 @@ RowLayout {
 
         DropPanel {
             id: dropPanel
+            onClosed: destroy()
 
             sourceComponent: Component {
                 ColumnLayout {
@@ -189,9 +194,10 @@ RowLayout {
                     }
 
                     QGCButton {
+                        objectName: "planToolbar_saveAsKmlButton"
                         Layout.fillWidth: true
                         text: qsTr("Save as KML")
-                        enabled: !_syncInProgress && _hasPlanItems
+                        enabled: !_syncInProgress && _missionController.containsItems
 
                         onClicked: {
                             dropPanel.close()
@@ -200,6 +206,7 @@ RowLayout {
                     }
 
                     QGCButton {
+                        objectName: "planToolbar_downloadButton"
                         Layout.fillWidth: true
                         text: qsTr("Download")
                         enabled: !_syncInProgress && !_controllerOffline

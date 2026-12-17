@@ -5,14 +5,24 @@ include("${CMAKE_CURRENT_LIST_DIR}/../SdkState.cmake")
 qgc_test_sandbox(_sandbox sdk-state)
 file(MAKE_DIRECTORY "${_sandbox}/lib/pkgconfig" "${_sandbox}/auto-root")
 
-file(WRITE "${_sandbox}/include/gstreamer-1.0/gst/gstversion.h"
-     "#define GST_VERSION_MAJOR (1)\n#define GST_VERSION_MINOR (24)\n#define GST_VERSION_MICRO (9)\n"
-)
+file(WRITE "${_sandbox}/include/gstreamer-1.0/gst/gstversion.h" "#define GST_VERSION_MAJOR (1)\n#define GST_VERSION_MINOR (24)\n#define GST_VERSION_MICRO (9)\n")
 _qgc_gst_header_version("${_sandbox}/include" _version)
 qgc_test_assert_streq("header version" "1.24.9" "${_version}")
 _qgc_gst_header_version("${_sandbox}/missing" _version)
 qgc_test_assert_streq("no header" "" "${_version}")
 qgc_test_pass("SDK version")
+
+# As FFmpeg 5.1 and later write them: the major version in a header of its own.
+file(WRITE "${_sandbox}/include/libavcodec/version_major.h" "#define LIBAVCODEC_VERSION_MAJOR  61\n")
+file(WRITE "${_sandbox}/include/libavcodec/version.h" "#include \"version_major.h\"\n#define LIBAVCODEC_VERSION_MINOR  19\n#define LIBAVCODEC_VERSION_MICRO 100\n"
+                                                      "#define LIBAVCODEC_VERSION_INT  AV_VERSION_INT(LIBAVCODEC_VERSION_MAJOR, \\\n"
+)
+_qgc_gst_libavcodec_header_version("${_sandbox}/include" _version)
+qgc_test_assert_streq("libavcodec header version" "61.19.100" "${_version}")
+file(REMOVE "${_sandbox}/include/libavcodec/version_major.h")
+_qgc_gst_libavcodec_header_version("${_sandbox}/include" _version)
+qgc_test_assert_streq("libavcodec without its major version" "" "${_version}")
+qgc_test_pass("libavcodec version")
 
 # cmake-lint: disable=C0103
 set(QGC_GST_RESOLVED_PACKAGES
@@ -20,13 +30,9 @@ set(QGC_GST_RESOLVED_PACKAGES
     CACHE INTERNAL ""
 )
 _qgc_gst_record_resolved_sdk("${_sandbox}/auto-root" 1.28.4 TRUE 1.28.4)
-qgc_test_assert_streq("auto-downloaded SDK keeps its packages" "https://example.invalid/sdk.tar.xz|0123"
-                      "$CACHE{QGC_GST_RESOLVED_PACKAGES}"
-)
+qgc_test_assert_streq("auto-downloaded SDK keeps its packages" "https://example.invalid/sdk.tar.xz|0123" "$CACHE{QGC_GST_RESOLVED_PACKAGES}")
 # requested version|user root|expected root|expected auto
-set(_cases "1.28.4|${_sandbox}/user-root|${_sandbox}/user-root|FALSE" "1.28.4||${_sandbox}/auto-root|TRUE"
-           "1.28.5|||FALSE"
-)
+set(_cases "1.28.4|${_sandbox}/user-root|${_sandbox}/user-root|FALSE" "1.28.4||${_sandbox}/auto-root|TRUE" "1.28.5|||FALSE")
 foreach(_case IN LISTS _cases)
     qgc_test_split("${_case}" _requested _user_root _expected_root _expected_auto)
     _qgc_gst_select_sdk_root(_root _auto "${_user_root}" ${_requested})
@@ -45,44 +51,21 @@ qgc_test_assert_streq("SDK version" 1.24.2 "$CACHE{QGC_GST_RESOLVED_SDK_VERSION}
 qgc_test_assert_streq("discovered SDK has no packages" "" "$CACHE{QGC_GST_RESOLVED_PACKAGES}")
 qgc_test_pass("resolved SDK root selection")
 
+# The pkg-config results (PC_GStreamer_ prefix) and compile probes (QGC_GST_HAS_ prefix) of the GStreamer modules.
 set(_stale
-    __pkg_config_checked_PC_GStreamer
-    __pkg_config_arguments_PC_GStreamer_api_video
-    PC_GStreamer_INCLUDE_DIRS
-    pkgcfg_lib_PC_GStreamer_gstreamer-1.0
-    _gst_arm64-v8a_gstreamer_1_0
-    GStreamer_FW_CoreFoundation_LIB
-    "QGC_GST_HAS_VIDEO_ORIENTATION_META_GStreamer::GStreamer"
-    GST_D3D11_LIB
-    QGC_GST_VULKAN_LIB
-    _GST_gst_plugin_scanner_PROG
-    _xcfw_foundation
+    __pkg_config_checked_PC_GStreamer_Core
+    __pkg_config_arguments_PC_GStreamer_Video
+    PC_GStreamer_Core_INCLUDE_DIRS
+    pkgcfg_lib_PC_GStreamer_Core_gstreamer-1.0
+    pkgcfg_lib_PC_GStreamer_plugin_coreelements_gstcoreelements
+    QGC_GST_HAS_DMABUF
+    QGC_GST_HAS_D3D11
 )
-set(_kept __pkg_config_checked_LIBURING PC_LibUSB_FOUND PKG_CONFIG_EXECUTABLE GStreamer_ROOT_DIR QGC_GST_RESOLVED_ROOT)
+set(_kept __pkg_config_checked_LIBURING PC_LibUSB_FOUND PKG_CONFIG_EXECUTABLE GStreamer_ROOT_DIR QGC_GST_RESOLVED_ROOT _xcfw_foundation)
 # User options share the QGC_GST_ / GStreamer_ prefixes and must survive an SDK change.
-set(_gpu_paths
-    DMABUF
-    CUDA
-    GLMEMORY
-    IOSURFACE
-    D3D11
-    D3D12
-    AHARDWAREBUFFER
-    VULKAN
-)
+set(_gpu_paths GPU_PATHS AHARDWAREBUFFER)
 list(TRANSFORM _gpu_paths PREPEND QGC_GST_ENABLE_)
-list(
-    APPEND
-    _kept
-    ${_gpu_paths}
-    QGC_GST_VERSION
-    QGC_GST_CUDA_STUB_DIR
-    QGC_GST_DOWNLOAD_TIMEOUT
-    GStreamer_USE_STATIC_LIBS
-    GStreamer_USE_FRAMEWORK
-    GStreamer_REQUIRE_CHECKSUM
-    GStreamer_DEBUG
-)
+list(APPEND _kept ${_gpu_paths})
 # Returns <var>'s cache value, or "<unset>"; get_property handles names that ${} cannot (e.g. "::").
 function(_qgc_test_cache_value var out_var)
     set(_value "<unset>")

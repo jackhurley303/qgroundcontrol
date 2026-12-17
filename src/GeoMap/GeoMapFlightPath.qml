@@ -99,6 +99,7 @@ GeoMapItem {
                     property color pathColor: root.lineColor
                     // Required by flightpath.frag; the trail never highlights
                     property color highlightColor: root.lineColor
+                    property real pathOpacity: 1.0
                     // Ramps in as the terrain flattens, effectively disabling
                     // depth testing in 2D mode (see flightpath.vert)
                     property real depthPull: root.scene ? 0.5 * (1.0 - root.scene.terrainScale) : 0.0
@@ -117,6 +118,7 @@ GeoMapItem {
                 function onPointAdded(coordinate) { pathGeometry.appendPoint(coordinate) }
                 function onUpdateLastPoint(coordinate) { pathGeometry.updateLastPoint(coordinate) }
                 function onPointsCleared() { pathGeometry.clearPath() }
+                function onPointsBulkLoaded() { root._reloadPath() }
             }
         }
     }

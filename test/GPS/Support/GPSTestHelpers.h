@@ -10,11 +10,21 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <QtPositioning/QGeoPositionInfoSource>
+#include <QtTest/QTest>
 
 #include "GPSCorrectionManager.h"
 #include "LogManager.h"
 #include "MAVLinkLib.h"
 #include "MonotonicClock.h"
+#include "PositionManager.h"
+#include "RTCMMessageCount.h"
+#include "development/mavlink_msg_gnss_integrity.h"
+
+/// Found by QCOMPARE through argument-dependent lookup when two message lists differ.
+inline char* toString(const RTCMMessageCount& message)
+{
+    return QTest::toString(QStringLiteral("RTCM %1, count %2, interval %3 s").arg(message.messageId).arg(message.count).arg(message.intervalSeconds, 0, 'g', 15));
+}
 
 /// Fakes and helpers the GPS suites, and the vehicle, FollowMe and RemoteID suites, share.
 namespace GPSTest {
@@ -62,6 +72,43 @@ public:
     std::function<void()> onStop;
 };
 
+/// Pin a test source for one scope, then release it and restore the previous selection mode.
+/// The manager and source must outlive the binding. Use an unoccupied source role.
+class ScopedPositionSource
+{
+    Q_DISABLE_COPY_MOVE(ScopedPositionSource)
+
+public:
+    ScopedPositionSource(PositionManager& manager, PositionSource& device, GPSAltitudeDatum datum = GPSAltitudeDatum::Unknown)
+        : _manager(manager)
+    {
+        _manager.setConfiguration({.sourceMode = PositionManager::SourceMode::InternalOnly, .receiver = _saved.receiver});
+        _manager.setInternalPositionSource(&device, PositionManager::SourceStatus::WaitingForFix, false, datum);
+    }
+
+    ScopedPositionSource(PositionManager& manager, GPSSourceHealth& receiver, quint64 sessionId = 0, PositionManager::Receiver role = PositionManager::Receiver::Rtk)
+        : _manager(manager)
+    {
+        _manager.setConfiguration({.sourceMode = PositionManager::SourceMode::ReceiverOnly, .receiver = role});
+        _registration = _manager.registerReceiver(&receiver, sessionId, role);
+    }
+
+    ~ScopedPositionSource()
+    {
+        if (_registration) {
+            _registration.reset();
+        } else {
+            _manager.setInternalPositionSource(nullptr, PositionManager::SourceStatus::NoSource);
+        }
+        _manager.setConfiguration(_saved);
+    }
+
+private:
+    PositionManager& _manager;
+    const PositionManager::Configuration _saved = _manager.configuration();
+    GPSPositionSourceRegistration _registration;
+};
+
 /// Delivers the queued signals and invocations already posted on this thread, without running the event loop.
 inline void deliverQueuedCalls()
 {
@@ -79,6 +126,30 @@ inline QStringList debugMessages(const QString& category)
         }
     }
     return messages;
+}
+
+struct GNSSIntegrityFields
+{
+    uint8_t id = 0;
+    uint8_t authentication = 0;
+    uint8_t jamming = 0;
+    uint8_t spoofing = 0;
+    uint32_t systemErrors = 0;
+    uint8_t correctionsQuality = 0;
+};
+
+inline mavlink_message_t gnssIntegrityMessage(const GNSSIntegrityFields& fields)
+{
+    mavlink_gnss_integrity_t report{};
+    report.id = fields.id;
+    report.authentication_state = fields.authentication;
+    report.jamming_state = fields.jamming;
+    report.spoofing_state = fields.spoofing;
+    report.system_errors = fields.systemErrors;
+    report.corrections_quality = fields.correctionsQuality;
+    mavlink_message_t message{};
+    mavlink_msg_gnss_integrity_encode(1, 1, &message, &report);
+    return message;
 }
 
 /// GPS_RAW_INT and GPS2_RAW fields; unset fields are zero, as in a default-initialized message.
@@ -104,9 +175,7 @@ enum class GPSReceiverIndex
     Secondary,
 };
 
-inline mavlink_message_t gpsRawMessage(const GPSRawFields& fields,
-                                       GPSReceiverIndex receiver = GPSReceiverIndex::Primary, uint8_t systemId = 1,
-                                       uint8_t componentId = 1)
+inline mavlink_message_t gpsRawMessage(const GPSRawFields& fields, GPSReceiverIndex receiver = GPSReceiverIndex::Primary, uint8_t systemId = 1, uint8_t componentId = 1)
 {
     const auto fill = [&fields](auto& raw) {
         raw.time_usec = fields.timeUsec;
@@ -135,14 +204,14 @@ inline mavlink_message_t gpsRawMessage(const GPSRawFields& fields,
     return message;
 }
 
-/// Collects the frames @a corrections sends to vehicles; test frames fit one GPS_RTCM_DATA packet.
-inline void captureVehicleFrames(GPSCorrectionManager& corrections, QList<QByteArray>& frames)
+/// Capture individual GPS_RTCM_DATA payloads, including empty terminators.
+inline void captureVehiclePackets(GPSCorrectionManager& corrections, QList<QByteArray>& packets)
 {
-    corrections.rtcmMavlink()->setOutputProvider([&frames]() {
-        return QList<RTCMMAVLink::Output>{[&frames](const GPSRTCMPacket& packet) {
-            frames.append(packet.data);
+    corrections.rtcmMavlink()->setOutputProvider([&packets]() {
+        return QList<RTCMMAVLink::Output>{{.send = [&packets](const GPSRTCMPacket& packet) {
+            packets.append(packet.data);
             return true;
-        }};
+        }}};
     });
 }
 

@@ -89,6 +89,12 @@ function(qgc_add_plugin PLUGIN_NAME)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/plugins"
     )
 
+    # As qgc_configure_target() does: moc must not wait for the static libraries the plugin links
+    if(QGC_AUTOGEN_TARGET_DEPENDS)
+        set_property(TARGET ${PLUGIN_NAME} PROPERTY AUTOGEN_ORIGIN_DEPENDS OFF)
+        set_property(TARGET ${PLUGIN_NAME} APPEND PROPERTY AUTOGEN_TARGET_DEPENDS ${QGC_AUTOGEN_TARGET_DEPENDS})
+    endif()
+
     # Link only the published SDK + stock Qt. D2's include-boundary enforcement
     # is the build itself — with no src/ path on the include list, a plugin
     # reaching for a QGC internal fails to compile, not just to link.

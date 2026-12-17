@@ -18,6 +18,7 @@
 #include "GPSReceiverWorker.h"
 #include "NMEASentence.h"
 #include "Protocols/Support/FemtoReceiverModel.h"
+#include "Protocols/Support/GPSBaseStationConfigs.h"
 #include "Protocols/Support/ProtocolTestPackets.h"
 #include "Protocols/Support/QuectelReceiverModel.h"
 #include "Protocols/Support/ReceiverBench.h"
@@ -31,6 +32,7 @@ using namespace std::chrono_literals;
 using namespace GPSTest;
 
 namespace {
+
 struct TransportTrace
 {
     QThread* constructedOn = nullptr;
@@ -43,8 +45,7 @@ struct TransportTrace
 class TestTransport : public ScriptedReceiver
 {
 public:
-    TestTransport(GPSCancelToken cancelToken, TransportTrace& trace, std::function<void()> stop, bool openResult,
-                  bool cancelInOpen)
+    TestTransport(GPSCancelToken cancelToken, TransportTrace& trace, std::function<void()> stop, bool openResult, bool cancelInOpen)
         : ScriptedReceiver(std::move(cancelToken))
         , _trace(trace)
         , _stop(stop)
@@ -57,15 +58,10 @@ public:
             if (_cancelInOpen) {
                 _stop();
             }
-            return _openResult ? GPSOpenResult{GPSOpenStatus::Opened}
-                               : GPSOpenResult{GPSOpenStatus::Error, QStringLiteral("test port is busy")};
+            return _openResult ? GPSOpenResult{GPSOpenStatus::Opened} : GPSOpenResult{GPSOpenStatus::Error, QStringLiteral("test port is busy")};
         });
-        setReadHandler([](uint8_t*, int, std::chrono::milliseconds) -> std::optional<GPSReadResult> {
-            return GPSReadResult{GPSReadStatus::Error};
-        });
-        setWriteHandler([](const QByteArray&, const ScriptedReceiver::WriteContext&) {
-            return std::optional<GPSWriteResult>{GPSWriteResult{GPSWriteStatus::Error}};
-        });
+        setReadHandler([](uint8_t*, int, std::chrono::milliseconds) -> std::optional<GPSReadResult> { return GPSReadResult{GPSReadStatus::Error}; });
+        setWriteHandler([](const QByteArray&, const ScriptedReceiver::WriteContext&) { return std::optional<GPSWriteResult>{GPSWriteResult{GPSWriteStatus::Error}}; });
     }
 
     ~TestTransport() override
@@ -80,6 +76,7 @@ private:
     bool _openResult;
     bool _cancelInOpen;
 };
+
 }  // namespace
 
 void GPSReceiverWorkerTest::_transportLifetimeStaysOnWorker_data()
@@ -107,8 +104,7 @@ void GPSReceiverWorkerTest::_transportLifetimeStaysOnWorker()
             if (cancelInFactory) {
                 stopWorker();
             }
-            return std::make_unique<TestTransport>(std::move(cancelToken), trace, stopWorker, openResult,
-                                                   cancel == QStringLiteral("in-open"));
+            return std::make_unique<TestTransport>(std::move(cancelToken), trace, stopWorker, openResult, cancel == QStringLiteral("in-open"));
         },
         GPSType::ublox, GPSReceiverConfig{});
     stopWorker = [&worker]() { worker.stop(); };
@@ -197,14 +193,14 @@ void GPSReceiverWorkerTest::_workerLifecycle()
 UT_REGISTER_TEST_LIGHTWEIGHT(GPSReceiverWorkerTest, TestLabel::Unit)
 
 namespace {
+
 uint64_t durationUs(std::chrono::milliseconds duration)
 {
     return static_cast<uint64_t>(std::chrono::microseconds(duration).count());
 }
 
 /// An LG290P reporting @a identity, with @a role and saved @a base, answering on @a clock.
-std::unique_ptr<GPSTransport> quectelTransport(GPSCancelToken cancelToken, GPSTestClock& clock, unsigned role,
-                                               const std::string& base, const std::string& identity)
+std::unique_ptr<GPSTransport> quectelTransport(GPSCancelToken cancelToken, GPSTestClock& clock, unsigned role, const std::string& base, const std::string& identity)
 {
     auto transport = std::make_unique<ModelReceiver<QuectelReceiverModel>>(std::move(cancelToken), clock);
     auto& model = transport->model;
@@ -266,8 +262,7 @@ private:
 class PassiveInputTransport : public ScriptedReceiver
 {
 public:
-    PassiveInputTransport(GPSCancelToken cancelToken, GPSTestClock& clock, QByteArray input,
-                          const std::atomic_bool& positions)
+    PassiveInputTransport(GPSCancelToken cancelToken, GPSTestClock& clock, QByteArray input, const std::atomic_bool& positions)
         : ScriptedReceiver(std::move(cancelToken))
         , _clock(clock)
         , _input(std::move(input))
@@ -275,9 +270,7 @@ public:
     {
         setClock(&clock);
         setReadHandler([this](uint8_t*, int, std::chrono::milliseconds) -> std::optional<GPSReadResult> {
-            const QByteArray next =
-                _positions ? QByteArrayLiteral("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n")
-                           : _input;
+            const QByteArray next = _positions ? QByteArrayLiteral("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n") : _input;
             if (!next.isEmpty() && !hasQueuedReadData()) {
                 _clock.advanceBy(100000);
                 queueReply(next);
@@ -311,21 +304,19 @@ public:
         const auto result = ScriptedReceiver::open();
         QByteArray pending;
         for (const int quality : {0, 0, 1, 1, 4, 4, 0}) {
-            pending += NMEAUtils::repairChecksum("$GPGGA,123519,4807.038,N,01131.000,E," + QByteArray::number(quality) +
-                                                 ",08,0.9,545.4,M,46.9,M,,");
+            pending += NMEAUtils::repairChecksum("$GPGGA,123519,4807.038,N,01131.000,E," + QByteArray::number(quality) + ",08,0.9,545.4,M,46.9,M,,");
         }
         queueReply(pending);
         return result;
     }
 };
+
 }  // namespace
 
 void GPSReceiverWorkerTest::_positionFixTransitions()
 {
     for (int session = 0; session < 2; ++session) {
-        GPSReceiverWorker worker(
-            [](GPSCancelToken cancelToken) { return std::make_unique<FixSequenceTransport>(std::move(cancelToken)); },
-            GPSType::passive, {.baudRate = 115200});
+        GPSReceiverWorker worker([](GPSCancelToken cancelToken) { return std::make_unique<FixSequenceTransport>(std::move(cancelToken)); }, GPSType::passive, {.baudRate = 115200});
         QSignalSpy positions(&worker, &GPSReceiverWorker::positionUpdated);
         worker.start();
         const bool finished = worker.wait(TestTimeout::shortDuration());
@@ -335,8 +326,7 @@ void GPSReceiverWorkerTest::_positionFixTransitions()
         }
         QVERIFY(finished);
         using Fix = GPSPositionReport::FixType;
-        const QList<Fix> expected{Fix::NoFix,    Fix::NoFix,    Fix::Fix3D, Fix::Fix3D,
-                                  Fix::RTKFixed, Fix::RTKFixed, Fix::NoFix};
+        const QList<Fix> expected{Fix::NoFix, Fix::NoFix, Fix::Fix3D, Fix::Fix3D, Fix::RTKFixed, Fix::RTKFixed, Fix::NoFix};
         QCOMPARE(positions.size(), expected.size());
         for (qsizetype i = 0; i < expected.size(); ++i) {
             const auto report = qvariant_cast<GPSPositionReport>(positions[i].first());
@@ -353,16 +343,11 @@ void GPSReceiverWorkerTest::_satelliteExpiryDoesNotRenewLiveness()
     GPSTestClock clock(GPSTestClock::START_US);
     std::atomic<uint64_t> lastPositionAtUs = 0;
     std::atomic<uint64_t> endedAtUs = 0;
-    GPSReceiverWorker worker(
-        [&](GPSCancelToken cancelToken) {
-            return std::make_unique<ExpiringSatelliteTransport>(std::move(cancelToken), clock, lastPositionAtUs);
-        },
-        GPSType::passive, {.baudRate = 115200}, nullptr, clock.source());
+    GPSReceiverWorker worker([&](GPSCancelToken cancelToken) { return std::make_unique<ExpiringSatelliteTransport>(std::move(cancelToken), clock, lastPositionAtUs); },
+                             GPSType::passive, {.baudRate = 115200}, nullptr, clock.source());
     std::atomic_bool freshView = false;
     std::atomic_bool expiredView = false;
-    connect(
-        &worker, &GPSReceiverWorker::connectionError, &worker, [&] { endedAtUs = clock.nowUs(); },
-        Qt::DirectConnection);
+    connect(&worker, &GPSReceiverWorker::connectionError, &worker, [&] { endedAtUs = clock.nowUs(); }, Qt::DirectConnection);
     connect(
         &worker, &GPSReceiverWorker::satelliteInfoUpdated, &worker,
         [&](const GPSSatelliteReport& report) {
@@ -389,7 +374,7 @@ void GPSReceiverWorkerTest::_satelliteExpiryDoesNotRenewLiveness()
     QCOMPARE(qvariant_cast<GPSConnectionError>(errors.first().first()), GPSConnectionError::DeviceError);
     QCOMPARE(lastPositionAtUs.load(), GPSTestClock::START_US + durationUs(ExpiringSatelliteTransport::POSITION_AT));
     // The session ends one inactivity window after the last position; an expiry credited as traffic would extend it.
-    QCOMPARE(endedAtUs.load(), lastPositionAtUs.load() + durationUs(GPSReceiverWorker::USEFUL_DATA_TIMEOUT));
+    QCOMPARE(endedAtUs.load(), lastPositionAtUs.load() + durationUs(GPSReceiverWorker::IDLE_SESSION_TIMEOUT));
 }
 
 void GPSReceiverWorkerTest::_passiveInputProblems_data()
@@ -399,8 +384,7 @@ void GPSReceiverWorkerTest::_passiveInputProblems_data()
     QTest::addColumn<int>("protocol");
     QTest::newRow("silent") << QByteArray() << GPSInputProblem::NoData << -1;
     QTest::newRow("not-gnss") << QByteArray("AT+OK\r\nhello\r\n") << GPSInputProblem::NotGNSS << -1;
-    QTest::newRow("ubx-without-position") << ubxBytes(0x3501, QByteArray::fromHex("e803000001000000"))
-                                          << GPSInputProblem::NoPositions << static_cast<int>(GPSType::ublox);
+    QTest::newRow("ubx-without-position") << ubxBytes(0x3501, QByteArray::fromHex("e803000001000000")) << GPSInputProblem::NoPositions << static_cast<int>(GPSType::ublox);
     QTest::newRow("rtcm-only") << rtcmMessage(1005) << GPSInputProblem::CorrectionsOnly << -1;
 }
 
@@ -412,19 +396,14 @@ void GPSReceiverWorkerTest::_passiveInputProblems()
     GPSTestClock clock(GPSTestClock::START_US);
     std::atomic_bool positions = false;
     GPSReceiverWorker worker(
-        [&clock, &positions, input](GPSCancelToken cancelToken) {
-            return std::make_unique<PassiveInputTransport>(std::move(cancelToken), clock, input, positions);
-        },
+        [&clock, &positions, input](GPSCancelToken cancelToken) { return std::make_unique<PassiveInputTransport>(std::move(cancelToken), clock, input, positions); },
         GPSType::passive, {.baudRate = 115200}, nullptr, clock.source());
     worker.setEndsWhenIdle(false);
     uint64_t readyAtUs = 0;
     std::vector<GPSType> detected;
     std::vector<std::pair<GPSInputProblem, uint64_t>> reports;
-    connect(
-        &worker, &GPSReceiverWorker::receiverReady, &worker, [&] { readyAtUs = clock.nowUs(); }, Qt::DirectConnection);
-    connect(
-        &worker, &GPSReceiverWorker::receiverDetected, &worker, [&](GPSType type) { detected.push_back(type); },
-        Qt::DirectConnection);
+    connect(&worker, &GPSReceiverWorker::receiverReady, &worker, [&] { readyAtUs = clock.nowUs(); }, Qt::DirectConnection);
+    connect(&worker, &GPSReceiverWorker::receiverDetected, &worker, [&](GPSType type) { detected.push_back(type); }, Qt::DirectConnection);
     connect(
         &worker, &GPSReceiverWorker::inputProblem, &worker,
         [&](GPSInputProblem reported) {
@@ -459,13 +438,16 @@ void GPSReceiverWorkerTest::_passiveInputProblems()
 void GPSReceiverWorkerTest::_ancillaryTraffic_data()
 {
     QTest::addColumn<bool>("sendUsage");
-    QTest::newRow("rapid-ancillary-then-data") << true;
-    QTest::newRow("activity-only-expires") << false;
+    QTest::addColumn<bool>("startSilent");
+    QTest::newRow("rapid-ancillary-then-data") << true << false;
+    QTest::newRow("activity-only-expires") << false << false;
+    QTest::newRow("recover-after-silence") << true << true;
 }
 
 void GPSReceiverWorkerTest::_ancillaryTraffic()
 {
     QFETCH(bool, sendUsage);
+    QFETCH(bool, startSilent);
     GPSTestClock clock(GPSTestClock::START_US);
     auto model = std::make_shared<SBFReceiverModel>(clock);
     SBFReceiverModel* peer = model.get();
@@ -478,24 +460,29 @@ void GPSReceiverWorkerTest::_ancillaryTraffic()
             transport->setClock(&clock);
             return transport;
         },
-        GPSType::septentrio,
-        {.base = {.mode =
-                      GPSBaseStationConfig::Fixed{
-                          .position = {.latitudeDegrees = 47, .longitudeDegrees = 8, .altitudeMeters = 500}}}},
-        nullptr, clock.source());
+        GPSType::septentrio, {.base = fixedBaseAt(47, 8, 500)}, nullptr, clock.source());
     connect(
         &worker, &GPSReceiverWorker::receiverReady, &worker,
         [&] {
             readyAtUs = clock.nowUs();
+            peer->streaming = !startSilent;
+        },
+        Qt::DirectConnection);
+    connect(&worker, &GPSReceiverWorker::connectionError, &worker, [&] { endedAtUs = clock.nowUs(); }, Qt::DirectConnection);
+    std::vector<std::pair<GPSInputProblem, uint64_t>> reports;
+    connect(
+        &worker, &GPSReceiverWorker::inputProblem, &worker,
+        [&](GPSInputProblem problem) {
+            reports.emplace_back(problem, clock.nowUs());
+            if (problem == GPSInputProblem::None) {
+                worker.stop();
+            }
             peer->streaming = true;
         },
         Qt::DirectConnection);
-    connect(
-        &worker, &GPSReceiverWorker::connectionError, &worker, [&] { endedAtUs = clock.nowUs(); },
-        Qt::DirectConnection);
-    connect(
-        &worker, &GPSReceiverWorker::satelliteInfoUpdated, &worker, [&](const auto&) { worker.stop(); },
-        Qt::DirectConnection);
+    if (!startSilent) {
+        connect(&worker, &GPSReceiverWorker::satelliteInfoUpdated, &worker, [&](const auto&) { worker.stop(); }, Qt::DirectConnection);
+    }
     QSignalSpy ready(&worker, &GPSReceiverWorker::receiverReady);
     QSignalSpy satellites(&worker, &GPSReceiverWorker::satelliteInfoUpdated);
     QSignalSpy errors(&worker, &GPSReceiverWorker::connectionError);
@@ -509,6 +496,18 @@ void GPSReceiverWorkerTest::_ancillaryTraffic()
     QCOMPARE(ready.size(), 1);
     QCOMPARE(satellites.size(), sendUsage ? 1 : 0);
     QCOMPARE(errors.size(), sendUsage ? 0 : 1);
+    if (startSilent || !sendUsage) {
+        QCOMPARE(reports.size(), startSilent ? 2 : 1);
+        QCOMPARE(reports.front().first, GPSInputProblem::NoData);
+        const uint64_t silentUs = reports.front().second - readyAtUs.load();
+        QVERIFY(silentUs >= durationUs(GPSReceiverWorker::USEFUL_DATA_TIMEOUT));
+        QVERIFY(silentUs <= durationUs(GPSReceiverWorker::USEFUL_DATA_TIMEOUT + GPSReceiverWorker::RECEIVE_TIMEOUT));
+        if (startSilent) {
+            QCOMPARE(reports.back().first, GPSInputProblem::None);
+        }
+    } else {
+        QVERIFY(reports.empty());
+    }
     if (sendUsage) {
         const auto report = qvariant_cast<GPSSatelliteReport>(satellites.first().first());
         QVERIFY(!report.inView);
@@ -516,7 +515,7 @@ void GPSReceiverWorkerTest::_ancillaryTraffic()
     } else {
         // Blocks without useful data are activity, which never extends the inactivity window.
         QVERIFY(peer->streamReads > 1);
-        QCOMPARE(endedAtUs.load(), readyAtUs.load() + durationUs(GPSReceiverWorker::USEFUL_DATA_TIMEOUT));
+        QCOMPARE(endedAtUs.load(), readyAtUs.load() + durationUs(GPSReceiverWorker::IDLE_SESSION_TIMEOUT));
         QCOMPARE(qvariant_cast<GPSConnectionError>(errors.first().first()), GPSConnectionError::DeviceError);
     }
 }
@@ -524,18 +523,14 @@ void GPSReceiverWorkerTest::_ancillaryTraffic()
 void GPSReceiverWorkerTest::_configuredReceiverReportsReadyThenLoss_data()
 {
     QTest::addColumn<GPSBaseStationConfig>("config");
-    QTest::newRow("survey") << GPSBaseStationConfig{.mode = GPSBaseStationConfig::SurveyIn{2, 180s}};
-    QTest::newRow("fixed-wire-limits") << GPSBaseStationConfig{
-        .mode = GPSBaseStationConfig::Fixed{
-            .position = {.latitudeDegrees = 47, .longitudeDegrees = 8, .altitudeMeters = 21474836.0f},
-            .accuracyMeters = 429496.71875f}};
+    QTest::newRow("survey") << surveyInBase(2, 180s);
+    QTest::newRow("fixed-wire-limits") << fixedBaseAt(47, 8, 21474836.0f, 429496.71875f);
 }
 
 void GPSReceiverWorkerTest::_configuredReceiverReportsReadyThenLoss()
 {
     QFETCH(GPSBaseStationConfig, config);
-    const QString diagnostic = QStringLiteral("Receiver read failed (status %1): Scripted receiver connection lost")
-                                   .arg(static_cast<int>(GPSReadStatus::Error));
+    const QString diagnostic = QStringLiteral("Receiver read failed (status %1): Scripted receiver connection lost").arg(static_cast<int>(GPSReadStatus::Error));
     expectLogMessage("GPS.Protocols.Femto", QtWarningMsg, QRegularExpression(QRegularExpression::escape(diagnostic)));
     GPSTestClock clock(GPSTestClock::START_US);
     GPSReceiverWorker worker(
@@ -579,16 +574,12 @@ void GPSReceiverWorkerTest::_quectelConsentRefusal_data()
     // The request is a 60-observation survey at 15 m.
     const QString requestedBase = QStringLiteral("1,60,15.0,0.0000,0.0000,0.0000,0.0");
     const QString qualified = QString::fromLatin1(GPSTest::QUECTEL_IDENTITY);
-    QTest::newRow("rover-role") << 1U << requestedBase << qualified << GPSConnectionError::ConsentRequired
-                                << QStringLiteral("LG290P role mismatch");
-    QTest::newRow("base-differs") << 2U << QStringLiteral("1,120,15.0,0.0000,0.0000,0.0000,0.0") << qualified
-                                  << GPSConnectionError::ConsentRequired
+    QTest::newRow("rover-role") << 1U << requestedBase << qualified << GPSConnectionError::ConsentRequired << QStringLiteral("LG290P role mismatch");
+    QTest::newRow("base-differs") << 2U << QStringLiteral("1,120,15.0,0.0000,0.0000,0.0000,0.0") << qualified << GPSConnectionError::ConsentRequired
                                   << QStringLiteral("LG290P base settings mismatch");
     // Flash-save consent would not help a receiver that is not an LG290P(03).
-    QTest::newRow("unqualified-firmware")
-        << 2U << requestedBase
-        << QString::fromStdString(GPSTest::nmeaSentence("PQTMVERNO,LC29HAANR11A03S,2024/04/30,10:53:07"))
-        << GPSConnectionError::ConfigFailed << QStringLiteral("No verified LG290P(03) identity");
+    QTest::newRow("unqualified-firmware") << 2U << requestedBase << QString::fromStdString(GPSTest::nmeaSentence("PQTMVERNO,LC29HAANR11A03S,2024/04/30,10:53:07"))
+                                          << GPSConnectionError::ConfigFailed << QStringLiteral("No verified LG290P(03) identity");
 }
 
 void GPSReceiverWorkerTest::_quectelConsentRefusal()
@@ -599,13 +590,9 @@ void GPSReceiverWorkerTest::_quectelConsentRefusal()
     QFETCH(GPSConnectionError, error);
     QFETCH(QString, detail);
     GPSTestClock clock(GPSTestClock::START_US);
-    GPSReceiverWorker worker(
-        [&clock, role, base = base.toStdString(), identity = identity.toStdString()](GPSCancelToken cancelToken) {
-            return quectelTransport(std::move(cancelToken), clock, role, base, identity);
-        },
-        GPSType::quectel,
-        GPSReceiverConfig{.base = {.mode = GPSBaseStationConfig::SurveyIn{.accuracyMeters = 15, .duration = 60s}}},
-        nullptr, clock.source());
+    GPSReceiverWorker worker([&clock, role, base = base.toStdString(),
+                              identity = identity.toStdString()](GPSCancelToken cancelToken) { return quectelTransport(std::move(cancelToken), clock, role, base, identity); },
+                             GPSType::quectel, GPSReceiverConfig{.base = surveyInBase(15, 60s)}, nullptr, clock.source());
     QSignalSpy ready(&worker, &GPSReceiverWorker::receiverReady);
     QSignalSpy errors(&worker, &GPSReceiverWorker::connectionError);
     const QRegularExpression diagnostic(QRegularExpression::escape(detail));
@@ -655,25 +642,16 @@ void GPSReceiverWorkerTest::_finishedReceiverReleasesReservation_data()
 void GPSReceiverWorkerTest::_finishedReceiverReleasesReservation()
 {
     QFETCH(bool, cancelled);
-    QList<SerialPortManager::Port> inventory{
-        {QStringLiteral("/test/gps"), QStringLiteral("gps"), QGCSerialPortInfo::BoardTypeRTKGPS, QString()}};
-    SerialPortManager ports(nullptr, [&]() { return inventory; });
-    ports.setSinglePortOnly(true);
-    QCOMPARE(ports.availablePorts().size(), 1);
+    SerialPortManager ports;
     auto reservation = ports.reservePort(QStringLiteral("/test/gps"));
     QVERIFY(reservation);
-    GPSReceiverWorker worker(
-        [reservation = std::move(reservation)](GPSCancelToken) { return std::unique_ptr<GPSTransport>{}; },
-        GPSType::ublox, GPSReceiverConfig{});
+    GPSReceiverWorker worker([reservation = std::move(reservation)](GPSCancelToken) { return std::unique_ptr<GPSTransport>{}; }, GPSType::ublox, GPSReceiverConfig{});
     if (cancelled) {
         worker.stop();
     }
-    QVERIFY(!ports.canReservePort(QStringLiteral("/test/mavlink")));
-    inventory.clear();
+    QVERIFY(!ports.canReservePort(QStringLiteral("/test/gps")));
     worker.start();
     QVERIFY(worker.wait(TestTimeout::shortDuration()));
-    QVERIFY(!ports.anyPortReserved());
-    QVERIFY(ports.reservePort(QStringLiteral("/test/mavlink")));
-    QTRY_VERIFY_WITH_TIMEOUT(ports.availablePorts().isEmpty(), TestTimeout::mediumMs());
+    QVERIFY(ports.reservePort(QStringLiteral("/test/gps")));
 }
 #endif

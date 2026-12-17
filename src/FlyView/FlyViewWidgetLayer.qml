@@ -1,12 +1,5 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Dialogs
-import QtQuick.Layouts
-
-import QtLocation
-import QtPositioning
 import QtQuick.Window
-import QtQml.Models
 
 import QGroundControl
 import QGroundControl.Controls
@@ -165,7 +158,7 @@ Item {
         property bool coversMap: geoMapControls.visible || (mapScale.visible && mapScale.opacity > 0)
 
         // Google Earth-style camera controls, GeoMap engine only
-        FlyViewGeoMapControls {
+        GeoMapControls {
             id:      geoMapControls
             geoMap:  mapControl && mapControl.geoMap ? mapControl.geoMap : null
             visible: !!geoMap && !ScreenTools.isTinyScreen && QGCViewer3DManager.displayMode !== QGCViewer3DManager.View3D && mapControl.pipState.state === mapControl.pipState.fullState

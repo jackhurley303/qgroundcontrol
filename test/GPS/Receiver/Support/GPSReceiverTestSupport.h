@@ -8,7 +8,9 @@
 
 #include "GPSReceiver.h"
 #include "GPSReceiverFactGroup.h"
+#include "Protocols/Support/GPSBaseStationConfigs.h"
 #include "Receiver/Support/ScriptedReceiverWorker.h"
+#include "Support/RTKTestSites.h"
 #ifndef QGC_NO_SERIAL_LINK
 #include "SerialPortManager.h"
 #endif
@@ -16,6 +18,7 @@
 /// Receiver configurations, a receiver whose worker is scripted, and the serial devices it sees, shared by the receiver
 /// suites.
 namespace GPSTest {
+
 inline GPSPositionReport fixReport(GPSFixQuality fixType)
 {
     GPSPositionReport report;
@@ -26,15 +29,13 @@ inline GPSPositionReport fixReport(GPSFixQuality fixType)
 /// The descriptor ID of the passive family, which the settings select by role rather than by manufacturer.
 inline const int kPassiveManufacturer = gpsReceiverManufacturerForType(GPSType::passive);
 
-inline GPSReceiver::Configuration receiverConfiguration(
-    int manufacturer = gpsReceiverManufacturerForType(GPSType::ublox))
+inline GPSReceiver::Configuration receiverConfiguration(int manufacturer = gpsReceiverManufacturerForType(GPSType::ublox))
 {
     // The settings' defaults.
     GPSReceiver::Configuration configuration;
     configuration.udpPort = 14401;
     configuration.serialBaudRate = 115200;
-    configuration.base.mode =
-        GPSBaseStationConfig::SurveyIn{.accuracyMeters = 2., .duration = std::chrono::seconds{180}};
+    configuration.base = surveyInBase(2, std::chrono::seconds{180});
     if (manufacturer == kPassiveManufacturer) {
         configuration.receiverRole = RTKSettings::Passive;
     } else {
@@ -64,9 +65,9 @@ inline bool connectOverTcp(GPSReceiver& receiver, GPSReceiver::Configuration con
 /// Real workers whose transports come from @a transportFactory instead of the connection's address.
 inline GPSReceiver::WorkerFactory workerFactory(GPSReceiverWorker::TransportFactory transportFactory)
 {
-    return
-        [transportFactory](GPSReceiverWorker::TransportFactory, GPSType type, const GPSReceiverConfig& config,
-                           QObject* parent) { return new GPSReceiverWorker(transportFactory, type, config, parent); };
+    return [transportFactory](GPSReceiverWorker::TransportFactory, GPSType type, const GPSReceiverConfig& config, QObject* parent) {
+        return new GPSReceiverWorker(transportFactory, type, config, parent);
+    };
 }
 
 /// The receiver's solution as its status Facts hold it: fix, satellite counts, and integrity states.
@@ -95,13 +96,14 @@ inline Solution solution(GPSReceiverFactGroup& facts)
 /// Found by QCOMPARE through argument-dependent lookup.
 inline char* toString(const Solution& solution)
 {
-    return QTest::toString(QStringLiteral("fix %1, satellites %2/%3, jamming %4, spoofing %5, antenna %6")
-                               .arg(static_cast<int>(solution.fixType))
-                               .arg(solution.used)
-                               .arg(solution.inView)
-                               .arg(solution.jamming)
-                               .arg(solution.spoofing)
-                               .arg(solution.antenna));
+    return QTest::toString(
+        QStringLiteral("fix %1, satellites %2/%3, jamming %4, spoofing %5, antenna %6")
+            .arg(static_cast<int>(solution.fixType))
+            .arg(solution.used)
+            .arg(solution.inView)
+            .arg(solution.jamming)
+            .arg(solution.spoofing)
+            .arg(solution.antenna));
 }
 
 #ifndef QGC_NO_SERIAL_LINK
@@ -118,6 +120,15 @@ inline GPSReceiver::Configuration serialConfiguration(int manufacturer, const QS
 inline SerialPortManager::Port serialPort(const QString& location)
 {
     return {.systemLocation = location, .portName = location.section(u'/', -1), .boardName = {}};
+}
+
+/// A USB serial port as Android lists it once the user has let QGC open its device: its system location is another
+/// one each time the device is attached, and its stable name stays.
+inline SerialPortManager::Port usbPort(const QString& location, const QString& stableName)
+{
+    SerialPortManager::Port port = serialPort(location);
+    port.stableName = stableName;
+    return port;
 }
 
 /// A device whose USB identity is a known RTK receiver, which discovery may connect.
@@ -153,8 +164,7 @@ struct TestSerialPorts
 
 struct ScriptedGPSReceiver
 {
-    explicit ScriptedGPSReceiver(RuntimeScheduler* scheduler = nullptr,
-                                 const GPSReceiver::Dependencies& dependencies = {})
+    explicit ScriptedGPSReceiver(RuntimeScheduler* scheduler = nullptr, const GPSReceiver::Dependencies& dependencies = {})
         : receiver(nullptr, scheduler, dependencies)
     {
         receiver.setWorkerFactory(workers.workerFactory());
@@ -163,4 +173,5 @@ struct ScriptedGPSReceiver
     GPSReceiver receiver;
     ScriptedReceiverWorkerFactory workers;
 };
+
 }  // namespace GPSTest

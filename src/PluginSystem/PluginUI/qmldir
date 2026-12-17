@@ -59,10 +59,14 @@ singleton ScreenTools 1.0 ../Controls/ScreenTools.qml
 # resolvability only; freezing a core controller's QML surface is not a
 # commitment the host can credibly keep.
 # ---------------------------------------------------------------------------
-FlightMap 1.0 ../FlightMap/FlightMap.qml
+GeoMap 1.0 ../GeoMap/GeoMap.qml
+GeoMapView 1.0 ../GeoMap/GeoMapView.qml
+GeoMapPathRibbon 1.0 ../GeoMap/GeoMapPathRibbon.qml
+GeoMapPin 1.0 ../GeoMap/GeoMapPin.qml
+GeoMapMissionLabel 1.0 ../GeoMap/GeoMapMissionLabel.qml
+GeoMapMissionItems 1.0 ../GeoMap/GeoMapMissionItems.qml
+GeoMapMissionPath 1.0 ../GeoMap/GeoMapMissionPath.qml
+GeoMapMissionDirectionArrows 1.0 ../GeoMap/GeoMapMissionDirectionArrows.qml
+GeoMapGeoFenceVisuals 1.0 ../GeoMap/GeoMapGeoFenceVisuals.qml
+GeoMapRallyPoint 1.0 ../GeoMap/GeoMapRallyPoint.qml
 MapFitFunctions 1.0 ../FlightMap/Widgets/MapFitFunctions.qml
-MapLineArrow 1.0 ../FlightMap/MapItems/MapLineArrow.qml
-MissionLineView 1.0 ../FlightMap/MapItems/MissionLineView.qml
-GeoFenceMapVisuals 1.0 ../PlanView/GeoFenceMapVisuals.qml
-MissionItemMapVisual 1.0 ../PlanView/MissionItemMapVisual.qml
-RallyPointMapVisuals 1.0 ../PlanView/RallyPointMapVisuals.qml

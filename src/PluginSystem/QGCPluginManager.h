@@ -210,5 +210,6 @@ private:
     bool _hasLoggingController = false;   // True if any active plugin claims telemetry-logging control
     QHash<QString, QString> _mappedBinaries; // Plugin binary path -> file fingerprint when first mapped
 
+    friend class MavlinkLogTest;
     friend class QGCPluginManagerTest;
 };

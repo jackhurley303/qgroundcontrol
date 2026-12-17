@@ -9,7 +9,27 @@ class GPSReceiverSettingsTest : public UnitTest
 
 private slots:
     void _surveySaveWorkflow();
+    void _surveySavedAsSite();
+    void _replaceSiteFromSurvey();
+    void _namedSurveyRollback();
+    void _baseSitePicker();
+    void _baseSiteSelectionOnOpen();
+    void _baseSiteSelectionAcrossPanels();
+    void _baseSitePreviewAndReplacement();
+    void _cancelSiteConfirmation_data();
+    void _cancelSiteConfirmation();
+    void _surveyProgress_data();
+    void _surveyProgress();
+    void _surveyProgressFitsDrawer();
+    void _surveyResult();
+    void _surveyRestartDuringCompletion();
     void _surveyCompletePrompt();
+    void _surveyPositionReplaced();
+    void _surveySaveFromObserver();
+    void _surveySaveReentry();
+    void _saveIdenticalSurvey_data();
+    void _saveIdenticalSurvey();
+    void _surveySaveOwnership();
     void _reconnectingOffersDisconnect();
     void _tcpConnectionFields();
     void _roleSelectsFields();

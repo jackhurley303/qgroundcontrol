@@ -1,10 +1,11 @@
 # GeoMap
 
-A custom 2D/3D map engine built on Qt Quick 3D, currently an experimental preview
-alternative to QtLocation's `Map`. The ground is a mesh shaped by real elevation
+A custom 2D/3D map engine built on Qt Quick 3D. The ground is a mesh shaped by real elevation
 data and draped with standard map tile imagery, viewed through a gesture-driven
 camera that smoothly transitions between a classic top-down 2D map and a tilted 3D
-view. Used by the FlyView (`FlyViewGeoMapAdapter.qml` / `FlyViewGeoMap.qml`).
+view. Every map in QGC is a GeoMap: Fly View (`FlyViewGeoMapAdapter.qml` / `FlyViewGeoMap.qml`),
+Plan View (`PlanViewGeoMap.qml`), the offline maps editor (`OfflineMapEditor.qml`) and the Log Viewer
+(`LogViewerMap.qml`) all use it.
 
 ## The big picture
 
@@ -27,9 +28,10 @@ tilting the camera while scaling terrain displacement between 0 (flat 2D) and 1
 
 ## Elevation: where the terrain shape comes from
 
-Elevation data is the **AWS Open Data Terrain Tiles** dataset — worldwide elevation
+Elevation data is **QGC's own terrain tiles** (`QGCTerrainElevationProvider`, built from
+the Copernicus DEM by `tools/terrain`) — worldwide elevation
 encoded as "terrarium" PNGs, addressed exactly like map tiles (z/x/y, available up to
-zoom 15; requests above z15 are satisfied from the z15 ancestor, so imagery keeps
+zoom 13; requests above z13 are satisfied from the z13 ancestor, so imagery keeps
 refining past the elevation ceiling). `TerrariumTileFetcher` fetches them
 cache-first: it checks QGC's shared tile database, falls back to the network on a
 miss, and stores fetched tiles back into the cache. Every tile finer than z10 also
@@ -37,6 +39,12 @@ fetches the z10 ancestors of itself and its neighbors, and is held back until th
 are in the field, so fine data doesn't land next to a region with no data at all
 (which would render at 0 m and draw a cliff). A failed anchor stops holding it back:
 fine data with a cliff risk beats no fine data.
+
+The published tiles are replaced in place when the data is corrected. `TerrainDataMonitor`
+checks their data version once, when QGC starts, and the fetcher goes to the network only
+after that check has succeeded: until then a cache miss waits. If the version changed, the
+cached tiles are deleted, the fetcher emits `HeightSource::sourceDataReplaced` and
+`SurfacePatchModel` rebuilds its terrain from fresh tiles.
 
 Decoded tiles land in the `HeightField`, which presents **one continuous
 heightfield**: it can answer "how high is the ground here?" for *any* position —
@@ -62,10 +70,10 @@ displacement and LOD offline).
 ## Imagery: where the map picture comes from
 
 Patch imagery is the same provider tiles QGC uses everywhere else (Google Satellite,
-OpenStreetMap, ...). `TileImageSource` exists because QGC's normal tile fetching is
-buried inside a QtLocation plugin that can only feed a QtLocation `Map`; GeoMap
-needs raw `QImage`s to upload as Quick 3D textures. It reuses the shared pieces
-(cache database, provider/URL registry) with the same cache-first policy.
+OpenStreetMap, ...). `TileImageSource` fetches them as raw `QImage`s to upload as Quick 3D
+textures. It goes through the shared pieces in `src/MapTiles` with a cache-first policy:
+the tile cache database (`QGCMapEngine`) and the provider/URL registry (`UrlFactory`), which also
+builds the download request.
 
 While a patch's own image is loading, `SurfacePatchModel` composites a stand-in from
 whatever is available — the patch's four child tiles when present (sharper), else a
@@ -118,14 +126,20 @@ scene consistently.
 distance, with 2D/3D modes. Gestures mirror Google Earth: pan, orbit (right,
 middle, or Shift+left drag), and zoom are cursor-anchored — the ground point
 under the cursor at gesture start stays pinned — plus first-person look about a
-fixed camera position (Ctrl+drag). Zoom levels match
-QtLocation's for familiar behavior. Its outputs drive the `View3D`'s
+fixed camera position (Ctrl+drag). Zoom levels keep the meaning they had on the
+Qt Location map QGC used before. Its outputs drive the `View3D`'s
 `PerspectiveCamera`, and its projection math (`screenToGround`, `worldToScreen`)
 underpins visibility estimation and overlay placement.
 
 `GeoMap.qml` composes all of the above into the top-level map control: camera,
 scene, patch model, `View3D`, gesture handlers, fog haze over the distant LOD ring,
 and the 2D↔3D mode animation.
+
+`GeoMapView.qml` extends it into the shared base of the Fly and Plan views: the writable
+`center`/`zoomLevel` and the `toCoordinate`/`fromCoordinate`/`setVisibleRegion` functions that
+the views and map controls are written against, the view shared across both views and restarts, and optionally the
+`GeoMapControls` (2D/3D toggle, compass) and a map scale. The Plan View embeds them; the Fly View
+places them itself, because it also positions the occluders and the picture-in-picture swap.
 
 ## Overlays: putting things on the map
 
@@ -135,12 +149,20 @@ above the `View3D`. It supports clamp-to-ground or absolute altitude, and an
 optional `delegate3D` — a Quick 3D node placed *inside* the scene that crossfades
 with the 2D content during mode transitions. Built on it:
 
-- **`GeoMapPin.qml`** — teardrop marker.
+- **`GeoMapPin.qml`** — teardrop marker, optionally clickable and draggable.
 - **`GeoMapVehicleItem.qml`** — vehicle marker: 2D icon in map mode, a
   `PaperPlaneGeometry` dart with full attitude in 3D.
 - **`GeoMapFlightPath.qml`** — the flown-trail ribbon (`FlightPathGeometry`, a
   shader-billboarded strip with constant on-screen width), flattening back to the
   classic 2D trail as `terrainScale` animates to 0.
+- **`GeoMapPathRibbon.qml`** — the same ribbon through a list of coordinates at their altitudes (the layers of a
+  Structure Scan, the flight path of a log in the Log Viewer).
+
+- **`GeoMapDrapedArea.qml`** — a polygon drawn on the terrain itself (survey areas, geofences).
+  `DrapedPolygonGeometry` cuts its area and outline along the triangles the surface is drawn with
+  (`SurfaceModel::renderedTriangles`, `DrapedPolygon`), so both follow the ground and hills hide them.
+  With `closed: false` it draws an open path the same way (corridor centerlines and boundaries,
+  see `GeoMapPolyline.qml`).
 
 Vehicle-related items apply a **home terrain bias** — the difference between the
 elevation dataset's height at the home position and the vehicle's reported home
@@ -160,6 +182,16 @@ DEM and GPS altitudes disagree.
 
 World-coordinate and projection math is double precision; elevation samples and
 render-boundary data are stored as floats.
+
+The world repeats east-west, so a view over the antimeridian (±180° longitude)
+is continuous. World x is *unwrapped*: the camera center is free to leave the
+canonical world, and `SurfaceModel` patches next to it carry tile keys whose x
+is beyond the tiles of their zoom (`TileMath::unwrappedTileForWorld`). Keys are
+made canonical (`TileMath::canonicalKey`) only where they name terrain or
+imagery data, and `worldToGeo` gives the longitude of any copy. Overlays go
+through `GeoScene::worldFor`, which gives the copy of a coordinate nearest to
+the view, and shapes with several vertices take the short way from one vertex
+to the next.
 
 ## Threading
 

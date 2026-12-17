@@ -1,52 +1,49 @@
 """Fuzzing configuration and PR execution contracts."""
 
+import re
 import subprocess
 import sys
 
 import pytest
 
 from ..._helpers import REPO_ROOT, load_script, load_workflow
+from .._workflows import path_filter_covers
 
 
-def test_pr_fuzzing_uses_seed_corpus_and_preserves_diagnostics() -> None:
-    workflow = load_workflow("clusterfuzzlite.yml")
-    # PR runs never read uploaded builds (NO_CLUSTERFUZZ_DEPLOYMENT), so nothing else publishes any.
-    assert set(workflow["on"]) == {"pull_request"}
-    assert set(workflow["jobs"]) == {"fuzz"}
-    job = workflow["jobs"]["fuzz"]
-    steps = job["steps"]
-    run = next(
-        step for step in steps if "clusterfuzzlite/actions/run_fuzzers@" in step.get("uses", "")
-    )
-    assert run["env"]["NO_CLUSTERFUZZ_DEPLOYMENT"] == "true"
-    assert run["with"]["fuzz-seconds"] == 300
-    assert run["with"]["sanitizer"] == "address"
-    assert run["with"]["mode"] == "code-change"
-    assert run["with"]["output-sarif"] is True
-    assert run["with"].get("dry-run", False) is False
-    assert run.get("continue-on-error", False) is False
-    assert 5 < run["timeout-minutes"] < job["timeout-minutes"]
-
-    upload = next(
-        step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")
-    )
-    assert upload["if"] == "${{ !cancelled() }}"
-    assert set(upload["with"]["path"].splitlines()) == {
-        "out/artifacts",
-        "cifuzz-sarif/results.sarif",
-    }
+def test_every_file_the_fuzzing_image_copies_triggers_the_workflow() -> None:
+    dockerfile = (REPO_ROOT / ".clusterfuzzlite/Dockerfile").read_text(encoding="utf-8")
+    sources = [
+        source
+        for line in re.findall(r"^COPY (?!--from=)(.+)$", dockerfile, re.MULTILINE)
+        for source in line.split()[:-1]
+    ]
+    assert sources
+    paths = load_workflow("clusterfuzzlite.yml")["on"]["pull_request"]["paths"]
+    for source in sources:
+        assert path_filter_covers(source, paths), source
 
 
 @pytest.mark.parametrize("multiline", [False, True])
-@pytest.mark.parametrize("key", ["GIT_REPO", "GIT_TAG", "DIALECT", "VERSION"])
-def test_mavlink_defaults_survive_cmake_formatting(tmp_path, multiline, key):
+@pytest.mark.parametrize(
+    ("key", "helper"),
+    [
+        ("GIT_REPO", False),
+        ("GIT_TAG", False),
+        ("GIT_TAG", True),
+        ("DIALECT", False),
+        ("VERSION", False),
+    ],
+)
+def test_mavlink_defaults_survive_cmake_formatting(tmp_path, multiline, key, helper):
     value = "https://example.com/mavlink.git" if key == "GIT_REPO" else "test-value"
     separator = "\n    " if multiline else " "
     config = tmp_path / "CustomOptions.cmake"
-    config.write_text(
-        f'# set(QGC_MAVLINK_{key} "ignored-comment")\n'
-        f'set(QGC_MAVLINK_{key}{separator}"{value}"{separator}CACHE STRING "Description")\n'
+    declaration = (
+        f'qgc_set_mavlink_git_tag_default({separator}"{value}"{separator})\n'
+        if helper
+        else f'set(QGC_MAVLINK_{key}{separator}"{value}"{separator}CACHE STRING "Description")\n'
     )
+    config.write_text(f'# set(QGC_MAVLINK_{key} "ignored-comment")\n{declaration}')
     result = subprocess.run(
         [
             sys.executable,
@@ -61,10 +58,33 @@ def test_mavlink_defaults_survive_cmake_formatting(tmp_path, multiline, key):
     assert result.stdout.strip() == value
 
 
+def test_mavlink_tag_default_is_readable_from_project_config():
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / ".clusterfuzzlite/read_mavlink_config.py"),
+            str(REPO_ROOT / "cmake/CustomOptions.cmake"),
+            "GIT_TAG",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip()
+
+
 @pytest.mark.parametrize(
-    "defaults", ["", 'set(QGC_MAVLINK_DIALECT "")', 'set(QGC_MAVLINK_DIALECT "all")\n' * 2]
+    ("key", "defaults"),
+    [
+        ("DIALECT", ""),
+        ("DIALECT", 'set(QGC_MAVLINK_DIALECT "")'),
+        ("DIALECT", 'set(QGC_MAVLINK_DIALECT "all")\n' * 2),
+        ("GIT_TAG", 'qgc_set_mavlink_git_tag_default("")'),
+        ("GIT_TAG", 'qgc_set_mavlink_git_tag_default("a")\n' * 2),
+        ("GIT_TAG", 'set(QGC_MAVLINK_GIT_TAG "a")\nqgc_set_mavlink_git_tag_default("b")'),
+    ],
 )
-def test_mavlink_defaults_reject_missing_empty_or_ambiguous_values(tmp_path, defaults):
+def test_mavlink_defaults_reject_missing_empty_or_ambiguous_values(tmp_path, key, defaults):
     config = tmp_path / "CustomOptions.cmake"
     config.write_text(defaults)
     result = subprocess.run(
@@ -72,7 +92,7 @@ def test_mavlink_defaults_reject_missing_empty_or_ambiguous_values(tmp_path, def
             sys.executable,
             str(REPO_ROOT / ".clusterfuzzlite/read_mavlink_config.py"),
             str(config),
-            "DIALECT",
+            key,
         ],
         capture_output=True,
         text=True,

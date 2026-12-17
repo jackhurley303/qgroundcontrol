@@ -30,12 +30,12 @@ struct RTKSettingsFixture
         saved.setFactValue(autoConnect, false);
         saved.setFactValue(settings->receiverRole(), passive ? RTKSettings::Passive : RTKSettings::ConfiguredBase);
         saved.setFactValue(settings->forwardReceiverRtcm(), true);
-        saved.setFactValue(settings->baseReceiverManufacturers(),
-                           passive ? settings->baseReceiverManufacturers()->rawValue() : QVariant(manufacturer));
+        saved.setFactValue(settings->baseReceiverManufacturers(), passive ? settings->baseReceiverManufacturers()->rawValue() : QVariant(manufacturer));
         saved.setFactValue(settings->udpPort(), settings->udpPort()->rawValue());
         saved.setFactValue(settings->useFixedBasePosition(), 0);
         saved.setFactValue(settings->serialDevice(), QStringLiteral("/test/receiver"));
         saved.setFactValue(settings->serialBaudRate(), 115200);
+        saved.setFactValue(settings->savedBaseSites(), QString());
         saved.setFactValue(settings->fixedBasePositionLatitude(), 0);
         saved.setFactValue(settings->fixedBasePositionLongitude(), 0);
         saved.setFactValue(settings->fixedBasePositionAltitude(), 0);
@@ -48,20 +48,11 @@ struct RTKSettingsFixture
     }
 };
 
-/// The surveyed base position the application's receiver reports.
-inline constexpr GPSEllipsoidPosition kSurveyedPosition{
-    .latitudeDegrees = 47.123456789, .longitudeDegrees = 8.987654321, .altitudeMeters = 512.25f};
-
-/// The application's receiver, which GPSManager saves the base position of, as a scripted u-blox base over TCP. Its
-/// status Facts publish at once instead of at the fact group's update rate.
+/// The application's receiver as a scripted u-blox base over TCP, with normal Fact notification timing.
 class AppReceiver
 {
 public:
-    AppReceiver()
-    {
-        _receiver->setWorkerFactory(_workers.workerFactory());
-        _receiver->facts()->setLiveUpdates(true);
-    }
+    AppReceiver() { _receiver->setWorkerFactory(_workers.workerFactory()); }
 
     ~AppReceiver()
     {
@@ -69,7 +60,6 @@ public:
         _workers.finishRetired();
         _receiver->setWorkerFactory({});
         _receiver->setConfiguration(_unbound);
-        _receiver->facts()->setLiveUpdates(false);
     }
 
     AppReceiver(const AppReceiver&) = delete;
@@ -89,11 +79,10 @@ public:
 
     void disconnect() { _receiver->disconnectReceiver(); }
 
-    /// Reports a valid survey at kSurveyedPosition; an unknown accuracy is unavailable.
-    void survey(std::optional<double> accuracy, bool active = false)
+    /// Reports a valid survey with the given accuracy, if known.
+    void survey(std::optional<double> accuracy, bool active = false, GPSEllipsoidPosition position = kSurveyedPosition)
     {
-        _workers.current()->survey(
-            {.position = kSurveyedPosition, .meanAccuracyMeters = accuracy, .valid = true, .active = active});
+        _workers.current()->survey({.position = position, .meanAccuracyMeters = accuracy, .valid = true, .active = active});
     }
 
 private:

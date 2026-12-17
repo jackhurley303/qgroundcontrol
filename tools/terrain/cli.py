@@ -7,11 +7,14 @@ import math
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .copernicus import load_cells
-from .jobs import completed_jobs, parse_job, select_jobs
-from .metadata import NOTICE_SEVERITIES
+from .jobs import ACCEPTED_FINDINGS, completed_jobs, parse_job, select_jobs
 from .tilemath import JOB_ZOOM, MAX_ZOOM, TileKey, all_tiles, tiles_in_bbox
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # Small validation areas: high relief, coastlines, flat plains, each hemisphere, every
 # Copernicus longitude-spacing band, a band boundary (60N), GLO-90 gap filling, and the
@@ -41,11 +44,17 @@ def _source_cache(out: Path) -> Path:
     return out / "_source"
 
 
-def _positive_int(text: str) -> int:
-    value = int(text)
-    if value < 1:
-        raise argparse.ArgumentTypeError(f"must be at least 1, got {value}")
-    return value
+def _int_at_least(minimum: int) -> Callable[[str], int]:
+    def integer(text: str) -> int:
+        value = int(text)
+        if value < minimum:
+            raise argparse.ArgumentTypeError(f"must be at least {minimum}, got {value}")
+        return value
+
+    return integer
+
+
+_positive_int = _int_at_least(1)
 
 
 def _meters(value: float, width: int) -> str:
@@ -63,12 +72,18 @@ def _selected_jobs(args: argparse.Namespace) -> list[TileKey]:
 
 
 def _cmd_generate(args: argparse.Namespace) -> int:
+    from .published import SOURCE_NAME
+
+    # generate skips the jobs marked done there, which would leave fetched tiles in a build.
+    if (args.out / SOURCE_NAME).exists():
+        raise SystemExit(f"{args.out} holds fetched tiles; generate into a directory of its own")
+
     from .generate import generate
 
     jobs = _selected_jobs(args)
     cells = load_cells(_source_cache(args.out))
     print(f"{len(jobs)} z{JOB_ZOOM} jobs, {args.workers} workers -> {args.out}", flush=True)
-    failures = generate(args.out, jobs, cells, args.workers, args.force)
+    failures = generate(args.out, jobs, cells, args.workers, args.force, retries=args.retries)
     if failures:
         print(f"{failures} job(s) failed; rerun to retry them")
     return 1 if failures else 0
@@ -81,12 +96,55 @@ def _cmd_overviews(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_tile(text: str) -> TileKey:
+    try:
+        z, x, y = (int(part) for part in text.split("/"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be Z/X/Y, got {text!r}") from None
+    if not (0 <= z <= MAX_ZOOM and 0 <= x < 1 << z and 0 <= y < 1 << z):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a tile of z0..z{MAX_ZOOM}")
+    return TileKey(z, x, y)
+
+
+def _validate_findings(args: argparse.Namespace) -> int:
+    from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+
+    from . import validate
+
+    try:
+        checks = validate.check_findings(
+            args.out,
+            args.tile,
+            load_cells(_source_cache(args.out)),
+            args.workers,
+            ProcessPoolExecutor if args.workers > 1 else ThreadPoolExecutor,
+        )
+    except FileNotFoundError as error:
+        raise SystemExit(f"Not in the build: {error.filename}") from None
+    print("Tile pixels behind each check finding vs the heights the source gives them (meters)")
+    print(f"{'tile':<16} {'pixels':>6} {'max diff':>9}  finding")
+    for check in checks:
+        diff = "void" if check.max_abs is None else f"{check.max_abs:.2f}"
+        print(f"{check.key!s:<16} {check.pixels:>6} {diff:>9}  {check.text}")
+    quiet = sorted(set(args.tile) - {check.key for check in checks})
+    if quiet:
+        print(f"No finding in: {' '.join(str(key) for key in quiet)}")
+    made = [check for check in checks if not check.in_source]
+    for check in made:
+        print(f"{check.key}: {check.text}: not in the source")
+    if not made:
+        print(f"Every finding is in the source, within {validate.FINDING_TOLERANCE_M} m")
+    return 1 if made else 0
+
+
 def _cmd_validate(args: argparse.Namespace) -> int:
     from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
     from . import validate
     from .ardupilot import HgtCells
 
+    if args.tile:
+        return _validate_findings(args)
     completed = completed_jobs(args.out)
     if not completed:
         raise SystemExit(f"No completed jobs under {args.out}")
@@ -187,9 +245,13 @@ def _cmd_stats(args: argparse.Namespace) -> int:
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
-    from .check import check_build
+    from .check import check_build, load_accepted
 
-    problems = check_build(args.out, args.workers)
+    try:
+        accepted = load_accepted(args.accepted)
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from None
+    problems = check_build(args.out, args.workers, accepted=accepted)
     for problem in problems[:MAX_PRINTED_PROBLEMS]:
         print(problem)
     if len(problems) > MAX_PRINTED_PROBLEMS:
@@ -240,11 +302,7 @@ def _cmd_upload(args: argparse.Namespace) -> int:
     from .metadata import Notice
     from .upload import upload
 
-    if args.notice is None and args.notice_severity is not None:
-        raise SystemExit("--notice-severity needs --notice")
-    notice = (
-        Notice(args.notice_severity or "info", args.notice) if args.notice is not None else None
-    )
+    notice = Notice(args.notice) if args.notice is not None else None
     try:
         return upload(
             args.out,
@@ -254,9 +312,46 @@ def _cmd_upload(args: argparse.Namespace) -> int:
             mirror=args.mirror,
             profile=args.profile,
             dryrun=args.dryrun,
+            workers=args.workers,
         )
     except (ValueError, RuntimeError) as error:
         raise SystemExit(str(error)) from None
+
+
+def _cmd_verify_upload(args: argparse.Namespace) -> int:
+    from .upload import verify_upload
+
+    try:
+        return verify_upload(
+            args.out,
+            None if args.production else args.prefix,
+            profile=args.profile,
+            workers=args.workers,
+        )
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+
+
+def _cmd_fetch(args: argparse.Namespace) -> int:
+    from .published import FETCHED_STATUS, fetch_jobs
+
+    try:
+        if args.job:
+            jobs = sorted({parse_job(text) for text in args.job})
+        else:
+            from .generate import job_cells
+
+            # Land as generate sees it: a job with no source cell is one shared sea tile.
+            cells = load_cells(_source_cache(args.out))
+            land = [job for job in all_tiles(JOB_ZOOM) if job_cells(job, cells)]
+            jobs = select_jobs(
+                dict.fromkeys(land, FETCHED_STATUS), sample=args.sample_jobs, seed=args.seed
+            )
+        problems = fetch_jobs(args.out, jobs, args.prefix, args.workers)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+    print("\n".join(problems) if problems else f"Fetched {len(jobs)} job(s) into {args.out}")
+    return 1 if problems else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -279,6 +374,14 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--all", action="store_true", help=f"Every z{JOB_ZOOM} job (full globe)")
     generate.add_argument("--workers", type=_positive_int, default=os.cpu_count() or 1)
     generate.add_argument("--force", action="store_true", help="Regenerate completed jobs")
+    generate.add_argument(
+        "--retries",
+        type=_int_at_least(0),
+        default=0,
+        metavar="N",
+        help="Rerun failed jobs, and those a crashed worker left unrun, up to N more times, "
+        "each after a short pause",
+    )
 
     overviews = add_command(
         "overviews", f"Build z{JOB_ZOOM - 1}..z0 from existing z{JOB_ZOOM} tiles", _cmd_overviews
@@ -297,6 +400,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar="N",
         help="Validate N random completed land jobs (seeded by --seed); default is every job",
+    )
+    selection.add_argument(
+        "--tile",
+        action="append",
+        type=_parse_tile,
+        metavar="Z/X/Y",
+        help="Instead, compare the pixels behind this tile's check findings with the source "
+        "(repeatable): what tells a finding in the source from one the generator made",
     )
     validate.add_argument(
         "--samples", type=_positive_int, default=400, help="Source samples per job"
@@ -318,6 +429,14 @@ def build_parser() -> argparse.ArgumentParser:
         _cmd_check,
     )
     check.add_argument("--workers", type=_positive_int, default=os.cpu_count() or 1)
+    check.add_argument(
+        "--accepted",
+        type=Path,
+        default=ACCEPTED_FINDINGS,
+        metavar="PATH",
+        help="Findings reviewed and accepted, which do not fail the check "
+        f"(default: tools/terrain/{ACCEPTED_FINDINGS.name})",
+    )
 
     diff = add_command("diff", "Compare this build (--out) with another, tile by tile", _cmd_diff)
     diff.add_argument("--against", type=Path, required=True, help="The other (older) build")
@@ -337,26 +456,63 @@ def build_parser() -> argparse.ArgumentParser:
         "--data-version",
         required=True,
         metavar="X.Y.Z",
-        help="tilejson.json version; must change whenever published tiles change",
+        help="tilejson.json version; raise it only to correct an error: QGC then discards every "
+        "user's cached terrain",
     )
     upload.add_argument(
         "--notice",
         metavar="TEXT",
-        help="What changed, shown to users when QGC discards cached tiles (required for production)",
-    )
-    upload.add_argument(
-        "--notice-severity",
-        choices=NOTICE_SEVERITIES,
-        help="info (default) or critical: users must act, e.g. re-plan missions or clear "
-        "vehicle terrain",
+        help="What was wrong and what users must do, shown when QGC discards cached tiles "
+        "(required for production)",
     )
     upload.add_argument(
         "--mirror",
         action="store_true",
         help="Delete remote tiles missing locally (test prefixes only)",
     )
+    upload.add_argument(
+        "--workers",
+        type=_positive_int,
+        default=min(16, os.cpu_count() or 1),
+        help="aws s3 sync processes at once, each uploading its own tile directory",
+    )
     upload.add_argument("--profile", help="AWS CLI profile")
     upload.add_argument("--dryrun", action="store_true")
+
+    verify = add_command(
+        "verify-upload",
+        "Compare every tile of the build with the bucket, by name and MD5",
+        _cmd_verify_upload,
+    )
+    verified = verify.add_mutually_exclusive_group(required=True)
+    verified.add_argument("--production", action="store_true", help="Compare with the bucket root")
+    verified.add_argument("--prefix", help="Compare with this test folder instead of production")
+    verify.add_argument(
+        "--workers",
+        type=_positive_int,
+        default=min(16, os.cpu_count() or 1),
+        help="Tile directories compared at once",
+    )
+    verify.add_argument("--profile", help="AWS CLI profile")
+
+    fetch = add_command(
+        "fetch",
+        "Download published jobs into an --out of their own, to validate what clients get",
+        _cmd_fetch,
+    )
+    fetched = fetch.add_mutually_exclusive_group(required=True)
+    fetched.add_argument(
+        "--job", action="append", metavar="Z/X/Y", help="Fetch this job (repeatable)"
+    )
+    fetched.add_argument(
+        "--sample-jobs",
+        type=_positive_int,
+        metavar="N",
+        help="Fetch N random land jobs (seeded by --seed)",
+    )
+    fetch.add_argument("--seed", type=int, default=0)
+    fetch.add_argument("--prefix", help="Fetch from this test folder instead of production")
+    fetch.add_argument("--workers", type=_positive_int, default=16, help="Tiles downloaded at once")
     return parser
 
 

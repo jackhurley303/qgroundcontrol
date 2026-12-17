@@ -1,7 +1,7 @@
 # Ruff configuration for QGroundControl Python tools
 # https://docs.astral.sh/ruff/
 
-target-version = "py310"
+target-version = "py312"
 line-length = 100
 cache-dir = ".cache/ruff"
 
@@ -27,6 +27,10 @@ ignore = [
     "B008",   # Function call in default argument (common in argparse)
     "SIM108", # Use ternary operator (can reduce readability)
 ]
+
+[lint.isort]
+# Keep tools/terrain classified consistently on case-sensitive filesystems.
+known-first-party = ["terrain"]
 
 [lint.per-file-ignores]
 # pseudo_loc.py deliberately uses look-alike characters for pseudo-localization.

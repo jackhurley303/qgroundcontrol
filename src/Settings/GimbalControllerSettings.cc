@@ -6,6 +6,7 @@ DECLARE_SETTINGGROUP(GimbalController, "GimbalController")
     // Migrate old settings to new names
     QSettings settings;
     settings.beginGroup(_name);
+    // clang-format off
     static const QMap<QString, QString> renamedKeys = {
         { "EnableOnScreenControl", "enableOnScreenControl" },
         { "ControlType",           "clickAndDrag" },
@@ -13,6 +14,7 @@ DECLARE_SETTINGGROUP(GimbalController, "GimbalController")
         { "CameraHFov",            "cameraHFov" },
         { "CameraSlideSpeed",      "cameraSlideSpeed" },
     };
+    // clang-format on
     for (auto it = renamedKeys.constBegin(); it != renamedKeys.constEnd(); ++it) {
         if (settings.contains(it.key())) {
             settings.setValue(it.value(), settings.value(it.key()));
@@ -33,3 +35,4 @@ DECLARE_SETTINGSFACT(GimbalControllerSettings, toolbarIndicatorShowAcquireReleas
 DECLARE_SETTINGSFACT(GimbalControllerSettings, joystickButtonsSpeed)
 DECLARE_SETTINGSFACT(GimbalControllerSettings, zoomMaxSpeed)
 DECLARE_SETTINGSFACT(GimbalControllerSettings, zoomMinSpeed)
+DECLARE_SETTINGSFACT(GimbalControllerSettings, preserveYawLockOnPositionCommands)

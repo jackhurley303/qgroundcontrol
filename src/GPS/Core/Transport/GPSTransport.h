@@ -59,11 +59,7 @@ struct [[nodiscard]] GPSWriteResult
     QString detail = {};
 
     /// Invalid counts return -1 rather than masking inconsistent evidence.
-    [[nodiscard]] int uncertainBytes() const
-    {
-        return acceptedBytes >= 0 && writtenBytes >= 0 && writtenBytes <= acceptedBytes ? acceptedBytes - writtenBytes
-                                                                                        : -1;
-    }
+    [[nodiscard]] int uncertainBytes() const { return acceptedBytes >= 0 && writtenBytes >= 0 && writtenBytes <= acceptedBytes ? acceptedBytes - writtenBytes : -1; }
 };
 
 /// Byte link the GPS driver reads and writes through.
@@ -112,7 +108,14 @@ public:
     /// network bridge cannot change it. A refused rate leaves the link usable unless fatalError() reports otherwise.
     virtual bool setBaudrate(unsigned baudrate);
 
+    /// Discard bytes buffered at an earlier rate before listening for a passive baud probe.
+    /// Transports without a serial input queue have nothing to discard.
+    virtual bool discardInput() { return true; }
+
 protected:
+    /// Real links must not start an expired write. A transport on a virtual clock can use its own time base.
+    virtual GPSWriteResult writeExpired(QByteArrayView) { return {GPSWriteStatus::TimedOut}; }
+
     /// Receives non-empty bytes and an unexpired, capped deadline that implementations must honor.
     virtual GPSWriteResult writeData(QByteArrayView bytes, QDeadlineTimer deadline) = 0;
 

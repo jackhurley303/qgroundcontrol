@@ -69,6 +69,12 @@ struct GPSReceiverDescriptor
 /// What @a type supports, for either role; unknown receiver families support nothing.
 [[nodiscard]] GPSReceiverCapabilities gpsReceiverCapabilities(GPSType type);
 
+/// Passive input has no base status. Septentrio starts corrections before its first periodic PVTGeodetic report.
+[[nodiscard]] constexpr bool gpsRequiresValidBaseForCorrections(GPSType family)
+{
+    return family != GPSType::passive && family != GPSType::septentrio;
+}
+
 /// The name of @a type's receiver family as shown to users; empty when no descriptor exists.
 [[nodiscard]] QString gpsReceiverName(GPSType type);
 
@@ -82,22 +88,25 @@ struct GPSReceiverDescriptor
 struct GPSReceiverPresentation
 {
     Q_GADGET
-    Q_PROPERTY(bool specificReceiver MEMBER specificReceiver FINAL)
-    Q_PROPERTY(bool automatic MEMBER automatic FINAL)
-    Q_PROPERTY(bool rtkBase MEMBER rtkBase FINAL)
-    Q_PROPERTY(bool surveyIn MEMBER surveyIn FINAL)
-    Q_PROPERTY(bool receiverAveraging MEMBER receiverAveraging FINAL)
-    Q_PROPERTY(bool compactObservations MEMBER compactObservations FINAL)
-    Q_PROPERTY(bool passive MEMBER passive FINAL)
-    Q_PROPERTY(bool surveyAccuracy MEMBER surveyAccuracy FINAL)
-    Q_PROPERTY(bool surveyDuration MEMBER surveyDuration FINAL)
-    Q_PROPERTY(bool fixedBaseAccuracy MEMBER fixedBaseAccuracy FINAL)
+
+    // clang-format off
+    Q_PROPERTY(bool specificReceiver          MEMBER specificReceiver          FINAL)
+    Q_PROPERTY(bool automatic                 MEMBER automatic                 FINAL)
+    Q_PROPERTY(bool rtkBase                   MEMBER rtkBase                   FINAL)
+    Q_PROPERTY(bool surveyIn                  MEMBER surveyIn                  FINAL)
+    Q_PROPERTY(bool receiverAveraging         MEMBER receiverAveraging         FINAL)
+    Q_PROPERTY(bool compactObservations       MEMBER compactObservations       FINAL)
+    Q_PROPERTY(bool passive                   MEMBER passive                   FINAL)
+    Q_PROPERTY(bool surveyAccuracy            MEMBER surveyAccuracy            FINAL)
+    Q_PROPERTY(bool surveyDuration            MEMBER surveyDuration            FINAL)
+    Q_PROPERTY(bool fixedBaseAccuracy         MEMBER fixedBaseAccuracy         FINAL)
     Q_PROPERTY(bool observationAccuracyFilter MEMBER observationAccuracyFilter FINAL)
-    Q_PROPERTY(bool acceptedObservationTime MEMBER acceptedObservationTime FINAL)
-    Q_PROPERTY(bool reportsSurveyDuration MEMBER reportsSurveyDuration FINAL)
-    Q_PROPERTY(bool persistentConfiguration MEMBER persistentConfiguration FINAL)
-    Q_PROPERTY(bool restartOnConnect MEMBER restartOnConnect FINAL)
-    Q_PROPERTY(bool surveyMaySavePosition MEMBER surveyMaySavePosition FINAL)
+    Q_PROPERTY(bool acceptedObservationTime   MEMBER acceptedObservationTime   FINAL)
+    Q_PROPERTY(bool reportsSurveyDuration     MEMBER reportsSurveyDuration     FINAL)
+    Q_PROPERTY(bool persistentConfiguration   MEMBER persistentConfiguration   FINAL)
+    Q_PROPERTY(bool restartOnConnect          MEMBER restartOnConnect          FINAL)
+    Q_PROPERTY(bool surveyMaySavePosition     MEMBER surveyMaySavePosition     FINAL)
+    // clang-format on
 
 public:
     bool specificReceiver = false;

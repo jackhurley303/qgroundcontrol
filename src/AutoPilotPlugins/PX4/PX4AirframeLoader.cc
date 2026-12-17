@@ -1,15 +1,16 @@
 #include "PX4AirframeLoader.h"
-#include "AppMessages.h"
-#include "QGCLoggingCategory.h"
-#include "AirframeComponentAirframes.h"
-#include "AutoPilotPlugin.h"
 
+#include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QDir>
-#include <QDebug>
-#include <QtCore/QXmlStreamReader>
 #include <QtCore/QSettings>
+#include <QtCore/QXmlStreamReader>
+
+#include "AirframeComponentAirframes.h"
+#include "AppMessages.h"
+#include "AutoPilotPlugin.h"
+#include "QGCLoggingCategory.h"
 
 QGC_LOGGING_CATEGORY(PX4AirframeLoaderLog, "AutoPilotPlugins.PX4AirframeLoader")
 
@@ -77,9 +78,12 @@ void PX4AirframeLoader::loadAirframeMetaData(void)
         return;
     }
 
-    QString         airframeGroup;
-    QString         image;
-    int             xmlState = XmlStateNone;
+    QString airframeGroup;
+    QString image;
+    QString airframeName;
+    QString airframeClass;
+    int airframeId = 0;
+    int xmlState = XmlStateNone;
 
     while (!xml.atEnd()) {
         if (xml.isStartElement()) {
@@ -150,8 +154,10 @@ void PX4AirframeLoader::loadAirframeMetaData(void)
 
                 qCDebug(PX4AirframeLoaderLog) << "Found airframe name:" << name << " type:" << airframeGroup << " id:" << id;
 
-                // Now that we know type we can airframe meta data object and add it to the system
-                AirframeComponentAirframes::insert(airframeGroup, image, name, id.toInt());
+                // The class element follows, so the airframe is added to the system once it ends
+                airframeName = name;
+                airframeId = id.toInt();
+                airframeClass.clear();
 
             } else {
                 // We should be getting meta data now
@@ -159,11 +165,16 @@ void PX4AirframeLoader::loadAirframeMetaData(void)
                     qCWarning(PX4AirframeLoaderLog) << "Badly formed XML";
                     return;
                 }
+                if (elementName == "class") {
+                    airframeClass = xml.readElementText();
+                }
             }
         } else if (xml.isEndElement()) {
             QString elementName = xml.name().toString();
 
             if (elementName == "airframe") {
+                AirframeComponentAirframes::insert(airframeGroup, image, airframeName, airframeId, airframeClass);
+
                 // Reset for next airframe
                 xmlState = XmlStateFoundGroup;
             } else if (elementName == "airframe_group") {

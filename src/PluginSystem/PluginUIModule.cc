@@ -12,10 +12,14 @@
 #include <QtQml/QQmlEngine>
 #include <QtQml/qqml.h>
 
+#include "GeoMapCamera.h"
+#include "GeoMapItem.h"
+#include "GeoScene.h"
 #include "PlanMasterController.h"
 #include "PluginUIGlobal.h"
 #include "QGCFileDialogController.h"
 #include "QGCPalette.h"
+#include "SurfacePatchModel.h"
 
 namespace {
 
@@ -38,6 +42,12 @@ void PluginUIModule::registerTypes()
 
     qmlRegisterType<QGCPalette>(kUri, kVersionMajor, kVersionMinor, "QGCPalette");
     qmlRegisterType<PlanMasterController>(kUri, kVersionMajor, kVersionMinor, "PlanMasterController");
+
+    // What a plugin needs to put its own content on a GeoMap
+    qmlRegisterType<GeoMapItem>(kUri, kVersionMajor, kVersionMinor, "GeoMapItem");
+    qmlRegisterType<GeoMapCamera>(kUri, kVersionMajor, kVersionMinor, "GeoMapCamera");
+    qmlRegisterType<GeoScene>(kUri, kVersionMajor, kVersionMinor, "GeoScene");
+    qmlRegisterType<SurfacePatchModel>(kUri, kVersionMajor, kVersionMinor, "SurfacePatchModel");
 
     // Delegate to the QGC-URI instance instead of registering a second one.
     // QGCFileDialogController is a QML_SINGLETON, and a plain re-registration gives

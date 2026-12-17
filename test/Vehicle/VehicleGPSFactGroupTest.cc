@@ -8,25 +8,25 @@
 #include "ManualScheduler.h"
 #include "Support/GPSTestHelpers.h"
 #include "VehicleGPSFactGroup.h"
-#include "development/mavlink_msg_gnss_integrity.h"
 
 namespace {
 
 mavlink_message_t gpsMessage(bool secondary, uint16_t yaw, uint8_t fixType)
 {
     using GPSTest::GPSReceiverIndex;
-    return GPSTest::gpsRawMessage({.latitudeE7 = 470000000,
-                                   .longitudeE7 = 80000000,
-                                   .altitudeMm = 123456,
-                                   .fixType = fixType,
-                                   .eph = 120,
-                                   .epv = 240,
-                                   .cog = 9000,
-                                   .satellitesVisible = 18,
-                                   .yaw = yaw,
-                                   .horizontalAccuracyMm = 3500,
-                                   .verticalAccuracyMm = 6000},
-                                  secondary ? GPSReceiverIndex::Secondary : GPSReceiverIndex::Primary);
+    return GPSTest::gpsRawMessage(
+        {.latitudeE7 = 470000000,
+         .longitudeE7 = 80000000,
+         .altitudeMm = 123456,
+         .fixType = fixType,
+         .eph = 120,
+         .epv = 240,
+         .cog = 9000,
+         .satellitesVisible = 18,
+         .yaw = yaw,
+         .horizontalAccuracyMm = 3500,
+         .verticalAccuracyMm = 6000},
+        secondary ? GPSReceiverIndex::Secondary : GPSReceiverIndex::Primary);
 }
 
 mavlink_message_t rtkMessage(bool secondary)
@@ -157,6 +157,7 @@ void VehicleGPSFactGroupTest::_receiverDispatch_data()
 
 void VehicleGPSFactGroupTest::_receiverDispatch()
 {
+    using namespace std::chrono_literals;
     QFETCH(bool, secondary);
     ManualScheduler scheduler;
     auto gps = receiver(secondary, &scheduler);
@@ -184,16 +185,22 @@ void VehicleGPSFactGroupTest::_receiverDispatch()
     gps->handleMessage(nullptr, message);
     QCOMPARE(gps->lat()->rawValue().toDouble(), secondary ? 47.0 : 49.0);
 
-    mavlink_gnss_integrity_t integrity{};
-    integrity.id = secondary ? 0 : 1;
-    integrity.jamming_state = 3;
-    mavlink_msg_gnss_integrity_encode(1, 1, &message, &integrity);
-    gps->handleMessage(nullptr, message);
-    QCOMPARE(gps->jammingState()->rawValue().toInt(), 255);
-    integrity.id = secondary ? 1 : 0;
-    mavlink_msg_gnss_integrity_encode(1, 1, &message, &integrity);
-    gps->handleMessage(nullptr, message);
+    const uint8_t id = secondary ? 1 : 0;
+    const uint8_t otherId = secondary ? 0 : 1;
+    gps->handleMessage(nullptr, GPSTest::gnssIntegrityMessage({.id = otherId, .jamming = 3}));
+    QCOMPARE(gps->jammingState()->rawValue().toInt(), VehicleGPSFactGroup::NOT_REPORTED);
+    gps->handleMessage(nullptr, GPSTest::gnssIntegrityMessage({.id = id, .jamming = 3}));
     QCOMPARE(gps->jammingState()->rawValue().toInt(), 3);
+
+    // PX4 SITL also sends receiver ID 4. An unrelated report must neither replace nor refresh this receiver's data.
+    QVERIFY(scheduler.advanceBy(VehicleGPSFactGroup::GNSS_INTEGRITY_TIMEOUT - 1ms));
+    const auto error = static_cast<uint8_t>(VehicleGPSFactGroup::AuthenticationState::Error);
+    gps->handleMessage(nullptr, GPSTest::gnssIntegrityMessage({.id = 4, .authentication = error, .jamming = 1, .systemErrors = 8}));
+    QCOMPARE(gps->jammingState()->rawValue().toInt(), 3);
+    QVERIFY(!gps->authenticationReported());
+    QVERIFY(gps->systemErrorText().isEmpty());
+    QVERIFY(scheduler.advanceBy(1ms));
+    QVERIFY(!gps->jammingReported());
 }
 
 void VehicleGPSFactGroupTest::_systemErrorText_data()
@@ -203,9 +210,7 @@ void VehicleGPSFactGroupTest::_systemErrorText_data()
     QTest::newRow("none") << 0u << QString();
     QTest::newRow("antenna") << 8u << VehicleGPSFactGroup::tr("Antenna");
     // Several errors are listed together rather than collapsed.
-    QTest::newRow("combined") << (1u | 32u)
-                              << VehicleGPSFactGroup::tr("Incoming correction") + QStringLiteral(", ") +
-                                     VehicleGPSFactGroup::tr("CPU overload");
+    QTest::newRow("combined") << (1u | 32u) << VehicleGPSFactGroup::tr("Incoming correction") + QStringLiteral(", ") + VehicleGPSFactGroup::tr("CPU overload");
     QTest::newRow("unknown-bit") << 0x100u << VehicleGPSFactGroup::tr("Other (0x%1)").arg(QStringLiteral("100"));
 }
 
@@ -233,9 +238,10 @@ void VehicleGPSFactGroupTest::_resilienceSummary_data()
     constexpr int NONE = VehicleGPSFactGroup::NOT_REPORTED;
     QTest::newRow("not-reported") << NONE << NONE << NONE << 0 << 0;
     QTest::newRow("unknown") << 0 << 0 << int(Auth::Unknown) << 0 << 0;
+    QTest::newRow("unrecognized-authentication") << NONE << NONE << 5 << 0 << 1;
     QTest::newRow("worse-of-two") << 2 << 3 << int(Auth::Disabled) << 3 << 1;
-    QTest::newRow("spoofing-only") << 1 << NONE << int(Auth::Initializing) << 1 << 2;
-    QTest::newRow("authentication-ok") << NONE << 1 << int(Auth::Ok) << 1 << 3;
+    QTest::newRow("spoofing-only") << 1 << NONE << int(Auth::Initializing) << 1 << 3;
+    QTest::newRow("authentication-ok") << NONE << 1 << int(Auth::Ok) << 1 << 2;
     QTest::newRow("authentication-error") << NONE << NONE << int(Auth::Error) << 0 << 4;
 }
 
@@ -264,15 +270,7 @@ void VehicleGPSFactGroupTest::_integrityExpires()
     using namespace std::chrono_literals;
     ManualScheduler scheduler;
     auto gps = receiver(false, &scheduler);
-    mavlink_gnss_integrity_t integrity{};
-    integrity.id = 0;
-    integrity.system_errors = 8;
-    integrity.spoofing_state = 1;
-    integrity.jamming_state = 3;
-    integrity.authentication_state = 3;
-    integrity.corrections_quality = 7;
-    mavlink_message_t message{};
-    mavlink_msg_gnss_integrity_encode(1, 1, &message, &integrity);
+    const auto message = GPSTest::gnssIntegrityMessage({.authentication = 3, .jamming = 3, .spoofing = 1, .systemErrors = 8, .correctionsQuality = 7});
     gps->handleMessage(nullptr, message);
     QCOMPARE(gps->interferenceState(), 3);
     QVERIFY(scheduler.advanceBy(VehicleGPSFactGroup::GNSS_INTEGRITY_TIMEOUT - 1ms));
@@ -296,12 +294,7 @@ void VehicleGPSFactGroupTest::_schedulerDestruction()
     auto gps = receiver(false, scheduler.get());
     scheduler.reset();
     // Without a scheduler the reports still apply; they only stop expiring.
-    mavlink_gnss_integrity_t integrity{};
-    integrity.id = 0;
-    integrity.jamming_state = 2;
-    mavlink_message_t message{};
-    mavlink_msg_gnss_integrity_encode(1, 1, &message, &integrity);
-    gps->handleMessage(nullptr, message);
+    gps->handleMessage(nullptr, GPSTest::gnssIntegrityMessage({.jamming = 2}));
     QCOMPARE(gps->jammingState()->rawValue().toInt(), 2);
     gps->handleMessage(nullptr, rtkMessage(false));
     QCOMPARE(gps->rtkSatellites()->rawValue().toInt(), 17);

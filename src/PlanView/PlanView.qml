@@ -1,16 +1,11 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
-import QtLocation
-import QtPositioning
 import QtQuick.Layouts
 import QtQuick.Window
 
 import QGroundControl
 import QGroundControl.FlightMap
 import QGroundControl.Controls
-import QGroundControl.FactControls
-import QGroundControl.FlyView
 import QGroundControl.Geo
 import QGroundControl.Toolbar
 
@@ -31,10 +26,15 @@ Item {
     property int    _editingLayer: _layerMission
     property var    _appSettings: QGroundControl.settingsManager.appSettings
     property var    _planViewSettings: QGroundControl.settingsManager.planViewSettings
-    readonly property bool _useNewPlanPanel: _planViewSettings.useNewPlanPanel.rawValue
-    property bool   _promptForPlanUsageShowing: false
     property bool   _addROIOnClick: false
     property bool   _addWaypointOnClick: false
+
+    readonly property var   editorMap: geoMap
+    readonly property real  _nonInteractiveOpacity: 0.5
+    readonly property real  _leftToolWidth: Math.max(toolStrip.x + toolStrip.width, _planPluginStrip.visible ? _planPluginStrip.x + _planPluginStrip.width : 0)
+    readonly property real  _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
+    // This is the center rectangle of the map which is not obscured by tools
+    readonly property rect  _centerViewport: Qt.rect(_leftToolWidth + _margin, _margin, mainPlanViewArea.width - _leftToolWidth - _rightToolWidth - (_margin * 2), (missionStatus.visible ? missionStatus.y : mainPlanViewArea.height - _margin) - _margin)
 
     readonly property int _layerMission: PlanEditLayers.layerMission
     readonly property int _layerPlan: PlanEditLayers.layerPlan
@@ -66,7 +66,7 @@ Item {
     }
 
     onVisibleChanged: {
-        if(visible) {
+        if (visible && editorMap) {
             editorMap.zoomLevel = QGroundControl.flightMapZoom
             editorMap.center    = QGroundControl.flightMapPosition
         }
@@ -88,8 +88,59 @@ Item {
         return coordinate
     }
 
+    function _onEditorMapClicked(mouse) {
+        // Take focus to close any previous editing
+        editorMap.focus = true
+
+        if (!mainWindow.allowViewSwitch()) {
+            return
+        }
+        var coordinate = editorMap.toCoordinate(Qt.point(mouse.x, mouse.y), false /* clipToViewPort */)
+        if (!coordinate.isValid) {
+            return
+        }
+        coordinate.latitude = coordinate.latitude.toFixed(_decimalPlaces)
+        coordinate.longitude = coordinate.longitude.toFixed(_decimalPlaces)
+        coordinate.altitude = coordinate.altitude.toFixed(_decimalPlaces)
+
+        switch (_editingLayer) {
+        case _layerPlan:
+            _missionController.setHomePosition(coordinate)
+            break
+        case _layerMission:
+            if (_addROIOnClick) {
+                _addROIOnClick = false
+                if (_missionController.isROIActive) {
+                    var pos = Qt.point(mouse.x, mouse.y)
+                    // For some strange reason using mainWindow in mapToItem doesn't work, so we use globals.parent instead which also gets us mainWindow
+                    pos = editorMap.mapToItem(globals.parent, pos)
+                    var dropPanel = insertOrCancelROIDropPanelComponent.createObject(mainWindow, { mapClickCoord: coordinate, clickRect: Qt.rect(pos.x, pos.y, 0, 0) })
+                    dropPanel.open()
+                } else {
+                    insertROIAfterCurrent(coordinate)
+                }
+            } else if (_addWaypointOnClick) {
+                insertSimpleItemAfterCurrent(coordinate)
+            }
+            break
+        case _layerRally:
+            if (_rallyPointController.supported) {
+                _rallyPointController.addPoint(coordinate)
+            }
+            break
+        }
+    }
+
+    function _onMapItemSelected(sequenceNumber) {
+        if (!mainWindow.allowViewSwitch()) {
+            return
+        }
+        _missionController.setCurrentPlanViewSeqNum(sequenceNumber, false)
+        rightPanel.showItemInspector()
+    }
+
     MapFitFunctions {
-        id: mapFitFunctions  // The name for this id cannot be changed without breaking references outside of this code. Beware!
+        id: mapFitFunctions
         map: editorMap
         usePlannedHomePosition: true
         planMasterController: _planMasterController
@@ -102,13 +153,6 @@ Item {
         Component.onCompleted: {
             _planMasterController.start()
             _missionController.setCurrentPlanViewSeqNum(0, true)
-        }
-
-        onPromptForPlanUsageOnVehicleChange: {
-            if (!_promptForPlanUsageShowing) {
-                _promptForPlanUsageShowing = true
-                promptForPlanUsageOnVehicleChangePopupFactory.open()
-            }
         }
 
         function waitingOnIncompleteDataMessage(save) {
@@ -169,8 +213,10 @@ Item {
             fileDialog.openForSave()
         }
 
+        // Once the panel has moved to the tab of the new items, which it does later: the mission status of the
+        // Mission tab takes part of the map
         function fitViewportToItems() {
-            mapFitFunctions.fitMapViewportToMissionItems()
+            Qt.callLater(() => mapFitFunctions.fitMapViewportToMissionItems())
         }
 
         function saveKmlToSelectedFile() {
@@ -189,10 +235,18 @@ Item {
 
         function onNewItemsFromVehicle() {
             if (_visualItems && _visualItems.count !== 1) {
-                mapFitFunctions.fitMapViewportToMissionItems()
+                _planMasterController.fitViewportToItems()
             }
             _missionController.setCurrentPlanViewSeqNum(0, true)
         }
+    }
+
+    function _splitCurrentLeg(coordinate) {
+        if (!mainWindow.allowViewSwitch()) {
+            return
+        }
+        _missionController.insertSimpleMissionItem(coordinate, _missionController.currentPlanViewVIIndex,
+                                                   true /* makeCurrentItem */)
     }
 
     function insertSimpleItemAfterCurrent(coordinate) {
@@ -269,7 +323,18 @@ Item {
     PlanViewToolBar {
         id: planToolBar
         planMasterController: _planMasterController
-        showRallyPointsHelp: _editingLayer === _layerRally
+        statusHint: {
+            if (_editingLayer === _layerPlan) {
+                if (_missionController.homePositionFromVehicle) {
+                    return qsTr("Home is set from the vehicle and can't be moved")
+                }
+                return _missionController.homePositionSet ? qsTr("Click in map to move Home") : qsTr("Click in map to set Home")
+            }
+            if (_editingLayer === _layerRally) {
+                return qsTr("Click in map to add rally points")
+            }
+            return ""
+        }
     }
 
     Item {
@@ -279,224 +344,33 @@ Item {
         anchors.top: planToolBar.bottom
         anchors.bottom: parent.bottom
 
-        FlightMap {
-            id: editorMap
+        PlanViewGeoMap {
+            id: geoMap
             objectName: "planView_map"
             anchors.fill: parent
-            mapName: "MissionEditor"
-            allowGCSLocationCenter: true
-            allowVehicleLocationCenter: true
-            planView: true
-
-            zoomLevel: QGroundControl.flightMapZoom
-            center: QGroundControl.flightMapPosition
-
-            // This is the center rectangle of the map which is not obscured by tools
-            property rect centerViewport: Qt.rect(_leftToolWidth + _margin,  _margin, editorMap.width - _leftToolWidth - _rightToolWidth - (_margin * 2), (missionStatus.visible ? missionStatus.y : height - _margin) - _margin)
-
-            property real _leftToolWidth: toolStrip.x + toolStrip.width
-            property real _rightToolWidth: rightPanel.width + rightPanel.anchors.rightMargin
-            property real _nonInteractiveOpacity: 0.5
-
-            // Initial map position duplicates Fly view position
-            Component.onCompleted: editorMap.center = QGroundControl.flightMapPosition
-
-            onZoomLevelChanged: {
-                QGroundControl.flightMapZoom = editorMap.zoomLevel
-            }
-            onCenterChanged: {
-                QGroundControl.flightMapPosition = editorMap.center
-            }
+            planMasterController: _root._planMasterController
+            centerViewport: _root._centerViewport
+            missionOpacity: _root._editingLayer == _root._layerMission ? 1 : _root._nonInteractiveOpacity
+            missionInteractive: _root._editingLayer == _root._layerMission
+            homeInteractive: _root._editingLayer == _root._layerPlan
+            rallyOpacity: _root._editingLayer == _root._layerRally ? 1 : _root._nonInteractiveOpacity
+            rallyInteractive: _root._editingLayer == _root._layerRally
+            fenceOpacity: _root._editingLayer == _root._layerFence ? 1 : _root._nonInteractiveOpacity
+            fenceInteractive: _root._editingLayer == _root._layerFence
+            showControls: true
+            showScale: true
+            controlsLeftMargin: _root._leftToolWidth + _root._toolsMargin
+            controlsTopMargin: _root._toolsMargin
 
             onMapClicked: (mouse) => {
-                // Take focus to close any previous editing
-                editorMap.focus = true
-
-                // Collapse layer switcher on any map click
-                layerSwitcher.expanded = false
-                collapseTimer.stop()
-
-                if (!mainWindow.allowViewSwitch()) {
-                    return
-                }
-                var coordinate = editorMap.toCoordinate(Qt.point(mouse.x, mouse.y), false /* clipToViewPort */)
-                coordinate.latitude = coordinate.latitude.toFixed(_decimalPlaces)
-                coordinate.longitude = coordinate.longitude.toFixed(_decimalPlaces)
-                coordinate.altitude = coordinate.altitude.toFixed(_decimalPlaces)
-
-                switch (_editingLayer) {
-                case _layerPlan:
-                    _missionController.setHomePosition(coordinate)
-                    break
-                case _layerMission:
-                    if (!_useNewPlanPanel && _planMasterController.showCreateFromTemplate) {
-                        _missionController.setHomePosition(coordinate)
-                    } else if (_addROIOnClick) {
-                        _addROIOnClick = false
-                        if (_missionController.isROIActive) {
-                            var pos = Qt.point(mouse.x, mouse.y)
-                            // For some strange reason using mainWindow in mapToItem doesn't work, so we use globals.parent instead which also gets us mainWindow
-                            pos = editorMap.mapToItem(globals.parent, pos)
-                            var dropPanel = insertOrCancelROIDropPanelComponent.createObject(mainWindow, { mapClickCoord: coordinate, clickRect: Qt.rect(pos.x, pos.y, 0, 0) })
-                            dropPanel.open()
-                        } else {
-                            insertROIAfterCurrent(coordinate)
-                        }
-                    } else if (_addWaypointOnClick) {
-                        insertSimpleItemAfterCurrent(coordinate)
-                    }
-                    break
-                case _layerRally:
-                    if (_rallyPointController.supported) {
-                        _rallyPointController.addPoint(coordinate)
-                    }
-                    break
+                if (!geoMap.tracingMissionItemArea) {
+                    _root._onEditorMapClicked(mouse)
                 }
             }
-
-            MissionItemIndicatorGroup {
-                id: _missionItemIndicatorGroup
-
-                objectName: "planView_missionItemIndicators"
-                map: editorMap
-                missionItems: _root._missionController.visualItems
-                onItemSelected: (sequenceNumber) => {
-                    if (!mainWindow.allowViewSwitch()) {
-                        return
-                    }
-                    _root._missionController.setCurrentPlanViewSeqNum(sequenceNumber, false)
-                    rightPanel.showItemInspector()
-                }
-            }
-
-            // Add the mission item visuals to the map
-            Repeater {
-                model: _missionController.visualItems
-                delegate: MissionItemMapVisual {
-                    map: editorMap
-                    opacity: _editingLayer == _layerMission ? 1 : editorMap._nonInteractiveOpacity
-                    interactive: _editingLayer == _layerMission
-                    vehicle: _planMasterController.controllerVehicle
-                    indicatorGroup: _missionItemIndicatorGroup
-                    onClicked: (sequenceNumber) => {
-                        if (!mainWindow.allowViewSwitch()) {
-                            return
-                        }
-                        _root._missionController.setCurrentPlanViewSeqNum(sequenceNumber, false)
-                        rightPanel.showItemInspector()
-                    }
-                }
-            }
-
-            // Add lines between waypoints
-            MissionLineView {
-                showSpecialVisual: _missionController.isROIBeginCurrentItem
-                model: _missionController.simpleFlightPathSegments
-                opacity: _editingLayer == _layerMission ? 1 : editorMap._nonInteractiveOpacity
-            }
-
-            // Direction arrows in waypoint lines
-            MapItemView {
-                model: _editingLayer == _layerMission ? _missionController.directionArrows : undefined
-
-                delegate: MapLineArrow {
-                    fromCoord: object ? object.coordinate1 : undefined
-                    toCoord: object ? object.coordinate2 : undefined
-                    arrowPosition: 3
-                    mapControl: editorMap
-                    z: QGroundControl.zOrderWaypointLines + 1
-                }
-            }
-
-            // UI for splitting the current segment
-            MapQuickItem {
-                id: splitSegmentItem
-
-                property real _screenLegLength: 0
-
-                anchorPoint.x: sourceItem.width / 2
-                anchorPoint.y: sourceItem.height / 2
-                z: QGroundControl.zOrderWaypointLines + 1
-                visible: _editingLayer == _layerMission
-                         && _screenLegLength > _missionItemIndicatorGroup.groupingDistance * 2
-
-                sourceItem: SplitIndicator {
-                    onClicked: _missionController.insertSimpleMissionItem(splitSegmentItem.coordinate,
-                                                                           _missionController.currentPlanViewVIIndex,
-                                                                           true /* makeCurrentItem */)
-                }
-
-                function _updateScreenLegLength() {
-                    const segment = _root._missionController.splitSegment
-                    if (segment && segment.coordinate1.isValid && segment.coordinate2.isValid) {
-                        const fromPoint = editorMap.fromCoordinate(segment.coordinate1, false /* clipToViewPort */)
-                        const toPoint = editorMap.fromCoordinate(segment.coordinate2, false /* clipToViewPort */)
-                        _screenLegLength = Math.hypot(toPoint.x - fromPoint.x, toPoint.y - fromPoint.y)
-                    } else {
-                        _screenLegLength = 0
-                    }
-                }
-
-                function _updateSplitCoord() {
-                    if (_missionController.splitSegment) {
-                        var distance = _missionController.splitSegment.coordinate1.distanceTo(_missionController.splitSegment.coordinate2)
-                        var azimuth = _missionController.splitSegment.coordinate1.azimuthTo(_missionController.splitSegment.coordinate2)
-                        splitSegmentItem.coordinate = _missionController.splitSegment.coordinate1.atDistanceAndAzimuth(distance / 2, azimuth)
-                    } else {
-                        coordinate = QtPositioning.coordinate()
-                    }
-                    _updateScreenLegLength()
-                }
-
-                Connections {
-                    target: _missionController
-                    function onSplitSegmentChanged()  { splitSegmentItem._updateSplitCoord() }
-                }
-
-                Connections {
-                    target: _missionController.splitSegment
-                    function onCoordinate1Changed()   { splitSegmentItem._updateSplitCoord() }
-                    function onCoordinate2Changed()   { splitSegmentItem._updateSplitCoord() }
-                }
-
-                Connections {
-                    target: editorMap
-                    function onCenterChanged() { splitSegmentItem._updateScreenLegLength() }
-                    function onZoomLevelChanged() { splitSegmentItem._updateScreenLegLength() }
-                }
-            }
-
-            // Add the vehicles to the map
-            MapItemView {
-                model: QGroundControl.multiVehicleManager.vehicles
-                delegate: VehicleMapItem {
-                    vehicle: object
-                    coordinate: object.coordinate
-                    map: editorMap
-                    size: ScreenTools.defaultFontPixelHeight * 3
-                    z: QGroundControl.zOrderMapItems - 1
-                }
-            }
-
-            GeoFenceMapVisuals {
-                objectName: "planView_geoFenceMapVisuals"
-                map: editorMap
-                myGeoFenceController: _geoFenceController
-                interactive: _editingLayer == _layerFence
-                homePosition: _missionController.plannedHomePosition
-                planView: true
-                opacity: _editingLayer != _layerFence ? editorMap._nonInteractiveOpacity : 1
-            }
-
-            RallyPointMapVisuals {
-                objectName: "planView_rallyPointMapVisuals"
-                map: editorMap
-                myRallyPointController: _rallyPointController
-                interactive: _editingLayer == _layerRally
-                planView: true
-                opacity: _editingLayer != _layerRally ? editorMap._nonInteractiveOpacity : 1
-            }
-
+            onItemSelected: (sequenceNumber) => _root._onMapItemSelected(sequenceNumber)
+            onSplitRequested: (coordinate) => _root._splitCurrentLeg(coordinate)
+            onBreachReturnPointSelected: rightPanel.showBreachReturnPoint()
+            onFenceSelected: rightPanel.showFenceInspector()
         }
 
         //-----------------------------------------------------------
@@ -609,14 +483,6 @@ Item {
             model: toolStripActionList.model
         }
 
-        MapScale {
-            anchors.margins: _toolsMargin
-            anchors.left: toolStrip.right
-            anchors.top: parent.top
-            mapControl: editorMap
-            autoHide: true
-        }
-
         // Plugin button strip — below the left tool strip
         PlanViewPluginButtonStrip {
             id:               _planPluginStrip
@@ -652,120 +518,8 @@ Item {
             anchors.right: parent.right
             width: _rightPanelWidth
             planMasterController: _planMasterController
-            editorMap: editorMap
+            editorMap: _root.editorMap
             onEditingLayerChangeRequested: (layer) => _editingLayer = layer
-        }
-
-        // Layer switching icons — only active icon visible; click to expand choices leftward
-        Item {
-            id:                     layerSwitcher
-            objectName:             "planView_layerSwitcher"
-            anchors.right:          rightPanel.left
-            anchors.rightMargin:    _toolsMargin
-            anchors.top:            parent.top
-            anchors.topMargin:      _toolsMargin
-            width:                  layerRow.width
-            height:                 _layerButtonSize
-            z:                      QGroundControl.zOrderWidgets
-            visible:                !_planMasterController.showCreateFromTemplate && !_useNewPlanPanel
-
-            property bool   expanded: false
-            property real   _layerButtonSize: ScreenTools.defaultFontPixelHeight * 2.0
-            property real   _spacing: ScreenTools.defaultFontPixelHeight * 0.25
-
-            Timer {
-                id: collapseTimer
-                interval: 5000
-                onTriggered: layerSwitcher.expanded = false
-            }
-
-            function toggle() {
-                expanded = !expanded
-                if (expanded) {
-                    collapseTimer.restart()
-                } else {
-                    collapseTimer.stop()
-                }
-            }
-
-            function choose(nodeType) {
-                expanded = false
-                collapseTimer.stop()
-                rightPanel.selectLayer(nodeType)
-            }
-
-            // Row laid out right-to-left: active icon on the right, choices expand left
-            Row {
-                id:             layerRow
-                anchors.right:  parent.right
-                spacing:        layerSwitcher._spacing
-                layoutDirection: Qt.RightToLeft
-
-                // Active layer button (always visible)
-                Rectangle {
-                    objectName: "layerSwitcher_activeButton"
-                    width:  layerSwitcher._layerButtonSize
-                    height: width
-                    radius: ScreenTools.defaultBorderRadius
-                    color:  QGroundControl.globalPalette.accent
-
-                    QGCColoredImage {
-                        anchors.centerIn:   parent
-                        width:              parent.width * 0.6
-                        height:             width
-                        source:             PlanEditLayers.layerInfos.find(l => l.layer === _editingLayer)?.icon ?? "/res/waypoint.svg"
-                        color:              QGroundControl.globalPalette.accentText
-                    }
-
-                    QGCMouseArea {
-                        anchors.fill: parent
-                        onClicked:    layerSwitcher.toggle()
-                    }
-                }
-
-                // Choice buttons (only layers that are NOT the current one)
-                Repeater {
-                    model: PlanEditLayers.layerInfos.filter(l => l.layer !== _editingLayer)
-
-                    Rectangle {
-                        required property var modelData
-                        objectName: "layerSwitcher_choice_" + modelData.nodeType
-                        width:   choiceRow.implicitWidth + layerSwitcher._spacing * 2
-                        height:  layerSwitcher._layerButtonSize
-                        radius:  ScreenTools.defaultBorderRadius
-                        color:   QGroundControl.globalPalette.windowCard
-                        visible: opacity > 0
-                        opacity: layerSwitcher.expanded ? 1 : 0
-
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-
-                        Row {
-                            id:                     choiceRow
-                            anchors.centerIn:       parent
-                            spacing:                layerSwitcher._spacing
-
-                            QGCColoredImage {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width:                  layerSwitcher._layerButtonSize * 0.6
-                                height:                 width
-                                source:                 modelData.icon
-                                color:                  QGroundControl.globalPalette.textPrimary
-                            }
-
-                            QGCLabel {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text:                   modelData.name
-                                color:                  QGroundControl.globalPalette.textPrimary
-                            }
-                        }
-
-                        QGCMouseArea {
-                            anchors.fill: parent
-                            onClicked:    layerSwitcher.choose(modelData.nodeType)
-                        }
-                    }
-                }
-            }
         }
 
         RowLayout {
@@ -773,6 +527,8 @@ Item {
             anchors.margins: _toolsMargin
             anchors.left: _calcLeftAnchor()
             anchors.right: rightPanel.left
+            // Keeps clear of the panel's open/close button, which shares the bottom edge of the map
+            anchors.rightMargin: _toolsMargin + rightPanel.toggleWidth
             anchors.bottom: parent.bottom
             spacing: 0
             visible: !hidden && _editingLayer == _layerMission && QGroundControl.corePlugin.options.showMissionStatus
@@ -977,51 +733,6 @@ Item {
                 onClicked: {
                     insertVTOLMulticopterTakeoffItemAfterCurrent()
                     dropPanel.hide()
-                }
-            }
-        }
-    }
-
-    QGCPopupDialogFactory {
-        id: promptForPlanUsageOnVehicleChangePopupFactory
-
-        dialogComponent: promptForPlanUsageOnVehicleChangePopupComponent
-    }
-
-    Component {
-        id: promptForPlanUsageOnVehicleChangePopupComponent
-        QGCPopupDialog {
-            title: _planMasterController.managerVehicle.isOfflineEditingVehicle ? qsTr("Plan View - Vehicle Disconnected") : qsTr("Plan View - Vehicle Changed")
-            buttons: Dialog.NoButton
-
-            ColumnLayout {
-                QGCLabel {
-                    Layout.maximumWidth: parent.width
-                    wrapMode: QGCLabel.WordWrap
-                    text: _planMasterController.managerVehicle.isOfflineEditingVehicle ?
-                                                qsTr("The vehicle associated with the plan in the Plan View is no longer available. What would you like to do with that plan?") : qsTr("The plan being worked on in the Plan View is not from the current vehicle. What would you like to do with that plan?")
-                }
-
-                QGCButton {
-                    Layout.fillWidth: true
-                    text: (_planMasterController.dirtyForSave) ?
-                                            (_planMasterController.managerVehicle.isOfflineEditingVehicle ?
-                                                 qsTr("Discard Unsaved Changes") : qsTr("Discard Unsaved Changes, Load New Plan From Vehicle")) : qsTr("Load New Plan From Vehicle")
-                    onClicked: {
-                        _planMasterController.showPlanFromManagerVehicle()
-                        _promptForPlanUsageShowing = false
-                        close();
-                    }
-                }
-
-                QGCButton {
-                    Layout.fillWidth: true
-                    text: _planMasterController.managerVehicle.isOfflineEditingVehicle ?
-                                            qsTr("Keep Current Plan") : qsTr("Keep Current Plan, Don't Update From Vehicle")
-                    onClicked: {
-                        _promptForPlanUsageShowing = false
-                        close()
-                    }
                 }
             }
         }

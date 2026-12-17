@@ -5,7 +5,6 @@ import QtQuick.Layouts
 
 import QGroundControl
 import QGroundControl.Controls
-import QGroundControl.FactControls
 import QGroundControl.GPS
 
 /// Live GNSS receiver status, shared by the GPS indicator and the receiver settings page.
@@ -14,17 +13,17 @@ QGCGroupBox {
 
     property GPSReceiver receiver: QGroundControl.gpsManager.receiver
     /// The receiver's status Facts.
-    property GPSReceiverFactGroup facts: root.receiver.facts
+    readonly property GPSReceiverFactGroup facts: root.receiver.facts
     /// Keep the group visible without a receiver, showing disconnectedText.
     property bool showWhenDisconnected: false
+    property bool collapseSurveyPosition: false
     property string disconnectedText: qsTr("No GNSS receiver connected.")
 
     readonly property bool _connected: root.facts.telemetryAvailable
-    readonly property gpsReceiverPresentation _presentation: root.receiver.activePresentation
     readonly property bool _surveyConnected: root.receiver.activeBaseMode === BaseModeDefinition.BaseSurveyIn
-    // A finished survey is the moment to keep its position, so the next connection can start as a fixed base.
-    readonly property bool _surveyComplete: root._connected && root._surveyConnected && !root.facts.active.value
-                                            && root.facts.canSaveCurrentBasePosition
+    // GPSManager can only save the position reported by its own receiver.
+    readonly property bool _ownSurvey: root._connected && root._surveyConnected && root.receiver === QGroundControl.gpsManager.receiver
+    readonly property bool _showSurveyPrompt: root._ownSurvey && root.facts.canSaveCurrentBasePosition
     readonly property bool _surveySaved: root.facts.currentBasePositionSaved
 
     heading: qsTr("GNSS Receiver Status")
@@ -37,23 +36,9 @@ QGCGroupBox {
         labelText: fact.enumOrValueString
     }
 
-    /// A label and a value reported from outside, such as a long endpoint, which wraps instead of widening the panel.
-    component WrappingRow: RowLayout {
-        property alias label: rowLabel.text
-        property alias labelText: rowValue.text
-
-        spacing: ScreenTools.defaultFontPixelWidth * 2
-
-        QGCLabel { id: rowLabel }
-        GPSNoteLabel {
-            id: rowValue
-            horizontalAlignment: Text.AlignRight
-            wrapMode: Text.WrapAnywhere
-        }
-    }
-
     GPSNoteLabel {
         objectName: "rtkReceiverStatus"
+        warning: root.receiver.surveyOverdue || root.receiver.fixedBaseMismatch
         text: root.receiver.statusText || root.disconnectedText
     }
 
@@ -65,25 +50,111 @@ QGCGroupBox {
         labelTextFormat: Text.PlainText
     }
 
-    WrappingRow {
+    GPSWrappingRow {
         objectName: "rtkReceiverIdentity"
         visible: root._connected && root.receiver.receiverIdentity.length > 0
         label: qsTr("Receiver")
         labelText: root.receiver.receiverIdentity
+        labelWrapMode: Text.WrapAnywhere
     }
 
-    WrappingRow {
+    GPSWrappingRow {
         objectName: "rtkReceiverEndpoint"
         visible: root.receiver.hasReceiver && root.receiver.activeEndpoint.length > 0
         label: qsTr("Connection")
         labelText: root.receiver.activeEndpoint
+        labelWrapMode: Text.WrapAnywhere
     }
 
     // Values the receiver does not report are not shown. Each row appears with its value, at the Facts' update rate.
-    FactRow {
+    GPSWrappingRow {
         objectName: "rtkFixType"
-        fact: root.facts.fixType
+        label: root.facts.fixType.shortDescription
+        labelText: root.facts.fixType.enumOrValueString
         visible: root._connected && root.facts.fixType.value !== GPSFixQuality.Unknown
+    }
+
+    GPSReceiverSurveyProgress {
+        receiver: root.receiver
+        collapsePosition: root.collapseSurveyPosition
+        visible: root._connected && root._surveyConnected
+    }
+
+    GPSNoteLabel {
+        objectName: "rtkSurveySaveProblem"
+        visible: root._ownSurvey && root.facts.valid.rawValue && !root.facts.active.rawValue && !root.facts.canSaveCurrentBasePosition
+        warning: true
+        text: {
+            if (!root.facts.surveyPosition.isValid) {
+                return qsTr("Survey complete. Saving requires valid coordinates.")
+            }
+            if (!Number.isFinite(root.facts.surveyPosition.altitude)) {
+                return qsTr("Survey complete. Saving requires an ellipsoid height.")
+            }
+            if (!Number.isFinite(root.facts.currentAccuracy.rawValue) || root.facts.currentAccuracy.rawValue < 0) {
+                return qsTr("Survey complete. Saving requires a valid accuracy estimate.")
+            }
+            return qsTr("Survey complete. The height or accuracy is outside the supported range for a fixed base.")
+        }
+    }
+
+    GPSNoteLabel {
+        objectName: "rtkSurveyCompletePrompt"
+        visible: root._showSurveyPrompt
+        warning: root.facts.basePositionSaveFailed
+        text: {
+            if (warning) {
+                return qsTr("The survey position could not be saved. Try again.")
+            }
+            return root._surveySaved
+                   ? qsTr("Survey position saved. Select Fixed position to start from it next time.")
+                   : qsTr("Survey complete. Save this position to start the base from it next time.")
+        }
+    }
+
+    QGCTextField {
+        id: surveySiteName
+        objectName: "rtkSurveySiteName"
+
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        visible: root._showSurveyPrompt && !root._surveySaved
+        maximumLength: RTKSettings.MaxBaseSiteNameLength
+        placeholderText: qsTr("Site name (optional)")
+        onVisibleChanged: {
+            if (!visible) {
+                clear()
+            }
+        }
+    }
+
+    GPSNoteLabel {
+        objectName: "rtkSurveySiteNotice"
+        visible: surveySiteName.visible && (surveySave.replacing || surveySave.full)
+        warning: true
+        text: surveySave.full
+              ? qsTr("The site list is full. Delete a site or leave the name blank to save only the fixed position.")
+              : qsTr("Saving will replace the site with this name.")
+    }
+
+    GPSSiteSaveButton {
+        id: surveySave
+        objectName: "rtkSurveySaveButton"
+        settings: QGroundControl.settingsManager.rtkSettings
+        siteName: surveySiteName.text
+        survey: true
+        visible: surveySiteName.visible
+        onSaveRequested: (name) => QGroundControl.gpsManager.saveCurrentBasePosition(name)
+    }
+
+    Connections {
+        target: root.facts
+        function onCurrentBasePositionChanged() { surveySave.cancelConfirmation() }
+    }
+
+    Connections {
+        target: root.facts.currentAccuracy
+        function onRawValueChanged() { surveySave.cancelConfirmation() }
     }
 
     FactRow {
@@ -116,35 +187,9 @@ QGCGroupBox {
         visible: root._connected && root.facts.antennaState.rawValue > 0
     }
 
-    LabelledFactLabel {
-        objectName: "rtkSurveyDuration"
-        label: root._presentation.acceptedObservationTime ? qsTr("Accepted observation time") : qsTr("Duration")
-        fact: root.facts.currentDuration
-        visible: root._connected && root._presentation.reportsSurveyDuration && root._surveyConnected
-    }
-
-    LabelledFactLabel {
-        objectName: "rtkSurveyAccuracy"
-        label: root.facts.valid.value ? qsTr("Accuracy") : qsTr("Current Accuracy")
-        fact: root.facts.currentAccuracy
-        visible: root._connected && root._surveyConnected && root.facts.currentAccuracy.value > 0
-    }
-
-    GPSNoteLabel {
-        objectName: "rtkSurveyCompletePrompt"
-        visible: root._surveyComplete
-        text: root._surveySaved
-              ? qsTr("Survey position saved. Select Fixed position to start from it next time.")
-              : qsTr("Survey complete. Save this position to start the base from it next time.")
-    }
-
-    QGCButton {
-        objectName: "rtkSurveySaveButton"
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        wrapMode: Text.Wrap
-        visible: root._surveyComplete && !root._surveySaved
-        text: qsTr("Save Survey Position")
-        onClicked: QGroundControl.gpsManager.saveCurrentBasePosition()
+    GPSSatelliteView {
+        objectName: "gpsSatelliteView"
+        facts: root.facts
+        visible: root._connected && root.facts.constellations.length > 0
     }
 }

@@ -14,4 +14,7 @@ private slots:
     void _px4ReleasesCompleteBadJsonKeepsPreviousVersions();
     void _px4ReleasesCompleteNonArrayJsonKeepsPreviousVersions();
     void _px4ReleasesCompleteOnlyStableKeepsBetaEmpty();
+    void _binImageSizeMustBeMultipleOf4();
+    void _emptyFirmwareUrlCancelsUpgrade();
+    void _statusWithoutLogIsReported();
 };

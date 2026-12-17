@@ -4,6 +4,7 @@
 
 #include <QtCore/QByteArray>
 #include <QtCore/QByteArrayView>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QString>
 #include <QtNetwork/QHttpHeaders>
@@ -18,18 +19,27 @@ enum class NTRIPHttpPurpose
     SourceTable,
 };
 
+enum class NTRIPVersion
+{
+    Version1,
+    Version2,
+};
+
 struct NTRIPHttpRequest
 {
     QByteArray bytes;
     QString error;
 
-    [[nodiscard]] static NTRIPHttpRequest build(const NTRIPConnectionConfig& config,
-                                                NTRIPHttpPurpose purpose = NTRIPHttpPurpose::Corrections);
+    [[nodiscard]] static NTRIPHttpRequest build(const NTRIPConnectionConfig& config, NTRIPHttpPurpose purpose = NTRIPHttpPurpose::Corrections,
+                                                NTRIPVersion version = NTRIPVersion::Version2);
 };
 
 /// Private transport parser; buffers framing, never correction payloads.
 class NTRIPHttpDecoder
 {
+    // The messages are translated in NTRIPHttpTransport's context, where the translation files hold them.
+    Q_DECLARE_TR_FUNCTIONS(NTRIPHttpTransport)
+
 public:
     explicit NTRIPHttpDecoder(NTRIPHttpPurpose purpose = NTRIPHttpPurpose::Corrections)
         : _purpose(purpose)

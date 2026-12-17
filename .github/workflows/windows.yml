@@ -26,9 +26,13 @@ on:
           - Release
           - Debug
 
+# Only a pull request's superseded runs are cancelled. The pushes to one branch or tag take turns
+# and are never cancelled mid-run: Publish Builds publishes a commit from its push runs, once
+# every platform has one. A push run still waiting for its turn gives way to a newer push. A run
+# started by hand has a group of its own: in the ref's group it would replace the waiting push run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -103,18 +107,18 @@ jobs:
       # The Harden-Runner community tier audits GitHub-hosted runners only, not RunsOn.
       - name: Harden Runner
         if: runner.environment == 'github-hosted'
-        uses: step-security/harden-runner@v2
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
       - name: Record build timeline
-        uses: Kesin11/actions-timeline@v3
+        uses: Kesin11/actions-timeline@460b1f8a750077029ad3589824d371b200e91dcf # v3.2.1
         continue-on-error: true
         with:
           show-waiting-runner: true
 
       - name: Enable RunsOn magic cache
-        uses: runs-on/action@v2
+        uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
         with:
           show_costs: summary
 
@@ -179,6 +183,13 @@ jobs:
           target: qgc-package
           parallel: 'false'
 
+      - name: Report installer contents
+        if: matrix.build_type == 'Release'
+        uses: ./.github/actions/artifact-report
+        with:
+          package: ${{ runner.temp }}/build/${{ matrix.package }}.exe
+          artifact-name: ${{ matrix.package }}
+
       - name: Install, upgrade, and verify installer
         if: matrix.build_type == 'Release' && matrix.variant != 'arm64-cross'
         shell: pwsh
@@ -188,6 +199,15 @@ jobs:
           INSTALL_DIR: ${{ runner.temp }}\qgc-install-test
           EXPECT_GSTREAMER: ${{ matrix.gstreamer }}
         run: ./deploy/windows/verify-installer.ps1 -Phase Install
+
+      # Names each DLL an installed file imports that neither ships nor comes with Windows, which the
+      # boot test below would only report as a failed start.
+      - name: Audit installed DLL dependencies
+        if: matrix.build_type == 'Release' && matrix.variant != 'arm64-cross'
+        shell: bash
+        run: >-
+          python3 "${GITHUB_WORKSPACE}/tools/ci/packaging/pe_dependency_audit.py"
+          --install-dir "${QGC_INSTALL_TEST_DIR}"
 
       - name: Verify installed executable
         if: matrix.build_type == 'Release' && matrix.variant != 'arm64-cross'
@@ -208,11 +228,8 @@ jobs:
           artifact-name: ${{ matrix.package }}.exe
           package-name: ${{ matrix.package }}
           subject-name: ${{ matrix.package }}-windows
-          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
-          aws-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-distribution-id: ${{ secrets.AWS_DISTRIBUTION_ID }}
-          upload-aws: ${{ matrix.variant == 'arm64-cross' && 'false' || 'true' }}
+          publish: ${{ matrix.variant != 'arm64-cross' }}
+          job-id: ${{ job.check_run_id }}
 
       # Plugin SDK steps: the amd64 Release leg only. The job's default shell is cmd; these run
       # under bash (Git for Windows), as the composite actions do, so a path stays one shape and
@@ -259,34 +276,126 @@ jobs:
         with:
           artifact-name: ${{ env.SDK_ZIP }}
           package-name: QGCPluginSDK-windows-x64
-          upload-aws: 'false'
-          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
-          aws-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-distribution-id: ${{ secrets.AWS_DISTRIBUTION_ID }}
+          publish: 'false'
 
       - name: Debug failed runner
         if: ${{ failure() && !cancelled() && inputs.debug_runner && github.ref_type == 'branch' }}
         timeout-minutes: 15
         uses: ./.github/actions/debug-runner
 
-  # The required status check: a skipped matrix job reports an unexpanded name, so branch
-  # protection requires this stable name instead. always(): a skipped gate would count as passing.
+  # The only Windows run of the GStreamer and video test classes: a Debug build with tests, which
+  # packages nothing.
+  gstreamer-tests:
+    name: GStreamer tests win64_msvc2022_64 Debug
+    needs: changes
+    if: needs.changes.outputs.should_build == 'true'
+    runs-on: >-
+      ${{
+        github.repository_owner == 'mavlink' &&
+        format('runs-on={0}-gstreamer-tests-{1}-{2}/{3}',
+          github.run_id, github.run_attempt, strategy.job-index,
+          vars.RUNS_ON_WINDOWS_POOL != '' && format('pool={0}', vars.RUNS_ON_WINDOWS_POOL) ||
+          'runner=windows-x64-builder/volume=130gb') ||
+        'windows-2022'
+      }}
+    timeout-minutes: 120
+
+    permissions:
+      contents: read
+      actions: read
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      # The Harden-Runner community tier audits GitHub-hosted runners only, not RunsOn.
+      - name: Harden Runner
+        if: runner.environment == 'github-hosted'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Enable RunsOn magic cache
+        uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
+        with:
+          show_costs: summary
+
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Visual Studio Build Tools
+        if: runner.environment != 'github-hosted'
+        uses: ./.github/actions/install-dependencies
+
+      - name: Build Setup
+        uses: ./.github/actions/build-setup
+        with:
+          qt-host: windows
+          qt-arch: win64_msvc2022_64
+          build-type: Debug
+
+      - name: Configure
+        uses: ./.github/actions/cmake-configure
+        with:
+          preset: Windows-debug
+          extra-args: -DQGC_ENABLE_GST_VIDEOSTREAMING=ON -DQGC_USE_LLD_LINK=ON
+
+      - name: Build
+        id: build
+        uses: ./.github/actions/cmake-build
+
+      # CTest runs the build tree, which finds the SDK's DLLs, and the shipped plugins plus the test
+      # sources and encoders, only through this environment.
+      - name: Point CTest at the GStreamer SDK
+        id: gst-env
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: >-
+          python3 "${GITHUB_WORKSPACE}/tools/ci/packaging/verify_executable.py"
+          --build-dir "${RUNNER_TEMP}/build" --export-gstreamer-env
+
+      # QSG_RHI_PREFER_SOFTWARE_RENDERER makes the D3D11/D3D12 pixel tests' QRhi use WARP, as runners
+      # have no GPU. GStreamer.* are cmake/GStreamer's script tests, whose Windows-only branches only
+      # run here. The Qt Multimedia receiver, its recorder and shared frame, the USB camera classes and the reconnect
+      # and recording-part policies both receivers share run here too.
+      - name: Run GStreamer tests
+        if: ${{ !cancelled() && steps.gst-env.outcome == 'success' }}
+        uses: ./.github/actions/run-unit-tests
+        env:
+          QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+        with:
+          include-labels: 'Unit|Integration'
+          tests-regex: '^(Gst|GStreamer[A-Z.]|Video|Subtitle|QGCVideo|QtMultimedia|QtVideo|UVC|StreamSupervisor|StreamWatchdog|KeyframeIntervalMeter|RecordingPlan|SharedVideoFrame|RtpPacketCounter)'
+          junit-output: junit-gstreamer.xml
+          ctest-output: gstreamer-output.txt
+          report-name: GStreamer tests (windows)
+          artifact-name: test-results-gstreamer-windows
+
+      - name: Debug failed runner
+        if: ${{ failure() && !cancelled() && inputs.debug_runner && github.ref_type == 'branch' }}
+        timeout-minutes: 15
+        uses: ./.github/actions/debug-runner
+
+  # The check a ruleset should require (none does today): a skipped matrix job reports an
+  # unexpanded name, so this job has the stable one. always(): a skipped gate would count as passing.
   windows-ok:
     name: Windows
     if: always()
-    needs: [changes, build]
+    needs: [changes, build, gstreamer-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@v2
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
       - name: Require every leg to pass
-        uses: re-actors/alls-green@v1.3.0
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          allowed-skips: build
+          allowed-skips: build, gstreamer-tests
           jobs: ${{ toJSON(needs) }}

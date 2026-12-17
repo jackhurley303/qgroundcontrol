@@ -13,6 +13,7 @@ private slots:
     void _ftpDownloadUITest();
     void _messagesFullPageUITest();
     void _ftpFullPageUITest();
+    void _armedDisablesPageUITest();
 
 private:
     void _navigateToOnboardLogsPage();
@@ -23,5 +24,5 @@ private:
     void _fullPageStateChecks(int logCount);
     void _eraseAllAndVerifyEmpty();
 
-    bool _ftpTransport = false; ///< Set by each test; drives Erase Selected visibility expectations
+    bool _ftpTransport = false;  ///< Set by each test; drives Erase Selected visibility expectations
 };

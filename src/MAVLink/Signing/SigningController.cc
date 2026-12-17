@@ -7,6 +7,7 @@
 #include "MAVLinkSigning.h"
 #include "MAVLinkSigningKeys.h"
 #include "QGCLoggingCategory.h"
+#include "QGCMAVLink.h"
 #include "SecureMemory.h"
 
 QGC_LOGGING_CATEGORY(SigningControllerLog, "MAVLink.SigningController")
@@ -21,7 +22,8 @@ const char* failReasonName(SigningController::FailReason r)
 }  // namespace
 
 SigningController::SigningController(mavlink_channel_t channel, QObject* parent)
-    : QObject(parent), _mavlinkChannel(channel)
+    : QObject(parent)
+    , _mavlinkChannel(channel)
 {
     _timeout.setSingleShot(true);
     connect(&_timeout, &QTimer::timeout, this, &SigningController::_onTimeout);
@@ -68,12 +70,12 @@ SigningController::State SigningController::state() const
         kind = _op.kind;
     }
     switch (kind) {
-        case OpKind::Enable:
-            return State::Enabling;
-        case OpKind::Disable:
-            return State::Disabling;
-        case OpKind::None:
-            break;
+    case OpKind::Enable:
+        return State::Enabling;
+    case OpKind::Disable:
+        return State::Disabling;
+    case OpKind::None:
+        break;
     }
     return _channel.isEnabled() ? State::On : State::Off;
 }
@@ -134,8 +136,7 @@ bool SigningController::clearSigning()
     return ok;
 }
 
-bool SigningController::initSigningImmediate(QByteArrayView key, MAVLinkSigning::UnsignedAcceptancePolicy policy,
-                                             const QString& keyNameHint)
+bool SigningController::initSigningImmediate(QByteArrayView key, MAVLinkSigning::UnsignedAcceptancePolicy policy, const QString& keyNameHint)
 {
     const uint64_t persisted = keyNameHint.isEmpty() ? 0 : MAVLinkSigningKeys::instance()->lastTimestamp(keyNameHint);
     const bool ok = _channel.init(_mavlinkChannel, key, MAVLinkSigning::callbackForPolicy(policy), persisted, keyNameHint);
@@ -143,14 +144,12 @@ bool SigningController::initSigningImmediate(QByteArrayView key, MAVLinkSigning:
     return ok;
 }
 
-std::optional<SigningFailure> SigningController::tryBeginEnable(quint32 expectedSysId, const QString& kName,
-                                                                const MAVLinkSigning::SigningKey& keyBytes)
+std::optional<SigningFailure> SigningController::tryBeginEnable(quint32 expectedSysId, const QString& kName, const MAVLinkSigning::SigningKey& keyBytes)
 {
     {
         QMutexLocker<QRecursiveMutex> locker(&_fsmMutex);
         if (_isPendingLocked()) {
-            qCWarning(SigningControllerLog)
-                << "[ch" << _mavlinkChannel << "] enable rejected: operation already pending";
+            qCWarning(SigningControllerLog) << "[ch" << _mavlinkChannel << "] enable rejected: operation already pending";
             return SigningFailure{FailReason::VehicleUnreachable, tr("Signing operation already pending")};
         }
 
@@ -158,9 +157,8 @@ std::optional<SigningFailure> SigningController::tryBeginEnable(quint32 expected
         // verifies its signed reply.
         const QByteArrayView keyView(reinterpret_cast<const char*>(keyBytes.data()), keyBytes.size());
         const uint64_t persisted = kName.isEmpty() ? 0 : MAVLinkSigningKeys::instance()->lastTimestamp(kName);
-        if (!_channel.init(_mavlinkChannel, keyView,
-                           MAVLinkSigning::callbackForPolicy(MAVLinkSigning::UnsignedAcceptancePolicy::Pending),
-                           persisted, kName, /*signOutgoing=*/false)) {
+        if (!_channel.init(_mavlinkChannel, keyView, MAVLinkSigning::callbackForPolicy(MAVLinkSigning::UnsignedAcceptancePolicy::Pending), persisted, kName,
+                           /*signOutgoing=*/false)) {
             qCWarning(SigningControllerLog) << "[ch" << _mavlinkChannel << "] enable rejected: signing init failed";
             return SigningFailure{FailReason::InitFailed, tr("Failed to install signing for pending verification")};
         }
@@ -177,8 +175,7 @@ std::optional<SigningFailure> SigningController::tryBeginEnable(quint32 expected
     _timeout.setInterval(_effectiveTimeout());
     _timeout.start();
     _setWallClockRefresh(true);  // channel installed (signOutgoing flips true on confirm); keep timestamp fresh meanwhile
-    qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] enable pending — key" << kName << "sysid"
-                                  << expectedSysId << "timeout" << kTimeout << "ms";
+    qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] enable pending — key" << kName << "sysid" << expectedSysId << "timeout" << kTimeout << "ms";
     return std::nullopt;
 }
 
@@ -187,13 +184,11 @@ std::optional<SigningFailure> SigningController::tryBeginDisable(quint32 expecte
     {
         QMutexLocker<QRecursiveMutex> locker(&_fsmMutex);
         if (_isPendingLocked()) {
-            qCWarning(SigningControllerLog)
-                << "[ch" << _mavlinkChannel << "] disable rejected: operation already pending";
+            qCWarning(SigningControllerLog) << "[ch" << _mavlinkChannel << "] disable rejected: operation already pending";
             return SigningFailure{FailReason::VehicleUnreachable, tr("Signing operation already pending")};
         }
 
-        if (!_channel.setAcceptUnsignedCallback(
-                MAVLinkSigning::callbackForPolicy(MAVLinkSigning::UnsignedAcceptancePolicy::Pending))) {
+        if (!_channel.setAcceptUnsignedCallback(MAVLinkSigning::callbackForPolicy(MAVLinkSigning::UnsignedAcceptancePolicy::Pending))) {
             qCWarning(SigningControllerLog) << "[ch" << _mavlinkChannel << "] disable rejected: channel not signing";
             return SigningFailure{FailReason::VehicleUnreachable, tr("Channel not signing — cannot disable")};
         }
@@ -207,8 +202,7 @@ std::optional<SigningFailure> SigningController::tryBeginDisable(quint32 expecte
     }
     _timeout.setInterval(_effectiveTimeout());
     _timeout.start();
-    qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] disable pending — sysid" << expectedSysId
-                                  << "timeout" << kTimeout << "ms";
+    qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] disable pending — sysid" << expectedSysId << "timeout" << kTimeout << "ms";
     return std::nullopt;
 }
 
@@ -231,14 +225,13 @@ bool SigningController::processFrame(bool framingOk, const mavlink_message_t& me
         }
         if (burstFired) {
             // Pending-enable burst: user is staring at "Configuring…"; tell them it's a key mismatch.
-            const QString detail =
-                pendingEnable
-                    ? tr("MAVLink signing: %1 consecutive bad signatures while enabling — the chosen key likely "
-                         "does not match the vehicle's stored key. Verify the key on the vehicle, then retry.")
-                          .arg(burstCount)
-                    : tr("MAVLink signing: %1 consecutive bad signatures on this link — wrong key or vehicle clock "
-                         "drift")
-                          .arg(burstCount);
+            const QString detail = pendingEnable
+                ? tr("MAVLink signing: %1 consecutive bad signatures while enabling — the chosen key likely "
+                     "does not match the vehicle's stored key. Verify the key on the vehicle, then retry.")
+                      .arg(burstCount)
+                : tr("MAVLink signing: %1 consecutive bad signatures on this link — wrong key or vehicle clock "
+                     "drift")
+                      .arg(burstCount);
             QMetaObject::invokeMethod(this, [this, detail]() { emit alertRaised(detail); }, Qt::AutoConnection);
         }
         return false;
@@ -287,7 +280,7 @@ void SigningController::_handleFsmFrameLocked(const mavlink_message_t& message)
     if (message.msgid == MAVLINK_MSG_ID_STATUSTEXT) {
         mavlink_statustext_t st;
         mavlink_msg_statustext_decode(&message, &st);
-        const QString text = QString::fromLatin1(st.text, qstrnlen(st.text, sizeof(st.text)));
+        const QString text = QGCMAVLink::boundedStringField(st.text);
         const bool errorSeverity = (st.severity <= MAV_SEVERITY_ERROR);
         const bool mentionsSigning = text.contains(QLatin1String("signing"), Qt::CaseInsensitive);
         if (errorSeverity && mentionsSigning) {
@@ -301,9 +294,7 @@ void SigningController::_handleFsmFrameLocked(const mavlink_message_t& message)
             // Defence-in-depth: re-verify against committed key so a future framing-error refactor can't confirm on the
             // wrong key.
             if (!MAVLinkSigning::verifySignature(_op.keyBytes, message)) {
-                qCWarning(SigningControllerLog)
-                    << "[ch" << _mavlinkChannel
-                    << "] pending-enable HEARTBEAT signature did not verify against committed key";
+                qCWarning(SigningControllerLog) << "[ch" << _mavlinkChannel << "] pending-enable HEARTBEAT signature did not verify against committed key";
                 return;
             }
             _confirmLocked();
@@ -323,8 +314,7 @@ void SigningController::_confirmLocked()
 
     if (_op.kind == OpKind::Enable) {
         const QString confirmedName = _op.keyName;
-        if (!_channel.setSignOutgoing(true) || !_channel.setAcceptUnsignedCallback(MAVLinkSigning::callbackForPolicy(
-                                                   MAVLinkSigning::UnsignedAcceptancePolicy::Strict))) {
+        if (!_channel.setSignOutgoing(true) || !_channel.setAcceptUnsignedCallback(MAVLinkSigning::callbackForPolicy(MAVLinkSigning::UnsignedAcceptancePolicy::Strict))) {
             const QString detail = tr("Signing confirmation received but local activation failed");
             qCCritical(SigningControllerLog) << "[ch" << _mavlinkChannel << "]" << detail;
             _failLocked(FailReason::InitFailed, detail);
@@ -332,8 +322,7 @@ void SigningController::_confirmLocked()
         }
         qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] enable confirmed — key" << confirmedName;
         _clearLocked();
-        QMetaObject::invokeMethod(
-            this, [this, confirmedName]() { emit signingConfirmed(confirmedName); }, Qt::AutoConnection);
+        QMetaObject::invokeMethod(this, [this, confirmedName]() { emit signingConfirmed(confirmedName); }, Qt::AutoConnection);
     } else if (_op.kind == OpKind::Disable) {
         qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] disable confirmed";
         _completeDisableSuccessLocked();
@@ -363,17 +352,14 @@ void SigningController::_failLocked(FailReason reason, const QString& detail, bo
     if (_op.kind == OpKind::Enable) {
         _channel.init(_mavlinkChannel, QByteArrayView(), nullptr);
     } else if (_op.kind == OpKind::Disable) {
-        _channel.setAcceptUnsignedCallback(
-            MAVLinkSigning::callbackForPolicy(MAVLinkSigning::UnsignedAcceptancePolicy::Strict));
+        _channel.setAcceptUnsignedCallback(MAVLinkSigning::callbackForPolicy(MAVLinkSigning::UnsignedAcceptancePolicy::Strict));
         effectiveReason = FailReason::VehicleUnreachable;
         effectiveDetail =
             tr("Signing disable not confirmed — vehicle is unreachable or still requires signed messages. Local "
                "signing remains enabled.");
     }
 
-    qCWarning(SigningControllerLog) << "[ch" << _mavlinkChannel
-                                    << "] signing operation failed:" << failReasonName(effectiveReason)
-                                    << effectiveDetail;
+    qCWarning(SigningControllerLog) << "[ch" << _mavlinkChannel << "] signing operation failed:" << failReasonName(effectiveReason) << effectiveDetail;
 
     SigningFailure failure{effectiveReason, effectiveDetail};
     _clearLocked();
@@ -386,10 +372,7 @@ void SigningController::cancelPending(const QString& detail)
     if (!_isPendingLocked()) {
         return;
     }
-    const QString effectiveDetail =
-        detail.isEmpty()
-            ? tr("Signing operation cancelled — primary link changed before vehicle confirmation")
-            : detail;
+    const QString effectiveDetail = detail.isEmpty() ? tr("Signing operation cancelled — primary link changed before vehicle confirmation") : detail;
     _failLocked(FailReason::VehicleUnreachable, effectiveDetail, /*cancelled=*/true);
 }
 
@@ -399,10 +382,8 @@ void SigningController::_onTimeout()
     if (!_isPendingLocked()) {
         return;
     }
-    qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] timeout fired —"
-                                  << (_op.kind == OpKind::Enable ? "enable" : "disable") << "not confirmed";
-    const QString detail = (_op.kind == OpKind::Enable) ? tr("Signing setup not confirmed by vehicle (timeout)")
-                                                        : tr("Signing disable not confirmed by vehicle (timeout)");
+    qCDebug(SigningControllerLog) << "[ch" << _mavlinkChannel << "] timeout fired —" << (_op.kind == OpKind::Enable ? "enable" : "disable") << "not confirmed";
+    const QString detail = (_op.kind == OpKind::Enable) ? tr("Signing setup not confirmed by vehicle (timeout)") : tr("Signing disable not confirmed by vehicle (timeout)");
     _failLocked(FailReason::Timeout, detail);
 }
 

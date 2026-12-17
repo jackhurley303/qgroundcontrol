@@ -1,16 +1,16 @@
+#include "LogManager.h"
+#include "Platform.h"
 #include "QGCApplication.h"
 #include "QGCCommandLineParser.h"
-#include "LogManager.h"
 #include "QGCLoggingCategory.h"
-#include "Platform.h"
 
 #ifdef QGC_UNITTEST_BUILD
-    #include "UnitTestList.h"
+#include "UnitTestEntryPoint.h"
 #endif
 
 QGC_LOGGING_CATEGORY_ON(MainLog, "Main")
 
-int main(int argc, char *argv[])
+int main(int argc, char* argv[])
 {
     // --- Parse command line arguments ---
     const auto args = QGCCommandLineParser::parse(argc, argv);
@@ -22,6 +22,12 @@ int main(int argc, char *argv[])
     if (const auto exitCode = Platform::initialize(argc, argv, args)) {
         return *exitCode;
     }
+
+#ifdef QGC_UNITTEST_BUILD
+    if (QGCUnitTest::canRunLightweight(args)) {
+        return QGCUnitTest::runLightweightTests(argc, argv, args);
+    }
+#endif
 
     QGCApplication app(argc, argv, args);
 
@@ -66,6 +72,10 @@ int main(int argc, char *argv[])
 
     // Destroy LogManager while Qt is still fully functional (before static destruction).
     delete LogManager::instance();
+
+#ifdef Q_OS_ANDROID
+    Platform::skipStaticDestructorsAtExit(exitCode);
+#endif
 
     return exitCode;
 }

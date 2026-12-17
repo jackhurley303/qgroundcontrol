@@ -3,31 +3,23 @@
 #include <utility>
 
 #include "MAVLinkLib.h"
-#include "QGCLoggingCategory.h"
-#include "Vehicle.h"
 
-WaitForParamResponseState::WaitForParamResponseState(QState *parent, int timeoutMsecs,
-                                                     Predicate paramValuePredicate,
-                                                     Predicate paramErrorPredicate)
-    : WaitStateBase(QStringLiteral("WaitForParamResponseState"), parent, timeoutMsecs)
+WaitForParamResponseState::WaitForParamResponseState(QState* parent, int timeoutMsecs, Predicate paramValuePredicate, Predicate paramErrorPredicate)
+    : VehicleMessageWaitState(QStringLiteral("WaitForParamResponseState"), parent, timeoutMsecs)
     , _paramValuePredicate(std::move(paramValuePredicate))
     , _paramErrorPredicate(std::move(paramErrorPredicate))
+{}
+
+void WaitForParamResponseState::onWaitEntered()
 {
+    // A wait that ends without a PARAM_ERROR must not show the error of an earlier one
+    _lastParamError = MAV_PARAM_ERROR_NO_ERROR;
+    _lastParamErrorString.clear();
+
+    VehicleMessageWaitState::onWaitEntered();
 }
 
-void WaitForParamResponseState::connectWaitSignal()
-{
-    connect(vehicle(), &Vehicle::mavlinkMessageReceived, this, &WaitForParamResponseState::_messageReceived, Qt::UniqueConnection);
-}
-
-void WaitForParamResponseState::disconnectWaitSignal()
-{
-    if (vehicle()) {
-        disconnect(vehicle(), &Vehicle::mavlinkMessageReceived, this, &WaitForParamResponseState::_messageReceived);
-    }
-}
-
-void WaitForParamResponseState::_messageReceived(const mavlink_message_t &message)
+void WaitForParamResponseState::handleMessage(const mavlink_message_t& message)
 {
     if (message.msgid == MAVLINK_MSG_ID_PARAM_VALUE) {
         if (_paramValuePredicate && !_paramValuePredicate(message)) {
@@ -53,8 +45,7 @@ void WaitForParamResponseState::_messageReceived(const mavlink_message_t &messag
         char paramId[MAVLINK_MSG_PARAM_ERROR_FIELD_PARAM_ID_LEN + 1] = {};
         (void) strncpy(paramId, paramError.param_id, MAVLINK_MSG_PARAM_ERROR_FIELD_PARAM_ID_LEN);
 
-        qCDebug(QGCStateMachineLog) << "Received PARAM_ERROR for" << paramId
-                                    << "error:" << _lastParamErrorString << stateName();
+        qCDebug(QGCStateMachineLog) << "Received PARAM_ERROR for" << paramId << "error:" << _lastParamErrorString << stateName();
         waitFailed();
         return;
     }

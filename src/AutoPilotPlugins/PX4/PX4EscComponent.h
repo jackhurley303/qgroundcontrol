@@ -26,8 +26,14 @@ public:
 
     QUrl summaryQmlSource() const final { return QUrl(); }
 
+    QList<VehicleSummaryItem> summaryItems() const final;
+    QStringList summaryChangedTriggerList() const final;
+
     bool allowSetupWhileArmed() const final { return true; }
 
 private:
+    /// Pole count of the DShot motors from DSHOT_MOT_POL<n>, "Mixed" when they differ, empty when none exist
+    QString _motorPoleSummary() const;
+
     const QString _name;
 };

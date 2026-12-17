@@ -9,11 +9,11 @@
 
 #include "GeoMapItem.h"
 
-#include <QtQml/QQmlComponent>
-#include <QtQuick3D/QQuick3DObject>
-
 #include <algorithm>
 #include <cmath>
+
+#include <QtQml/QQmlComponent>
+#include <QtQuick3D/QQuick3DObject>
 
 #include "GeoMapCamera.h"
 #include "GeoScene.h"
@@ -26,7 +26,8 @@ QGC_LOGGING_CATEGORY(GeoMapItemLog, "GeoMap.GeoMapItem")
 // Far enough off-screen for any plausible viewport
 static constexpr QPointF kParkedPosition{-1e6, -1e6};
 
-GeoMapItem::GeoMapItem(QQuickItem* parent) : QQuickItem(parent)
+GeoMapItem::GeoMapItem(QQuickItem* parent)
+    : QQuickItem(parent)
 {
     connect(this, &QQuickItem::visibleChanged, this, &GeoMapItem::_updateNode3DVisibility);
 }
@@ -147,6 +148,17 @@ void GeoMapItem::setCrossfade3D(bool crossfade3D)
     emit crossfade3DChanged();
 }
 
+void GeoMapItem::setNode3DOpacity(qreal node3DOpacity)
+{
+    node3DOpacity = std::clamp(node3DOpacity, 0.0, 1.0);
+    if (node3DOpacity == _node3DOpacity) {
+        return;
+    }
+    _node3DOpacity = node3DOpacity;
+    _updateCrossfade();
+    emit node3DOpacityChanged();
+}
+
 void GeoMapItem::_connectCamera()
 {
     GeoMapCamera* const camera = _scene ? _scene->camera() : nullptr;
@@ -251,7 +263,7 @@ void GeoMapItem::_updateCrossfade()
 {
     if (!_crossfade3D) {
         if (_node3D) {
-            _node3D->setProperty("opacity", 1.0);
+            _node3D->setProperty("opacity", _node3DOpacity);
         }
         if (_contentOpacity2D != 1.0) {
             _contentOpacity2D = 1.0;
@@ -261,7 +273,7 @@ void GeoMapItem::_updateCrossfade()
     }
     const qreal terrainScale = _scene ? std::clamp(_scene->terrainScale(), 0.0, 1.0) : 0.0;
     if (_node3D) {
-        _node3D->setProperty("opacity", terrainScale);
+        _node3D->setProperty("opacity", terrainScale * _node3DOpacity);
     }
     const qreal contentOpacity2D = _node3D ? (1.0 - terrainScale) : 1.0;
     if (contentOpacity2D != _contentOpacity2D) {
@@ -285,11 +297,10 @@ void GeoMapItem::_updatePosition()
         altitude = _surfaceModel->terrainHeightAt(_coordinate);
     }
 
-    const QPointF world = TileMath::geoToWorld(_coordinate);
+    const QPointF world = _scene->worldFor(_coordinate);
     const double sceneZ = altitude * _scene->verticalScale() * _scene->terrainScale();
     const QPointF origin = _scene->sceneOrigin();
-    _setScenePosition(QVector3D(static_cast<float>(world.x() - origin.x()), static_cast<float>(world.y() - origin.y()),
-                                static_cast<float>(sceneZ)));
+    _setScenePosition(QVector3D(static_cast<float>(world.x() - origin.x()), static_cast<float>(world.y() - origin.y()), static_cast<float>(sceneZ)));
 
     GeoMapCamera* const camera = _scene->camera();
     if (!camera) {

@@ -139,8 +139,7 @@ void QGCNetworkHelperTest::_testHttpStatusTextFromEnum()
     using HttpStatusCode = QGCNetworkHelper::HttpStatusCode;
     // Test Qt HttpStatusCode enum overload
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::Continue), QStringLiteral("Continue"));
-    QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::SwitchingProtocols),
-             QStringLiteral("Switching Protocols"));
+    QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::SwitchingProtocols), QStringLiteral("Switching Protocols"));
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::Ok), QStringLiteral("OK"));
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::Created), QStringLiteral("Created"));
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::Accepted), QStringLiteral("Accepted"));
@@ -155,11 +154,9 @@ void QGCNetworkHelperTest::_testHttpStatusTextFromEnum()
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::MethodNotAllowed), QStringLiteral("Method Not Allowed"));
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::RequestTimeout), QStringLiteral("Request Timeout"));
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::TooManyRequests), QStringLiteral("Too Many Requests"));
-    QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::InternalServerError),
-             QStringLiteral("Internal Server Error"));
+    QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::InternalServerError), QStringLiteral("Internal Server Error"));
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::BadGateway), QStringLiteral("Bad Gateway"));
-    QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::ServiceUnavailable),
-             QStringLiteral("Service Unavailable"));
+    QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::ServiceUnavailable), QStringLiteral("Service Unavailable"));
     QCOMPARE(QGCNetworkHelper::httpStatusText(HttpStatusCode::GatewayTimeout), QStringLiteral("Gateway Timeout"));
 }
 
@@ -177,11 +174,9 @@ void QGCNetworkHelperTest::_testHttpStatusCodeEnumRoundTrip()
     QCOMPARE(QGCNetworkHelper::httpStatusText(401), QGCNetworkHelper::httpStatusText(HttpStatusCode::Unauthorized));
     QCOMPARE(QGCNetworkHelper::httpStatusText(403), QGCNetworkHelper::httpStatusText(HttpStatusCode::Forbidden));
     QCOMPARE(QGCNetworkHelper::httpStatusText(404), QGCNetworkHelper::httpStatusText(HttpStatusCode::NotFound));
-    QCOMPARE(QGCNetworkHelper::httpStatusText(500),
-             QGCNetworkHelper::httpStatusText(HttpStatusCode::InternalServerError));
+    QCOMPARE(QGCNetworkHelper::httpStatusText(500), QGCNetworkHelper::httpStatusText(HttpStatusCode::InternalServerError));
     QCOMPARE(QGCNetworkHelper::httpStatusText(502), QGCNetworkHelper::httpStatusText(HttpStatusCode::BadGateway));
-    QCOMPARE(QGCNetworkHelper::httpStatusText(503),
-             QGCNetworkHelper::httpStatusText(HttpStatusCode::ServiceUnavailable));
+    QCOMPARE(QGCNetworkHelper::httpStatusText(503), QGCNetworkHelper::httpStatusText(HttpStatusCode::ServiceUnavailable));
     // Verify static_cast round-trip
     QCOMPARE(static_cast<int>(HttpStatusCode::Ok), 200);
     QCOMPARE(static_cast<int>(HttpStatusCode::NotFound), 404);
@@ -269,6 +264,33 @@ void QGCNetworkHelperTest::_testIsHttpsUrl()
     QVERIFY(!QGCNetworkHelper::isHttpsUrl(QUrl()));
 }
 
+void QGCNetworkHelperTest::_testIsValidHttpUrl_data()
+{
+    QTest::addColumn<QString>("url");
+    QTest::addColumn<bool>("valid");
+
+    QTest::newRow("http") << "http://example.com/file.json" << true;
+    QTest::newRow("upper-case https") << "HTTPS://EXAMPLE.COM/file.json" << true;
+    QTest::newRow("port and query") << "https://example.com:8080/file.json?version=1" << true;
+    QTest::newRow("empty") << "" << false;
+    QTest::newRow("local path") << "/etc/hosts" << false;
+    QTest::newRow("file URL") << "file:///etc/hosts" << false;
+    QTest::newRow("Qt resource") << ":/unittest/file.json" << false;
+    QTest::newRow("other scheme") << "ftp://example.com/file.json" << false;
+    // These report the http scheme although they do not parse
+    QTest::newRow("malformed host") << "http://bad host/../../etc/hosts" << false;
+    QTest::newRow("malformed port") << "https://example.com:99999/file.json" << false;
+    QTest::newRow("no host") << "http:/etc/hosts" << false;
+}
+
+void QGCNetworkHelperTest::_testIsValidHttpUrl()
+{
+    QFETCH(QString, url);
+    QFETCH(bool, valid);
+
+    QCOMPARE(QGCNetworkHelper::isValidHttpUrl(url), valid);
+}
+
 void QGCNetworkHelperTest::_testNormalizeUrl()
 {
     // Lowercase scheme and host
@@ -323,7 +345,8 @@ void QGCNetworkHelperTest::_testBuildUrlFromMap()
 void QGCNetworkHelperTest::_testBuildUrlFromList()
 {
     QList<QPair<QString, QString>> params = {
-        {"key1", "value1"}, {"key1", "value2"},  // Duplicate key allowed with list
+        {"key1", "value1"},
+        {"key1", "value2"},  // Duplicate key allowed with list
     };
     QUrl url = QGCNetworkHelper::buildUrl("http://example.com/api", params);
     QVERIFY(url.isValid());
@@ -378,8 +401,7 @@ void QGCNetworkHelperTest::_testRequestConfigAttributes()
         QVariant::fromValue(QNetworkRequest::AlwaysNetwork),
     });
 
-    const QNetworkRequest request =
-        QGCNetworkHelper::createRequest(QUrl(QStringLiteral("https://example.com")), config);
+    const QNetworkRequest request = QGCNetworkHelper::createRequest(QUrl(QStringLiteral("https://example.com")), config);
     const QVariant attribute = request.attribute(QNetworkRequest::CacheLoadControlAttribute);
     QVERIFY(attribute.isValid());
     QCOMPARE(attribute.toInt(), static_cast<int>(QNetworkRequest::AlwaysNetwork));
@@ -397,8 +419,7 @@ void QGCNetworkHelperTest::_testRequestConfigKeepAlive()
     config.tcpKeepAliveIntervalSecs = 30;
     config.tcpKeepAliveProbeCount = 3;
 
-    const QNetworkRequest request =
-        QGCNetworkHelper::createRequest(QUrl(QStringLiteral("https://example.com")), config);
+    const QNetworkRequest request = QGCNetworkHelper::createRequest(QUrl(QStringLiteral("https://example.com")), config);
     QCOMPARE(request.attribute(QNetworkRequest::ConnectionCacheExpiryTimeoutSecondsAttribute).toInt(), 300);
     QCOMPARE(request.tcpKeepAliveIdleTimeBeforeProbes().count(), std::chrono::seconds::rep(60));
     QCOMPARE(request.tcpKeepAliveIntervalBetweenProbes().count(), std::chrono::seconds::rep(30));
@@ -537,15 +558,11 @@ void QGCNetworkHelperTest::_testIsNetworkAvailable()
 void QGCNetworkHelperTest::_testConnectionTypeName()
 {
     QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::None), QStringLiteral("None"));
-    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Unknown),
-             QStringLiteral("Unknown"));
-    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Ethernet),
-             QStringLiteral("Ethernet"));
+    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Unknown), QStringLiteral("Unknown"));
+    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Ethernet), QStringLiteral("Ethernet"));
     QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::WiFi), QStringLiteral("WiFi"));
-    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Cellular),
-             QStringLiteral("Cellular"));
-    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Bluetooth),
-             QStringLiteral("Bluetooth"));
+    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Cellular), QStringLiteral("Cellular"));
+    QCOMPARE(QGCNetworkHelper::connectionTypeName(QGCNetworkHelper::ConnectionType::Bluetooth), QStringLiteral("Bluetooth"));
 }
 
 // ============================================================================

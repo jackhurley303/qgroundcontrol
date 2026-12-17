@@ -40,8 +40,7 @@ struct GPSReceiverConfiguration
 #ifdef QGC_NO_SERIAL_LINK
         return connectionType == RTKSettings::Udp ? RTKSettings::Udp : RTKSettings::Tcp;
 #else
-        return connectionType == RTKSettings::Tcp || connectionType == RTKSettings::Udp ? connectionType
-                                                                                        : RTKSettings::Serial;
+        return connectionType == RTKSettings::Tcp || connectionType == RTKSettings::Udp ? connectionType : RTKSettings::Serial;
 #endif
     }
 
@@ -49,16 +48,14 @@ struct GPSReceiverConfiguration
     /// permission were made for.
     [[nodiscard]] bool sameConnection(const GPSReceiverConfiguration& other) const
     {
-        return receiverRole == other.receiverRole && baseReceiverManufacturer == other.baseReceiverManufacturer &&
-               base.mode.index() == other.base.mode.index() && connectionType == other.connectionType &&
-               serialDevice == other.serialDevice && serialBaudRate == other.serialBaudRate &&
-               tcpHost == other.tcpHost && tcpPort == other.tcpPort && udpPort == other.udpPort;
+        return receiverRole == other.receiverRole && baseReceiverManufacturer == other.baseReceiverManufacturer && base.mode.index() == other.base.mode.index() &&
+            connectionType == other.connectionType && serialDevice == other.serialDevice && serialBaudRate == other.serialBaudRate && tcpHost == other.tcpHost &&
+            tcpPort == other.tcpPort && udpPort == other.udpPort;
     }
 };
 
 /// Creates a receiver session's worker; tests inject scripted workers.
-using GPSReceiverWorkerFactory =
-    std::function<GPSReceiverWorker*(GPSReceiverWorker::TransportFactory, GPSType, const GPSReceiverConfig&, QObject*)>;
+using GPSReceiverWorkerFactory = std::function<GPSReceiverWorker*(GPSReceiverWorker::TransportFactory, GPSType, const GPSReceiverConfig&, QObject*)>;
 
 #ifndef QGC_NO_SERIAL_LINK
 /// Holds a serial device for one receiver session until the last copy is released.
@@ -76,10 +73,16 @@ public:
     virtual bool connectTcp(const QString& host, quint16 port, GPSType type, bool allowPersistentChanges) = 0;
     virtual bool connectUdp(quint16 port, GPSType type) = 0;
 #ifndef QGC_NO_SERIAL_LINK
-    virtual bool connectSerial(const QString& device, GPSType type, uint32_t baudRate, bool allowPersistentChanges,
-                               GPSSerialClaim claim) = 0;
-    /// The device is plugged in and not in its bootloader.
+    virtual bool connectSerial(const QString& device, GPSType type, uint32_t baudRate, bool allowPersistentChanges, GPSSerialClaim claim) = 0;
+    /// The device is plugged in and not in its bootloader. @a device is any name of its port, as the saved device is:
+    /// one that survives replugging, or a system location.
     virtual bool serialPortAvailable(const QString& device) const = 0;
+    /// What a message calls the device: the system location of its port, as the device picker shows it, or the name
+    /// itself while no port is listed by it. Empty for a device that then has no name the user knows it by.
+    virtual QString serialPortLabel(const QString& device) const = 0;
+    /// Whether QGC may open the device. Only a USB device on Android can be one that it may not: the user has not
+    /// allowed it.
+    virtual bool serialPortAllowed(const QString& device) const = 0;
     /// Free devices whose USB identity is a known RTK receiver adapter, one per physical device, which discovery may
     /// connect with the saved manufacturer.
     virtual QStringList rtkReceiverPorts() const = 0;

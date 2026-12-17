@@ -1,9 +1,10 @@
 #include "GuardedTransition.h"
+
 #include "QGCState.h"
 
 bool GuardedTransition::eventTest(QEvent* event)
 {
-    if (!QGCSignalTransition::eventTest(event)) {
+    if (!QSignalTransition::eventTest(event)) {
         return false;
     }
 

@@ -56,6 +56,8 @@ def compute_cpm_fingerprint(root: Path) -> str:
         root / "cmake/CustomOptions.cmake",
         root / "cmake/modules/CPM.cmake",
         root / "cmake/modules/CPMPatchCache.cmake",
+        # Decides which files the checkouts it fetches hold, without declaring a CPM package.
+        root / "cmake/modules/GitSparseCheckout.cmake",
         root / ".github/build-config.json",
     ]:
         if exact.exists():
@@ -95,9 +97,13 @@ def compute_cpm_fingerprint(root: Path) -> str:
 
 
 def compute_gstreamer_fingerprint(root: Path) -> str:
-    """Hash the build-config.json gstreamer section: the SDK versions, checksums and CA bundle."""
+    """Hash what decides an SDK tree: build-config.json's gstreamer section except the allowlist.
+
+    The plugin allowlist (gstreamer.plugins) only chooses among a tree's plugins at build time.
+    """
     config = read_json(root / ".github/build-config.json")
-    section = json.dumps(config.get("gstreamer", {}), sort_keys=True, separators=(",", ":"))
+    sdk = {key: value for key, value in config.get("gstreamer", {}).items() if key != "plugins"}
+    section = json.dumps(sdk, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(section.encode("utf-8")).hexdigest()
 
 

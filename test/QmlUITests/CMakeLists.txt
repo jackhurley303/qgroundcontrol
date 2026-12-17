@@ -21,14 +21,14 @@ target_sources(
         ${CMAKE_CURRENT_SOURCE_DIR}/ToolbarIndicatorUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/PlanViewUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/PlanViewUITest.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/PlanViewLayerUITest.cc
-        ${CMAKE_CURRENT_SOURCE_DIR}/PlanViewLayerUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/PlanPanelUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/PlanPanelUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/PX4SensorsCalibrationUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/PX4SensorsCalibrationUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/APMSensorsCalibrationUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/APMSensorsCalibrationUITest.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/APMMotorIdentificationUITest.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/APMMotorIdentificationUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/APMFreshFlashUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/APMFreshFlashUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/PX4AirframeSetupUITest.cc
@@ -41,6 +41,8 @@ target_sources(
         ${CMAKE_CURRENT_SOURCE_DIR}/PX4FlightModesUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/PX4SerialPortsUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/PX4SerialPortsUITest.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/RebootToRomBootloaderUITest.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/RebootToRomBootloaderUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/FailureInjectionUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/FailureInjectionUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/AppCloseWarningUITest.cc
@@ -59,12 +61,22 @@ target_sources(
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewGeoUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewOccluderUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewOccluderUITest.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapUITestBase.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapUITestBase.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapEditorUITest.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapEditorUITest.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapSetInfoUITest.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapSetInfoUITest.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapImportExportUITest.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/OfflineMapImportExportUITest.h
         # Manual perf benchmark: standalone-registered, deliberately NOT added
         # via add_qgc_test so no ctest/CI sweep ever runs it
         ${CMAKE_CURRENT_SOURCE_DIR}/GeoMapPerfUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/GeoMapPerfUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/NTRIPSettingsUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/NTRIPSettingsUITest.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/LogViewerMapUITest.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/LogViewerMapUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/OnboardLogUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/OnboardLogUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/ParameterDiffDialogUITest.cc
@@ -88,33 +100,28 @@ set_source_files_properties(
         SKIP_UNITY_BUILD_INCLUSION ON
 )
 
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test(TopLevelViewsTest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(ToolDrawerEscapeUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(PX4VehicleConfigUITest LABELS Integration NoSanitizer TIMEOUT 180)
 add_qgc_test(APMVehicleConfigUITest LABELS Integration NoSanitizer TIMEOUT 360)
 add_qgc_test(ToolbarIndicatorUITest LABELS Integration NoSanitizer TIMEOUT 180 SHARDS 3)
-add_qgc_test(PlanViewUITest LABELS Integration NoSanitizer TIMEOUT 120)
-# StockUI: asserts stock UI elements that custom builds intentionally replace/omit
-add_qgc_test(PlanViewLayerUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
-add_qgc_test(PlanPanelUITest LABELS Integration NoSanitizer StockUI TIMEOUT 180)
 add_qgc_test(PX4SensorsCalibrationUITest LABELS Integration NoSanitizer TIMEOUT 180)
 add_qgc_test(APMSensorsCalibrationUITest LABELS Integration NoSanitizer TIMEOUT 240)
 add_qgc_test(APMFreshFlashUITest LABELS Integration NoSanitizer TIMEOUT 180)
+add_qgc_test(APMMotorIdentificationUITest LABELS Integration NoSanitizer TIMEOUT 180)
+# StockUI: asserts stock UI elements that custom builds intentionally replace/omit
 add_qgc_test(PX4AirframeSetupUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
 add_qgc_test(PX4BatteryUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
 add_qgc_test(PX4FailsafesUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
 add_qgc_test(PX4FlightModesUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
 add_qgc_test(PX4SerialPortsUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
+add_qgc_test(RebootToRomBootloaderUITest LABELS Integration NoSanitizer StockUI Network TIMEOUT 120)
 add_qgc_test(FailureInjectionUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
 add_qgc_test(AppCloseWarningUITest LABELS Integration NoSanitizer TIMEOUT 120 SHARDS 5)
 add_qgc_test(FlyViewCameraCaptureUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(FlyViewCameraZoomUITest LABELS Integration NoSanitizer TIMEOUT 120)
-add_qgc_test(FlyViewGuidedUnitsUITest LABELS Integration NoSanitizer TIMEOUT 120)
-add_qgc_test(FlyViewProximityRadarUITest LABELS Integration NoSanitizer TIMEOUT 120)
-add_qgc_test(FlyViewROIUITest LABELS Integration NoSanitizer TIMEOUT 120)
-add_qgc_test(FlyViewROIAPMUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(NTRIPSettingsUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(OnboardLogUITest LABELS Integration NoSanitizer TIMEOUT 180)
 add_qgc_test(ParameterDiffDialogUITest LABELS Integration NoSanitizer TIMEOUT 180)
@@ -134,6 +141,19 @@ if(LINUX)
 endif()
 add_qgc_test(Viewer3DUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120 ${_viewer3d_env_mod})
 add_qgc_test(FlyViewGeoUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
-add_qgc_test(FlyViewGeoROIUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
-# Runs one row on the GeoMap engine, so it needs the same RHI environment
 add_qgc_test(FlyViewOccluderUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
+# These click or check items on the Fly View map, which is the GeoMap
+add_qgc_test(FlyViewGuidedUnitsUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
+add_qgc_test(FlyViewProximityRadarUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
+add_qgc_test(FlyViewROIUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
+add_qgc_test(FlyViewROIAPMUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
+# These open the offline maps tile set editor, which is a GeoMap
+add_qgc_test(OfflineMapEditorUITest LABELS Integration NoSanitizer TIMEOUT 180 SHARDS 3 ${_viewer3d_env_mod})
+add_qgc_test(OfflineMapSetInfoUITest LABELS Integration NoSanitizer TIMEOUT 180 SHARDS 2 ${_viewer3d_env_mod})
+add_qgc_test(OfflineMapImportExportUITest LABELS Integration NoSanitizer TIMEOUT 180 ${_viewer3d_env_mod})
+# Opens the Log Viewer map, which is a GeoMap
+add_qgc_test(LogViewerMapUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
+# Runs rows on the GeoMap Plan map, so it needs the same RHI environment
+add_qgc_test(PlanViewUITest LABELS Integration NoSanitizer TIMEOUT 180 ${_viewer3d_env_mod})
+# StockUI: asserts stock UI elements that custom builds intentionally replace/omit
+add_qgc_test(PlanPanelUITest LABELS Integration NoSanitizer StockUI TIMEOUT 180 SHARDS 3 ${_viewer3d_env_mod})

@@ -9,6 +9,7 @@ class GPSReceiverSettingsBindingTest : public UnitTest
     Q_OBJECT
 
 private slots:
+    void _baseReceiverManufacturers();
     void _capabilitiesFor_data();
     void _capabilitiesFor();
     void _receiverSettingsMapping_data();
@@ -16,6 +17,14 @@ private slots:
     void _configurationDiagnosticRetained_data();
     void _configurationDiagnosticRetained();
     void _receiverSettingsBinding();
+#ifndef QGC_NO_SERIAL_LINK
+    void _connectedSerialDeviceTakesPersistentName_data();
+    void _connectedSerialDeviceTakesPersistentName();
+    void _positionReceiverKeepsActiveSerialDevice();
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+    void _positionReceiverFollowsUsbSocket();
+#endif
+#endif
     void _persistentConsentScope_data();
     void _persistentConsentScope();
     void _persistentConsentIsSpentOnConnect_data();
@@ -24,6 +33,7 @@ private slots:
     void _effectiveConnection();
     void _runtimeSettingsDoNotRequireAppRestart();
     void _ntripSettingsBinding();
+    void _certificatePinWriteBackKeepsConnection();
     void _settingsLogRedactsSecrets_data();
     void _settingsLogRedactsSecrets();
     void _settingsBindingsCoverEveryFact_data();

@@ -87,6 +87,26 @@ Item {
         color:            "white"
     }
 
+    // This view covers the same hint in VideoView
+    QGCLabel {
+        id:                         fullScreenHint
+        anchors.horizontalCenter:   parent.horizontalCenter
+        anchors.bottom:             parent.bottom
+        anchors.bottomMargin:       parent.height / 4
+        visible:                    QGroundControl.videoManager.fullScreen
+        text:                       qsTr("Double-click to exit full screen")
+        font.pointSize:             ScreenTools.largeFontPointSize
+        color:                      "white"
+
+        PropertyAnimation on opacity {
+            running:        fullScreenHint.visible
+            duration:       10000
+            from:           1.0
+            to:             0.0
+            easing.type:    Easing.InExpo
+        }
+    }
+
     function _formatDuration(secs) {
         var s   = Math.floor(Math.abs(secs))
         var h   = Math.floor(s / 3600)

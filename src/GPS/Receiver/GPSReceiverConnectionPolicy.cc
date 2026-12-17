@@ -13,9 +13,7 @@
 
 QGC_LOGGING_CATEGORY(GPSReceiverConnectionPolicyLog, "GPS.Receiver.GPSReceiverConnectionPolicy")
 
-GPSReceiverConnectionPolicy::GPSReceiverConnectionPolicy(GPSReceiverConnector& receiver,
-                                                         const GPSReceiverConfiguration& configuration,
-                                                         RuntimeScheduler* scheduler)
+GPSReceiverConnectionPolicy::GPSReceiverConnectionPolicy(GPSReceiverConnector& receiver, const GPSReceiverConfiguration& configuration, RuntimeScheduler* scheduler)
     : _receiver(receiver)
     , _configuration(configuration)
     , _scheduler(scheduler)
@@ -147,13 +145,13 @@ void GPSReceiverConnectionPolicy::update()
 bool GPSReceiverConnectionPolicy::_hasSavedReceiver() const
 {
     switch (_configuration.effectiveConnectionType()) {
-        case RTKSettings::Serial:
-            return !_configuration.serialDevice.trimmed().isEmpty();
-        case RTKSettings::Tcp:
-            return !_configuration.tcpHost.trimmed().isEmpty() && _configuration.tcpPort != 0;
-        case RTKSettings::Udp:
-            // UDP only receives, so it cannot carry a configured base.
-            return _configuration.receiverRole != RTKSettings::ConfiguredBase;
+    case RTKSettings::Serial:
+        return !_configuration.serialDevice.trimmed().isEmpty();
+    case RTKSettings::Tcp:
+        return !_configuration.tcpHost.trimmed().isEmpty() && _configuration.tcpPort != 0;
+    case RTKSettings::Udp:
+        // UDP only receives, so it cannot carry a configured base.
+        return _configuration.receiverRole != RTKSettings::ConfiguredBase;
     }
     return false;
 }
@@ -165,19 +163,23 @@ bool GPSReceiverConnectionPolicy::_discoveryEnabled() const
 #else
     // Discovery configures known base receivers, so it never replaces a saved, network or passive receiver.
     return _configuration.autoConnect && !_paused && _configuration.receiverRole == RTKSettings::ConfiguredBase &&
-           _configuration.effectiveConnectionType() == RTKSettings::Serial &&
-           _configuration.serialDevice.trimmed().isEmpty();
+        _configuration.effectiveConnectionType() == RTKSettings::Serial && _configuration.serialDevice.trimmed().isEmpty();
 #endif
 }
 
 void GPSReceiverConnectionPolicy::_updateSaved()
 {
     if (_configuration.effectiveConnectionType() == RTKSettings::Serial) {
-        if (!_serialDeviceAvailable(_configuration.serialDevice.trimmed())) {
+        const QString device = _configuration.serialDevice.trimmed();
+        if (!_serialDeviceAvailable(device)) {
             if (!std::exchange(_waitingForPort, true)) {
-                //: %1 is a serial device, such as /dev/ttyACM0 or COM3
-                _receiver.setConnectionError(
-                    tr("Waiting for the receiver on %1.").arg(_configuration.serialDevice.trimmed()));
+                const QString label = _serialDeviceLabel(device);
+                if (label.isEmpty()) {
+                    _receiver.setConnectionError(tr("Waiting for the receiver on USB."));
+                } else {
+                    //: %1 is a serial device, such as /dev/ttyACM0 or COM3
+                    _receiver.setConnectionError(tr("Waiting for the receiver on %1.").arg(label));
+                }
             }
             return;
         }
@@ -210,11 +212,19 @@ bool GPSReceiverConnectionPolicy::_serialDeviceAvailable([[maybe_unused]] const 
 #endif
 }
 
+QString GPSReceiverConnectionPolicy::_serialDeviceLabel(const QString& device) const
+{
+#ifdef QGC_NO_SERIAL_LINK
+    return device;
+#else
+    return _receiver.serialPortLabel(device);
+#endif
+}
+
 bool GPSReceiverConnectionPolicy::_connectConfigured(bool allowPersistentChanges)
 {
     const bool configuredBase = _configuration.receiverRole == RTKSettings::ConfiguredBase;
-    const auto type = configuredBase ? gpsReceiverTypeForManufacturer(_configuration.baseReceiverManufacturer)
-                                     : std::optional(GPSType::passive);
+    const auto type = configuredBase ? gpsReceiverTypeForManufacturer(_configuration.baseReceiverManufacturer) : std::optional(GPSType::passive);
     if (!type) {
         _receiver.setConnectionError(tr("Select a receiver type before connecting."));
         return false;
@@ -232,8 +242,7 @@ bool GPSReceiverConnectionPolicy::_connectConfigured(bool allowPersistentChanges
     if (connection == RTKSettings::Udp) {
         const uint udpPort = _configuration.udpPort;
         if (configuredBase) {
-            _receiver.setConnectionError(
-                tr("A configured base needs a serial or TCP connection. UDP only receives data."));
+            _receiver.setConnectionError(tr("A configured base needs a serial or TCP connection. UDP only receives data."));
             return false;
         }
         if (udpPort == 0 || udpPort > 65535) {
@@ -248,9 +257,8 @@ bool GPSReceiverConnectionPolicy::_connectConfigured(bool allowPersistentChanges
         _receiver.setConnectionError(tr("Select an available serial device that is not a bootloader."));
         return false;
     }
-    // Zero asks configurable receivers to detect the rate.
     const auto baud = _configuration.serialBaudRate;
-    if (!gpsValidBaudRate(baud, *type == GPSType::passive)) {
+    if (baud != 0 && !gpsValidExplicitBaudRate(baud)) {
         _receiver.setConnectionError(gpsReceiverConfigErrorText(GPSReceiverConfigError::InvalidBaudRate));
         return false;
     }
@@ -268,21 +276,31 @@ bool GPSReceiverConnectionPolicy::_connectConfigured(bool allowPersistentChanges
 void GPSReceiverConnectionPolicy::_updateDiscovery()
 {
 #ifndef QGC_NO_SERIAL_LINK
+    const QStringList receivers = _receiver.rtkReceiverPorts();
+    // On Android the user allows each USB device by itself, and may never allow the first receiver listed. One
+    // that QGC may not open is passed over while it may open another.
+    QStringList allowed;
+    for (const QString& device : receivers) {
+        if (_receiver.serialPortAllowed(device)) {
+            allowed.append(device);
+        }
+    }
     if (_owner == Owner::Discovered) {
-        if (_serialDeviceAvailable(_autoPort)) {
+        const bool passedOver = !allowed.isEmpty() && !_receiver.serialPortAllowed(_autoPort);
+        if (_serialDeviceAvailable(_autoPort) && !passedOver) {
             if (!_retryDeadlineUs || _scheduler->nowUs() >= *_retryDeadlineUs) {
                 _connectDiscovered(_autoPort);
             }
             return;
         }
-        // The receiver being retried was unplugged; discovery finds it again when it returns.
+        // The receiver being retried was unplugged, and discovery finds it again when it returns, or is passed over.
         _owner = Owner::None;
         _cancelRetries();
     }
-    const QStringList receivers = _receiver.rtkReceiverPorts();
     _waitingPorts.removeIf([&receivers](const QString& device) { return !receivers.contains(device); });
+    const QStringList& candidates = allowed.isEmpty() ? receivers : allowed;
     const quint64 nowUs = _scheduler->nowUs();
-    for (const QString& device : receivers) {
+    for (const QString& device : candidates) {
         if (_waitingPorts.settled(device, nowUs)) {
             _connectDiscovered(device);
             return;

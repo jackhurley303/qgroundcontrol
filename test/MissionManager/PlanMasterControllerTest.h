@@ -9,6 +9,12 @@ class PlanMasterControllerTest : public VehicleTest
     Q_OBJECT
 
 private slots:
+    void _testKeptPlanFollowsCurrentVehicleHome_data();
+    void _testKeptPlanFollowsCurrentVehicleHome();
+    void _testInitialDownloadPreservesEdits_data();
+    void _testInitialDownloadPreservesEdits();
+    void _testKeptPlanRemainsUnchangedAfterSave_data();
+    void _testKeptPlanRemainsUnchangedAfterSave();
     void init() final;
     void cleanup() final;
 
@@ -18,6 +24,15 @@ private slots:
     void _testTakeoffTextFileLoad_data();
     void _testTakeoffTextFileLoad();
     void _testActiveVehicleChanged();
+    void _testEmptyPlanLoadsVehicleOnce_data();
+    void _testEmptyPlanLoadsVehicleOnce();
+    void _initialVehicleMissionRespectsEditor_data();
+    void _initialVehicleMissionRespectsEditor();
+    void _vehicleSwitchKeepsPlanUntilDownload_data();
+    void _vehicleSwitchKeepsPlanUntilDownload();
+    void _flyViewClearKeepsPlanView();
+    void _testEditsDuringBackgroundTransferAreDirty_data();
+    void _testEditsDuringBackgroundTransferAreDirty();
     void _testDirtyFlagsMatrix_data();
     void _testDirtyFlagsMatrix();
 
@@ -48,6 +63,14 @@ private slots:
 
     void _testEditMarksDirtyForSave_data();
     void _testEditMarksDirtyForSave();
+    void _testRallyPointFileFrames_data();
+    void _testRallyPointFileFrames();
+    void _testRallyPointFramesSurviveSave();
+    void _testRallyPointDefaultAltitude_data();
+    void _testRallyPointDefaultAltitude();
+    void _testRallyPointFramesSurviveVehicleRoundTrip();
+    void _testPendingRallyTerrainBlocksSaveAndUpload();
+    void _testFencePolygonTraceBlocksSaveAndUpload();
 
 private:
     enum DirtyScenario
@@ -63,7 +86,8 @@ private:
         DownloadEmptyNotDirtyForSave,
     };
 
-    enum DirtyState {
+    enum DirtyState
+    {
         DirtyStateFalse,
         DirtyStateTrue,
         DirtyStateUnchanged

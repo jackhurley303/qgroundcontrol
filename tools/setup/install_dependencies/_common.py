@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from common.build_config import get_build_config_value  # re-exported for submodules
 from common.gh_actions import (  # re-exported for submodules
@@ -21,19 +20,10 @@ from common.gh_actions import (  # re-exported for submodules
     append_github_path,
     is_ci,
 )
-from common.gstreamer import (  # URL helpers re-exported for submodules
-    mirror_url,
-    package_filename,
-    package_url,
-    pinned_checksum,
-)
 from common.logging import log_error, log_info, log_warn  # re-exported for submodules
 from common.net import download_file as atomic_download_file
 from common.platform import is_linux, is_macos, is_windows
 from common.proc import run_captured  # re-exported for submodules
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 APT_BASE_OPTIONS: list[str] = [
     "-o",
@@ -333,10 +323,10 @@ def download_file(
     url: str,
     dest: Path,
     dry_run: bool = False,
-    timeout: float = 300.0,
+    # Seconds without data before a stalled connection is dropped and retried (or resumed).
+    timeout: float = 60.0,
     retries: int = 3,
     *,
-    warn_on_failure: bool = False,
     expected_sha256: str | None = None,
 ) -> bool:
     """Download with bounded retries using only bootstrap-safe standard-library dependencies."""
@@ -346,32 +336,12 @@ def download_file(
 
     try:
         atomic_download_file(
-            url,
-            dest,
-            expected_sha256=expected_sha256,
-            attempts=retries + 1,
-            timeout=timeout,
+            url, dest, expected_sha256=expected_sha256, attempts=retries + 1, timeout=timeout
         )
         return True
     except (OSError, RuntimeError) as error:
-        log = log_warn if warn_on_failure else log_error
-        log(f"Failed to download {url}: {error}")
+        log_error(f"Failed to download {url}: {error}")
         return False
-
-
-def download_first(
-    urls: Sequence[str], dest: Path, expected_sha256: str, dry_run: bool = False
-) -> bool:
-    """Download dest from the first of urls that succeeds, warning before each fallback."""
-    for index, url in enumerate(urls):
-        fallback = index + 1 < len(urls)
-        if download_file(
-            url, dest, dry_run, warn_on_failure=fallback, expected_sha256=expected_sha256
-        ):
-            return True
-        if fallback:
-            log_warn(f"Retrying from {urls[index + 1]}")
-    return False
 
 
 __all__ = [
@@ -383,7 +353,6 @@ __all__ = [
     "check_apt_package_available",
     "detect_platform",
     "download_file",
-    "download_first",
     "get_apt_install_command",
     "get_apt_update_command",
     "get_brew_install_command",
@@ -396,10 +365,6 @@ __all__ = [
     "log_error",
     "log_info",
     "log_warn",
-    "mirror_url",
-    "package_filename",
-    "package_url",
-    "pinned_checksum",
     "run_apt_install_with_retry",
     "run_captured",
     "run_command",

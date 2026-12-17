@@ -4,7 +4,9 @@
 
 struct APMRoverMode
 {
-    enum Mode : uint32_t{
+    enum Mode : uint32_t
+    {
+        // clang-format off
         MANUAL          = 0,
         ACRO            = 1,
         LEARNING        = 2, // Deprecated
@@ -20,6 +22,7 @@ struct APMRoverMode
         SMART_RTL       = 12,
         GUIDED          = 15,
         INITIALIZING    = 16
+        // clang-format on
     };
 };
 
@@ -28,7 +31,7 @@ class ArduRoverFirmwarePlugin : public APMFirmwarePlugin
     Q_OBJECT
 
 public:
-    explicit ArduRoverFirmwarePlugin(QObject *parent = nullptr);
+    explicit ArduRoverFirmwarePlugin(QObject* parent = nullptr);
     ~ArduRoverFirmwarePlugin();
 
     void guidedModeChangeAltitude(Vehicle* vehicle, double altitudeChange, bool pauseVehicle) override;
@@ -36,12 +39,16 @@ public:
     const FirmwarePlugin::remapParamNameMajorVersionMap_t& paramNameRemapMajorVersionMap() const override { return _remapParamName; }
     bool supportsNegativeThrust(Vehicle*) const override { return true; }
     bool supportsSmartRTL() const override { return true; }
-    QString offlineEditingParamFile(Vehicle *vehicle) const override { Q_UNUSED(vehicle); return QStringLiteral(":/FirmwarePlugin/APM/Rover.OfflineEditing.params"); }
+    QString offlineEditingParamFile(Vehicle* vehicle) const override
+    {
+        Q_UNUSED(vehicle);
+        return QStringLiteral(":/FirmwarePlugin/APM/Rover.OfflineEditing.params");
+    }
 
     QString pauseFlightMode() const override;
     QString followFlightMode() const override;
     QString stabilizedFlightMode() const override;
-    void updateAvailableFlightModes(FlightModeList &modeList) override;
+    void updateAvailableFlightModes(FlightModeList& modeList) override;
 
 protected:
     uint32_t _convertToCustomFlightModeEnum(uint32_t val) const override;

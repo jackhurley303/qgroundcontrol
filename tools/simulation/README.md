@@ -6,10 +6,10 @@ Tools for testing QGroundControl without physical hardware. Run them from the re
 
 | Tool | Use Case | Setup |
 | --- | --- | --- |
-| `mock_vehicle.py` | UI testing, quick checks | `python3 tools/setup/install_python.py simulation` (pymavlink), then activate `tools/.venv` |
+| `mock_vehicle.py` | UI testing, quick checks | `uv run --frozen --project tools python tools/setup/install_python.py simulation` (pymavlink), then activate `tools/.venv` |
 | `run_arducopter_sitl.py` | Full simulation, mission testing | Docker, or an ArduPilot SITL build with `--native` |
-| `fly_plan.py` | Fly a QGC `.plan` in ArduPilot or PX4 SITL and record the track and images | `python3 tools/setup/install_python.py simulation` (pymavlink), then activate `tools/.venv` |
-| `rc_transmitter.py` | RC transmitter for PX4 SITL: flight modes, switches, RC loss | `python3 tools/setup/install_python.py simulation` (pymavlink), then activate `tools/.venv` |
+| `fly_plan.py` | Fly a QGC `.plan` in ArduPilot or PX4 SITL and record the track and images | `uv run --frozen --project tools python tools/setup/install_python.py simulation` (pymavlink), then activate `tools/.venv` |
+| `rc_transmitter.py` | RC transmitter for PX4 SITL: flight modes, switches, RC loss | `uv run --frozen --project tools python tools/setup/install_python.py simulation` (pymavlink), then activate `tools/.venv` |
 | `mock_ntrip_caster.py` | NTRIP/RTK client testing | Python standard library only |
 
 ## Mock Vehicle (Lightweight)
@@ -150,8 +150,8 @@ position of every image the autopilot reports.
 The plan's simple items and the mission items QGC saves for surveys and corridor scans are uploaded
 as QGC would upload them. Structure scans and landing patterns do not save their mission items, so
 upload those plans from QGC. ArduPilot takes off in GUIDED to `--takeoff-alt` before switching to
-AUTO, since it does not arm in AUTO by default; PX4 starts the mission on the ground. Afterwards the
-vehicle returns to launch unless `--no-rtl` is given.
+AUTO, since it does not arm in AUTO by default; PX4 switches to Mission mode and arms on the
+ground. Afterwards the vehicle returns to launch unless `--no-rtl` is given.
 
 The JSON output has the uploaded mission, the track (position, altitude, heading and current
 mission item), the images, and the vehicle's status messages. `--svg` plots the planned path

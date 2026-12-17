@@ -1,9 +1,11 @@
 #include "QGCVideoStreamInfo.h"
+
 #include "QGCLoggingCategory.h"
+#include "QGCMAVLink.h"
 
 QGC_LOGGING_CATEGORY(QGCVideoStreamInfoLog, "Camera.QGCVideoStreamInfo")
 
-QGCVideoStreamInfo::QGCVideoStreamInfo(const mavlink_video_stream_information_t &info, QObject *parent)
+QGCVideoStreamInfo::QGCVideoStreamInfo(const mavlink_video_stream_information_t& info, QObject* parent)
     : QObject(parent)
 {
     qCDebug(QGCVideoStreamInfoLog) << this;
@@ -11,58 +13,56 @@ QGCVideoStreamInfo::QGCVideoStreamInfo(const mavlink_video_stream_information_t 
     (void) memcpy(&_streamInfo, &info, sizeof(mavlink_video_stream_information_t));
 }
 
-QGCVideoStreamInfo::~QGCVideoStreamInfo()
+QString QGCVideoStreamInfo::uri() const
 {
+    return QGCMAVLink::boundedStringField(_streamInfo.uri);
+}
 
+QString QGCVideoStreamInfo::name() const
+{
+    return QGCMAVLink::boundedStringField(_streamInfo.name);
 }
 
 qreal QGCVideoStreamInfo::aspectRatio() const
 {
     qreal ar = 1.0;
-    if (!resolution().isNull()) {
+    if (!resolution().isEmpty()) {
         ar = static_cast<double>(_streamInfo.resolution_h) / static_cast<double>(_streamInfo.resolution_v);
     }
     return ar;
 }
 
-bool QGCVideoStreamInfo::update(const mavlink_video_stream_status_t &status)
+bool QGCVideoStreamInfo::update(const mavlink_video_stream_information_t& info)
+{
+    // Equal bytes are equal fields. Fields that are equal with other bytes, as a string with a different rest behind
+    // its terminator, count as a change, which every message was before the two were compared.
+    // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison)
+    if (memcmp(&_streamInfo, &info, sizeof(mavlink_video_stream_information_t)) == 0) {
+        return false;
+    }
+    (void) memcpy(&_streamInfo, &info, sizeof(mavlink_video_stream_information_t));
+    emit infoChanged();
+    return true;
+}
+
+bool QGCVideoStreamInfo::update(const mavlink_video_stream_status_t& status)
 {
     bool changed = false;
+    // mavlink_video_stream_information_t is packed, and GCC will not bind a reference to a packed field
+    const auto updated = [&changed](auto current, auto value) {
+        if (current != value) {
+            changed = true;
+        }
+        return value;
+    };
 
-    if (_streamInfo.hfov != status.hfov) {
-        changed = true;
-        _streamInfo.hfov = status.hfov;
-    }
-
-    if (_streamInfo.flags != status.flags) {
-        changed = true;
-        _streamInfo.flags = status.flags;
-    }
-
-    if (_streamInfo.bitrate != status.bitrate) {
-        changed = true;
-        _streamInfo.bitrate = status.bitrate;
-    }
-
-    if (_streamInfo.rotation != status.rotation) {
-        changed = true;
-        _streamInfo.rotation = status.rotation;
-    }
-
-    if (_streamInfo.framerate != status.framerate) {
-        changed = true;
-        _streamInfo.framerate = status.framerate;
-    }
-
-    if (_streamInfo.resolution_h != status.resolution_h) {
-        changed = true;
-        _streamInfo.resolution_h = status.resolution_h;
-    }
-
-    if (_streamInfo.resolution_v != status.resolution_v) {
-        changed = true;
-        _streamInfo.resolution_v = status.resolution_v;
-    }
+    _streamInfo.hfov = updated(_streamInfo.hfov, status.hfov);
+    _streamInfo.flags = updated(_streamInfo.flags, status.flags);
+    _streamInfo.bitrate = updated(_streamInfo.bitrate, status.bitrate);
+    _streamInfo.rotation = updated(_streamInfo.rotation, status.rotation);
+    _streamInfo.framerate = updated(_streamInfo.framerate, status.framerate);
+    _streamInfo.resolution_h = updated(_streamInfo.resolution_h, status.resolution_h);
+    _streamInfo.resolution_v = updated(_streamInfo.resolution_v, status.resolution_v);
 
     if (changed) {
         emit infoChanged();

@@ -30,10 +30,7 @@ include(CheckCXXSourceCompiles)
 include(CMakePushCheckState)
 
 if(QGC_BUILD_TESTING AND NOT QGC_VALGRIND_TIMEOUT_MULTIPLIER MATCHES "^[1-9][0-9]*$")
-    message(
-        FATAL_ERROR "QGC_VALGRIND_TIMEOUT_MULTIPLIER must be a positive integer, got "
-                    "'${QGC_VALGRIND_TIMEOUT_MULTIPLIER}'"
-    )
+    message(FATAL_ERROR "QGC_VALGRIND_TIMEOUT_MULTIPLIER must be a positive integer, got " "'${QGC_VALGRIND_TIMEOUT_MULTIPLIER}'")
 endif()
 
 # Fails configuration when the toolchain cannot link the sanitizer flag.
@@ -46,10 +43,7 @@ function(_qgc_require_sanitizer name flag)
     check_cxx_source_compiles("int main(){return 0;}" QGC_SANITIZER_${name}_LINKS)
     cmake_pop_check_state()
     if(NOT QGC_SANITIZER_${name}_LINKS)
-        message(
-            FATAL_ERROR "QGC: ${name} requested but the toolchain cannot link '${flag}' "
-                        "(missing sanitizer runtime?). Install the matching lib and reconfigure."
-        )
+        message(FATAL_ERROR "QGC: ${name} requested but the toolchain cannot link '${flag}' " "(missing sanitizer runtime?). Install the matching lib and reconfigure.")
     endif()
 endfunction()
 
@@ -71,10 +65,7 @@ if((QGC_ENABLE_ASAN
    AND NOT CMAKE_CONFIGURATION_TYPES
    AND NOT CMAKE_BUILD_TYPE MATCHES "^(Debug|RelWithDebInfo)$"
 )
-    message(
-        FATAL_ERROR "Sanitizers require Debug or RelWithDebInfo builds for single-config generators. "
-                    "Current CMAKE_BUILD_TYPE='${CMAKE_BUILD_TYPE}'."
-    )
+    message(FATAL_ERROR "Sanitizers require Debug or RelWithDebInfo builds for single-config generators. " "Current CMAKE_BUILD_TYPE='${CMAKE_BUILD_TYPE}'.")
 endif()
 
 if(QGC_ENABLE_ASAN AND QGC_ENABLE_TSAN)
@@ -187,6 +178,11 @@ if(QGC_ENABLE_TSAN)
     set(TSAN_FLAGS -fsanitize=thread -fno-omit-frame-pointer)
 
     list(APPEND _qgc_sanitizer_compile_options ${TSAN_FLAGS})
+    # GCC warns that it does not instrument std::atomic_thread_fence, which Qt 6.12's Q_GLOBAL_STATIC inlines into
+    # every user: a warning about Qt's header must not fail a build that makes warnings errors.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        list(APPEND _qgc_sanitizer_compile_options -Wno-error=tsan)
+    endif()
     list(APPEND _qgc_sanitizer_link_options -fsanitize=thread)
 
     set(TSAN_DEFAULT_OPTIONS "second_deadlock_stack=1:halt_on_error=0")
@@ -258,12 +254,24 @@ leak:libQt
 leak:qt_
 leak:libfontconfig
 leak:libpulse
+# FFmpeg, under Qt Multimedia and gst-libav: it leaks a little per stream and per decoded frame, in stacks that end
+# at av_malloc.
+leak:libavutil
+# x265, which the tests' H.265 stream server encodes with, doesn't free its encoder's tables.
+leak:libx265
+# libsrt, which gst-libav's FFmpeg loads: an allocation of its static initializers is reported now and then.
+leak:libsrt
 leak:QGCCorePlugin::QGCCorePlugin
 leak:QGCOptions::QGCOptions
 leak:AirframeComponentAirframes::insert
 leak:PX4AirframeLoader::loadAirframeMetaData
 "
     )
+    # The same without FFmpeg's, for the tests of QGC's own FFmpeg code, whose leaks that one would hide: FFmpeg is
+    # built without frame pointers, so a leak's stack ends inside it whoever asked for the memory.
+    file(READ "${CMAKE_BINARY_DIR}/asan_suppressions.txt" _qgc_lsan_suppressions)
+    string(REPLACE "leak:libavutil\n" "" _qgc_lsan_suppressions "${_qgc_lsan_suppressions}")
+    file(WRITE "${CMAKE_BINARY_DIR}/asan_suppressions_own_ffmpeg.txt" "${_qgc_lsan_suppressions}")
 
     file(
         WRITE "${CMAKE_BINARY_DIR}/tsan_suppressions.txt"
@@ -342,15 +350,13 @@ if(NOT WIN32)
             set(MEMORYCHECK_TYPE Valgrind)
             set(MEMORYCHECK_SUPPRESSIONS_FILE ${QGC_VALGRIND_SUPP})
             set(MEMORYCHECK_COMMAND_OPTIONS
-                "--tool=memcheck" "--leak-check=full" "--show-leak-kinds=definite,possible" "--track-origins=yes"
-                "--trace-children=yes" "--error-exitcode=1" "--gen-suppressions=all" "--num-callers=50"
+                "--tool=memcheck" "--leak-check=full" "--show-leak-kinds=definite,possible" "--track-origins=yes" "--trace-children=yes" "--error-exitcode=1"
+                "--gen-suppressions=all" "--num-callers=50"
                 CACHE STRING "Valgrind command options"
             )
 
             if(EXISTS "${CMAKE_SOURCE_DIR}/cmake/CTestCustom.cmake.in")
-                configure_file(
-                    "${CMAKE_SOURCE_DIR}/cmake/CTestCustom.cmake.in" "${CMAKE_BINARY_DIR}/CTestCustom.cmake" @ONLY
-                )
+                configure_file("${CMAKE_SOURCE_DIR}/cmake/CTestCustom.cmake.in" "${CMAKE_BINARY_DIR}/CTestCustom.cmake" @ONLY)
             endif()
 
             math(EXPR QGC_VALGRIND_TIMEOUT "${QGC_VALGRIND_TIMEOUT_MULTIPLIER} * 100")
@@ -361,8 +367,7 @@ if(NOT WIN32)
 
             add_custom_target(
                 check-memcheck
-                COMMAND "${CMAKE_CTEST_COMMAND}" --build-config "$<CONFIG>" -T memcheck --output-on-failure --timeout
-                        ${QGC_VALGRIND_TIMEOUT}
+                COMMAND "${CMAKE_CTEST_COMMAND}" --build-config "$<CONFIG>" -T memcheck --output-on-failure --timeout ${QGC_VALGRIND_TIMEOUT}
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 USES_TERMINAL
                 COMMENT "Running tests under Valgrind memcheck"
@@ -372,8 +377,7 @@ if(NOT WIN32)
 
             add_custom_target(
                 check-memcheck-unit
-                COMMAND "${CMAKE_CTEST_COMMAND}" --build-config "$<CONFIG>" -T memcheck -L Unit --output-on-failure
-                        --timeout ${QGC_VALGRIND_TIMEOUT}
+                COMMAND "${CMAKE_CTEST_COMMAND}" --build-config "$<CONFIG>" -T memcheck -L Unit --output-on-failure --timeout ${QGC_VALGRIND_TIMEOUT}
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 USES_TERMINAL
                 COMMENT "Running unit tests under Valgrind memcheck"
@@ -383,8 +387,7 @@ if(NOT WIN32)
 
             add_custom_target(
                 check-memcheck-quick
-                COMMAND "${CMAKE_CTEST_COMMAND}" --build-config "$<CONFIG>" -T memcheck -LE "Slow|Integration"
-                        --output-on-failure --timeout ${QGC_VALGRIND_TIMEOUT}
+                COMMAND "${CMAKE_CTEST_COMMAND}" --build-config "$<CONFIG>" -T memcheck -LE "Slow|Integration" --output-on-failure --timeout ${QGC_VALGRIND_TIMEOUT}
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 USES_TERMINAL
                 COMMENT "Running quick tests under Valgrind memcheck"
@@ -399,10 +402,8 @@ if(NOT WIN32)
 
         add_custom_target(
             valgrind-app
-            COMMAND
-                "${VALGRIND_EXECUTABLE}" --tool=memcheck --leak-check=full --show-leak-kinds=definite,possible
-                --track-origins=yes --suppressions=${QGC_VALGRIND_SUPP} --log-file=valgrind-app.log
-                $<TARGET_FILE:${CMAKE_PROJECT_NAME}>
+            COMMAND "${VALGRIND_EXECUTABLE}" --tool=memcheck --leak-check=full --show-leak-kinds=definite,possible --track-origins=yes --suppressions=${QGC_VALGRIND_SUPP}
+                    --log-file=valgrind-app.log $<TARGET_FILE:${CMAKE_PROJECT_NAME}>
             WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
             USES_TERMINAL
             COMMENT "Running application under Valgrind (output: valgrind-app.log)"
@@ -414,10 +415,8 @@ if(NOT WIN32)
         if(QGC_BUILD_TESTING)
             add_custom_target(
                 valgrind-test
-                COMMAND
-                    "${VALGRIND_EXECUTABLE}" --tool=memcheck --leak-check=full --show-leak-kinds=definite,possible
-                    --track-origins=yes --error-exitcode=1 --suppressions=${QGC_VALGRIND_SUPP}
-                    --log-file=valgrind-test.log $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
+                COMMAND "${VALGRIND_EXECUTABLE}" --tool=memcheck --leak-check=full --show-leak-kinds=definite,possible --track-origins=yes --error-exitcode=1
+                        --suppressions=${QGC_VALGRIND_SUPP} --log-file=valgrind-test.log $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 USES_TERMINAL
                 COMMENT "Running tests under Valgrind (output: valgrind-test.log)"
@@ -431,9 +430,8 @@ if(NOT WIN32)
 
             add_custom_target(
                 check-helgrind
-                COMMAND
-                    "${VALGRIND_EXECUTABLE}" --tool=helgrind --history-level=full --suppressions=${QGC_VALGRIND_SUPP}
-                    --log-file=helgrind.log $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
+                COMMAND "${VALGRIND_EXECUTABLE}" --tool=helgrind --history-level=full --suppressions=${QGC_VALGRIND_SUPP} --log-file=helgrind.log
+                        $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 USES_TERMINAL
                 COMMENT "Running thread error detection with Helgrind (output: helgrind.log)"
@@ -447,8 +445,7 @@ if(NOT WIN32)
 
             add_custom_target(
                 check-cachegrind
-                COMMAND "${VALGRIND_EXECUTABLE}" --tool=cachegrind --cachegrind-out-file=cachegrind.out
-                        $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
+                COMMAND "${VALGRIND_EXECUTABLE}" --tool=cachegrind --cachegrind-out-file=cachegrind.out $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
                 COMMAND "${CMAKE_COMMAND}" -E echo "Run 'cg_annotate cachegrind.out' to view results"
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 USES_TERMINAL
@@ -463,8 +460,7 @@ if(NOT WIN32)
 
             add_custom_target(
                 check-callgrind
-                COMMAND "${VALGRIND_EXECUTABLE}" --tool=callgrind --callgrind-out-file=callgrind.out
-                        $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
+                COMMAND "${VALGRIND_EXECUTABLE}" --tool=callgrind --callgrind-out-file=callgrind.out $<TARGET_FILE:${CMAKE_PROJECT_NAME}> --unittest
                 COMMAND "${CMAKE_COMMAND}" -E echo "Run 'kcachegrind callgrind.out' to view results"
                 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
                 USES_TERMINAL

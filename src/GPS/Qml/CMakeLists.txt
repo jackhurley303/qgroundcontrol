@@ -11,28 +11,57 @@ qt_add_qml_module(
     URI QGroundControl.GPS
     VERSION 1.0
     RESOURCE_PREFIX /qml
-    SOURCES GPSQmlTypes.h
-    DEPENDENCIES QtPositioning
-    QML_FILES CorrectionsStatus.qml
-              GcsPositionStatus.qml
-              GPSField.qml
-              GPSNoteLabel.qml
-              GPSReceiverSerialPort.qml
-              GPSReceiverSettings.qml
-              GPSReceiverStatus.qml
-              NTRIPConnectionStatus.qml
-              NTRIPMountpointBrowser.qml
-              NTRIPMountpointList.qml
-              NTRIPPasswordField.qml
-              RTCMMessageChips.qml
+    SOURCES
+        GPSQmlTypes.h
+    DEPENDENCIES
+        QtPositioning
+    QML_FILES
+        CorrectionsStatus.qml
+        CorrectionsVehicles.qml
+        GcsPositionStatus.qml
+        GPSBaseSites.qml
+        GPSConstellationPalette.qml
+        GPSFactComboField.qml
+        GPSFactField.qml
+        GPSFactSwitchField.qml
+        GPSFactTextField.qml
+        GPSField.qml
+        GPSNoteLabel.qml
+        GPSPositionReceiver.qml
+        GPSPositionReceiverStatus.qml
+        GPSReceiverConnectButton.qml
+        GPSReceiverConnection.qml
+        GPSReceiverSerialPort.qml
+        GPSReceiverSettings.qml
+        GPSReceiverStatus.qml
+        GPSReceiverSurveyProgress.qml
+        GPSSatelliteCharts.qml
+        GPSSatelliteView.qml
+        GPSSiteSaveButton.qml
+        GPSSkyPlot.qml
+        GPSWrappingRow.qml
+        NTRIPConnectionStatus.qml
+        NTRIPMountpointBrowser.qml
+        NTRIPMountpointFilter.qml
+        NTRIPMountpointList.qml
+        NTRIPPasswordField.qml
+        NTRIPSavedCasters.qml
+        RTCMMessageChips.qml
 )
 
-target_link_libraries(GPSModule PRIVATE Qt6::Qml QGCGPSCore)
+target_link_libraries(
+    GPSModule
+    PRIVATE
+        Qt6::Qml
+        QGCGPSCore
+)
 
 qt_add_resources(
     GPSModule gps_qmlimages
     PREFIX "/qmlimages"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/Images"
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/Images/GPS.svg" "${CMAKE_CURRENT_SOURCE_DIR}/Images/GPSAuthentication.svg"
-          "${CMAKE_CURRENT_SOURCE_DIR}/Images/GPSInterference.svg"
+    FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/Images/GPS.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Images/GPSAuthentication.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Images/GPSInterference.svg"
 )

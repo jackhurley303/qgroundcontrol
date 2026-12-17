@@ -38,12 +38,16 @@ target_sources(
         PX4FailsafesComponent.h
         PX4FlightBehavior.cc
         PX4FlightBehavior.h
+        PX4FlightModeConfig.cc
+        PX4FlightModeConfig.h
         PX4FlightModesController.cc
         PX4FlightModesController.h
         PX4RadioComponent.cc
         PX4RadioComponent.h
         PX4ReturnLandComponent.cc
         PX4ReturnLandComponent.h
+        PX4SensorDevice.cc
+        PX4SensorDevice.h
         PX4SerialPortConfig.cc
         PX4SerialPortConfig.h
         PX4SerialPortsComponent.cc
@@ -80,35 +84,23 @@ qt_add_qml_module(
     URI QGroundControl.AutoPilotPlugins.PX4
     VERSION 1.0
     RESOURCE_PREFIX /qml
+    DEPENDENCIES
+        QGroundControl.AutoPilotPlugins.Common
     QML_FILES
         ActuatorComponent.qml
         ActuatorFact.qml
         ActuatorSlider.qml
         AirframeComponent.qml
-        AirframeComponentSummary.qml
         BatteryParams.qml
-        BatteryThresholdBar.qml
         CalcAmpsPerVoltDialog.qml
         CalcVoltageDividerDialog.qml
-        ConfigChoiceComboBox.qml
-        ConfigGroupHeader.qml
-        ConfigNote.qml
-        ConfigParamCell.qml
-        ConfigRow.qml
-        ConfigRowGroups.qml
-        ConfigRowsFilterBar.qml
-        ConfigRowsPanel.qml
         ESCCalibrationDialog.qml
         FailureInjectionComponent.qml
         FailureInjectionInstances.js
-        FlightModesComponentSummary.qml
         PX4BatteryComponent.qml
-        PX4BatteryComponentSummary.qml
         PX4BatteryRows.js
         PX4CollisionComponent.qml
-        PX4CollisionComponentSummary.qml
         PX4CollisionRows.js
-        PX4ConfigRows.js
         PX4EscComponent.qml
         PX4EscRows.js
         PX4FailsafeRows.js
@@ -116,10 +108,11 @@ qt_add_qml_module(
         PX4FlightBehaviorCopter.qml
         PX4FlightModeRows.js
         PX4FlightModes.qml
-        PX4RadioComponentSummary.qml
         PX4ReturnLandComponent.qml
-        PX4ReturnLandComponentSummary.qml
         PX4ReturnLandRows.js
+        PX4SensorsOrientation.js
+        PX4SensorsPose.js
+        PX4SensorsRows.js
         PX4SerialPortsComponent.qml
         PX4TuningComponent.qml
         PX4TuningComponentCopter.qml
@@ -140,10 +133,17 @@ qt_add_qml_module(
         PX4TuningComponentSpacecraftRate.qml
         PX4TuningComponentSpacecraftVelocity.qml
         PX4TuningComponentVTOL.qml
+        SensorsCalibrationPanel.qml
+        SensorsCalibrationRow.qml
+        SensorsCalibrationStage.qml
         SensorsComponent.qml
-        SensorsComponentSummary.qml
-        SensorsComponentSummaryFixedWing.qml
+        SensorsGpsStatus.qml
+        SensorsLargeVehicleForm.qml
+        SensorsLiveCard.qml
         SensorsSetup.qml
+        SensorsSideRow.qml
+        SensorsVehicleModel.qml
+        SensorsVehicleView.qml
     NO_PLUGIN
 )
 

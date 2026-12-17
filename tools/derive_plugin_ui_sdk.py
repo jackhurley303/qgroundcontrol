@@ -23,7 +23,7 @@ at runtime.
 
 Usage:
     python3 tools/derive_plugin_ui_sdk.py --qmldir <in> --out-qmldir <out> \
-        --qmltypes <host.qmltypes> --out-qmltypes <out> \
+        --qmltypes <host.qmltypes> [--qmltypes ...] --out-qmltypes <out> \
         --cpp-type QGCPalette [--cpp-type ...]
 
     python3 tools/derive_plugin_ui_sdk.py --qmldir <in> --print-sources
@@ -195,19 +195,19 @@ def _split_components(module_body: str) -> list[str]:
     return blocks
 
 
-def carve_qmltypes(text: str, names: list[str], uri: str) -> str:
-    """Extract the named Components from a generated .qmltypes, retargeted at `uri`."""
-    open_brace = text.find("{", text.find("Module"))
-    close_brace = text.rfind("}")
-    if open_brace < 0 or close_brace < open_brace:
-        raise ValueError("input does not contain a Module {} block")
-
+def carve_qmltypes(texts: list[str], names: list[str], uri: str) -> str:
+    """Extract the named Components from generated .qmltypes files, retargeted at `uri`."""
     wanted = list(dict.fromkeys(names))
     by_name: dict[str, str] = {}
-    for block in _split_components(text[open_brace + 1 : close_brace]):
-        match = re.search(r'^\s*name:\s*"([^"]+)"', block, re.MULTILINE)
-        if match and match.group(1) in wanted:
-            by_name[match.group(1)] = block
+    for text in texts:
+        open_brace = text.find("{", text.find("Module"))
+        close_brace = text.rfind("}")
+        if open_brace < 0 or close_brace < open_brace:
+            raise ValueError("input does not contain a Module {} block")
+        for block in _split_components(text[open_brace + 1 : close_brace]):
+            match = re.search(r'^\s*name:\s*"([^"]+)"', block, re.MULTILINE)
+            if match and match.group(1) in wanted:
+                by_name[match.group(1)] = block
 
     missing = [name for name in wanted if name not in by_name]
     if missing:
@@ -251,7 +251,13 @@ def main(argv: list[str] | None = None) -> int:
         "--qmldir", required=True, type=Path, help="the roster qmldir to derive from"
     )
     parser.add_argument("--out-qmldir", type=Path, help="where to write the SDK qmldir")
-    parser.add_argument("--qmltypes", type=Path, help="the host build's generated .qmltypes")
+    parser.add_argument(
+        "--qmltypes",
+        action="append",
+        default=[],
+        type=Path,
+        help="a generated .qmltypes of the host build that describes a published type (repeatable)",
+    )
     parser.add_argument("--out-qmltypes", type=Path, help="where to write the carved .qmltypes")
     parser.add_argument(
         "--cpp-type",
@@ -294,10 +300,12 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         carved = carve_qmltypes(
-            args.qmltypes.read_text(encoding="utf-8"), args.cpp_type, qmldir.module
+            [path.read_text(encoding="utf-8") for path in args.qmltypes],
+            args.cpp_type,
+            qmldir.module,
         )
     except (OSError, ValueError) as exc:
-        print(f"error: {args.qmltypes}: {exc}", file=sys.stderr)
+        print(f"error: {', '.join(map(str, args.qmltypes))}: {exc}", file=sys.stderr)
         return 1
 
     args.out_qmldir.parent.mkdir(parents=True, exist_ok=True)

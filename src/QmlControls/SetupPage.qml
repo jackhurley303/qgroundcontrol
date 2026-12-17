@@ -1,10 +1,7 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 
 import QGroundControl
-import QGroundControl.FactControls
 import QGroundControl.Controls
 
 /// Base view control for all Setup pages
@@ -20,6 +17,10 @@ Item {
     property bool   showAdvanced:           false
     property alias  advanced:               advancedCheckBox.checked
     property string sectionIdFilter:        ""
+
+    function scrollToTop() {
+        pageFlickable.contentY = 0
+    }
 
     function sectionVisible(sectionId) {
         if (pageLoader.item && typeof pageLoader.item.sectionVisible === "function") {
@@ -51,6 +52,7 @@ Item {
     }
 
     QGCFlickable {
+        id:             pageFlickable
         objectName:     "setupPage_flickable"
         anchors.fill:   parent
         contentWidth:   Math.max(availableWidth, pageLoader.x + pageLoader.item.width)
@@ -66,6 +68,7 @@ Item {
 
             QGCCheckBox {
                 id:         advancedCheckBox
+                objectName: "setupPage_advancedCheckBox"
                 text:       qsTr("Advanced")
                 visible:    showAdvanced
             }

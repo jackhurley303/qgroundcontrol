@@ -15,5 +15,5 @@ private slots:
     void _vehicleSaveFolderCreatedAfterSavePathChange();
 
 private:
-    void _verifyFirmwareClassEnumFiltered(Fact *fact);
+    void _verifyFirmwareClassEnumFiltered(Fact* fact);
 };

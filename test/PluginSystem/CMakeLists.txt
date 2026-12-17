@@ -4,7 +4,7 @@
 # ============================================================================
 
 target_sources(
-    ${CMAKE_PROJECT_NAME}
+    QGCUnitTests
     PRIVATE
         HostServicesTest.cc
         HostServicesTest.h
@@ -37,7 +37,7 @@ target_sources(
         QGCPluginManagerTest.h
 )
 
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Compiled into the app's own qrc:/qml tree, so it exists before any QML engine
 # does — the host half of the late-activation cache test (see the file's comment).
@@ -53,7 +53,7 @@ qt_add_resources(
 add_subdirectory(TestPlugin)
 add_dependencies(${CMAKE_PROJECT_NAME} TestPluginFixture TestPluginFixtureV2)
 target_compile_definitions(
-    ${CMAKE_PROJECT_NAME}
+    QGCUnitTests
     PRIVATE
         QGC_TEST_PLUGIN_FIXTURE_PATH="$<TARGET_FILE:TestPluginFixture>"
         QGC_TEST_PLUGIN_FIXTURE_V2_PATH="$<TARGET_FILE:TestPluginFixtureV2>"
@@ -70,7 +70,7 @@ target_compile_definitions(
 # test would otherwise skip on what is really a build failure.
 if(TARGET ExamplePlugin)
     add_dependencies(${CMAKE_PROJECT_NAME} ExamplePlugin)
-    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE QGC_EXAMPLE_PLUGIN_PATH="$<TARGET_FILE:ExamplePlugin>")
+    target_compile_definitions(QGCUnitTests PRIVATE QGC_EXAMPLE_PLUGIN_PATH="$<TARGET_FILE:ExamplePlugin>")
 elseif(EXISTS "${CMAKE_SOURCE_DIR}/plugins/example/CMakeLists.txt")
     message(
         FATAL_ERROR "plugins/example exists but target ExamplePlugin was never defined; "

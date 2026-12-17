@@ -39,7 +39,9 @@ private slots:
     void _testReadChunkSizeFollowsLinkType_data();
     void _testReadChunkSizeFollowsLinkType();
     void _testReadChunkSizeShrinksWhenRadioDetectedMidDownload();
-    void _testDownloadExplicitFileNameIsBasename();
+    void _testDownloadLocalNameIsBasename_data();
+    void _testDownloadLocalNameIsBasename();
+    void _testDownloadRejectsMissingDestination();
 
     // Overrides from UnitTest
     void cleanup() override;

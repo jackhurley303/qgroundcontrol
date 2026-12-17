@@ -36,21 +36,26 @@ class GeoMapCamera : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(QGeoCoordinate center READ center WRITE setCenter NOTIFY centerChanged)
-    Q_PROPERTY(qreal heading READ heading WRITE setHeading NOTIFY headingChanged)
-    Q_PROPERTY(qreal tilt READ tilt WRITE setTilt NOTIFY tiltChanged)
-    Q_PROPERTY(qreal distance READ distance WRITE setDistance NOTIFY distanceChanged)
-    Q_PROPERTY(qreal centerElevation READ centerElevation WRITE setCenterElevation NOTIFY centerElevationChanged)
-    Q_PROPERTY(QSizeF viewportSize READ viewportSize WRITE setViewportSize NOTIFY viewportSizeChanged)
-    Q_PROPERTY(qreal fieldOfView READ fieldOfView WRITE setFieldOfView NOTIFY fieldOfViewChanged)
-    Q_PROPERTY(qreal verticalFieldOfView READ verticalFieldOfView NOTIFY verticalFieldOfViewChanged)
-    Q_PROPERTY(qreal unitsPerPixelAtUnitDistance READ unitsPerPixelAtUnitDistance NOTIFY unitsPerPixelAtUnitDistanceChanged)
-    Q_PROPERTY(bool isTopDown READ isTopDown NOTIFY tiltChanged)
-    Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY modeChanged)
+
+    // clang-format off
     Q_PROPERTY(qreal default3DTilt READ default3DTilt CONSTANT)
-    Q_PROPERTY(QPointF sceneOrigin READ sceneOrigin WRITE setSceneOrigin NOTIFY scenePoseChanged)
-    Q_PROPERTY(QVector3D scenePosition READ scenePosition NOTIFY scenePoseChanged)
-    Q_PROPERTY(QQuaternion sceneRotation READ sceneRotation NOTIFY scenePoseChanged)
+
+    Q_PROPERTY(QGeoCoordinate center                      READ center                      WRITE setCenter          NOTIFY centerChanged)
+    Q_PROPERTY(qreal          heading                     READ heading                     WRITE setHeading         NOTIFY headingChanged)
+    Q_PROPERTY(qreal          tilt                        READ tilt                        WRITE setTilt            NOTIFY tiltChanged)
+    Q_PROPERTY(qreal          distance                    READ distance                    WRITE setDistance        NOTIFY distanceChanged)
+    Q_PROPERTY(qreal          centerElevation             READ centerElevation             WRITE setCenterElevation NOTIFY centerElevationChanged)
+    Q_PROPERTY(QSizeF         viewportSize                READ viewportSize                WRITE setViewportSize    NOTIFY viewportSizeChanged)
+    Q_PROPERTY(qreal          fieldOfView                 READ fieldOfView                 WRITE setFieldOfView     NOTIFY fieldOfViewChanged)
+    Q_PROPERTY(qreal          verticalFieldOfView         READ verticalFieldOfView                                  NOTIFY verticalFieldOfViewChanged)
+    Q_PROPERTY(qreal          unitsPerPixelAtUnitDistance READ unitsPerPixelAtUnitDistance                          NOTIFY unitsPerPixelAtUnitDistanceChanged)
+    Q_PROPERTY(bool           isTopDown                   READ isTopDown                                            NOTIFY tiltChanged)
+    Q_PROPERTY(Mode           mode                        READ mode                        WRITE setMode            NOTIFY modeChanged)
+    Q_PROPERTY(qreal          clipNear                    READ clipNear                                             NOTIFY distanceChanged)
+    Q_PROPERTY(QPointF        sceneOrigin                 READ sceneOrigin                 WRITE setSceneOrigin     NOTIFY scenePoseChanged)
+    Q_PROPERTY(QVector3D      scenePosition               READ scenePosition                                        NOTIFY scenePoseChanged)
+    Q_PROPERTY(QQuaternion    sceneRotation               READ sceneRotation                                        NOTIFY scenePoseChanged)
+    // clang-format on
 
 public:
     explicit GeoMapCamera(QObject* parent = nullptr);
@@ -77,7 +82,13 @@ public:
     static constexpr qreal kDefault3DTilt = 55.0;
 
     QGeoCoordinate center() const;
+    /// The world repeats east-west: the view moves to the copy of center nearest to where it is, so a center
+    /// across the antimeridian is a short move over it rather than a trip around the world.
     void setCenter(const QGeoCoordinate& center);
+
+    /// The center in world meters. Its x is unwrapped (see TileMath): it leaves the canonical world when the view
+    /// pans over the antimeridian. Everything the camera reports in world meters is in this frame.
+    QPointF centerWorld() const { return _centerWorld; }
 
     /// False until the camera is explicitly positioned (setCenter/lookAt). The
     /// construction-default pose is null island; consumers must not treat it as
@@ -133,6 +144,10 @@ public:
     void setMode(Mode mode);
 
     qreal default3DTilt() const { return kDefault3DTilt; }
+
+    /// Depth of the near clip plane the scene is drawn with. Scales with distance so the surface stays visible
+    /// from close-up through whole-earth views.
+    qreal clipNear() const;
 
     /// Restore the default pose at the current center (heading 0, tilt 0, default distance)
     Q_INVOKABLE void reset();
@@ -215,8 +230,7 @@ public:
     /// centerElevation overrides the pivot elevation for the solve — pass the
     /// elevation the pivot will settle at when it follows terrain to the new
     /// center; NaN uses the current centerElevation.
-    Q_INVOKABLE QGeoCoordinate centerForCoordinateAtScreenPoint(const QGeoCoordinate& coordinate,
-                                                                const QPointF& screenPos, double worldZ = 0.0,
+    Q_INVOKABLE QGeoCoordinate centerForCoordinateAtScreenPoint(const QGeoCoordinate& coordinate, const QPointF& screenPos, double worldZ = 0.0,
                                                                 double centerElevation = qQNaN()) const;
 
     /// QtLocation Map.visibleRegion analog: centers on region and moves to the
@@ -288,6 +302,19 @@ public:
     /// at or behind the camera plane or the viewport is not set.
     std::optional<QPointF> worldToScreen(const QPointF& worldGround, double worldZ = 0.0) const;
 
+    /// The part of a world-space segment that is drawn, in screen pixels
+    struct ScreenSegment
+    {
+        QPointF from;
+        QPointF to;
+        bool fromCut = false;  ///< from is where the segment comes through the near clip plane, not its start
+        bool toCut = false;    ///< to is where the segment goes through the near clip plane, not its end
+    };
+
+    /// Projects the part of a world-space segment (as for worldToScreen) that is beyond the near clip plane, where
+    /// the scene is drawn. Returns std::nullopt when none of it is or the viewport is not set.
+    std::optional<ScreenSegment> worldSegmentToScreen(const QPointF& fromGround, double fromZ, const QPointF& toGround, double toZ) const;
+
 signals:
     void centerChanged();
     void headingChanged();
@@ -305,6 +332,8 @@ signals:
 
 private:
     void _setCenterWorld(const QPointF& world);
+    /// The copy of a world point nearest to referenceX; the point itself until the camera is positioned
+    QPointF _nearestWorld(const QPointF& world, double referenceX) const;
     /// Shift the center so the point anchorWorld (at height anchorZ) appears under screenPos
     void _anchorToScreen(const QPointF& anchorWorld, const QPointF& screenPos, double anchorZ = 0.0);
     static qreal _normalizedHeading(qreal heading);

@@ -22,25 +22,31 @@ function(qgc_add_gps_suites labels)
     endforeach()
 endfunction()
 
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_sources(
     QGCUnitTests
     PRIVATE
+        Corrections/Support/CorrectionFixture.h
+        Corrections/Support/ScriptedCorrectionLink.h
         NTRIP/Support/CasterSession.h
         NTRIP/Support/MockNTRIPTransport.h
+        NTRIP/Support/NTRIPTestBase.h
         NTRIP/Support/NTRIPTestHelpers.h
         NTRIP/Support/NTRIPTlsTestFixtures.h
         NTRIP/Support/ScriptedNTRIPCaster.h
         Qml/Support/GPSPanelFixtures.h
         Receiver/Support/GPSReceiverTestSupport.h
+        Receiver/Support/PassiveSerialTransport.h
         Receiver/Support/ScriptedReceiverWorker.h
         Support/GPSQmlTestHelpers.h
         Support/GPSTestHelpers.h
+        Support/RTKTestSites.h
 )
 
 set(_qgc_gps_suites
     GPSManagerTest
     GPSReceiverSettingsBindingTest
+    Corrections/GPSCorrectionLossAlertTest
     Corrections/GPSCorrectionManagerTest
     Corrections/GPSCorrectionSelectorTest
     Corrections/RTCMMAVLinkPacketTest
@@ -49,10 +55,15 @@ set(_qgc_gps_suites
     NTRIP/HTTP/NTRIPConfigurationTest
     NTRIP/HTTP/NTRIPHttpCodecTest
     NTRIP/HTTP/NTRIPHttpSessionTest
+    NTRIP/NTRIPCaptureTest
+    NTRIP/NTRIPConnectionPolicyTest
     NTRIP/NTRIPConnectionStatsTest
+    NTRIP/NTRIPDataUsageTest
+    NTRIP/NTRIPFailoverTest
     NTRIP/NTRIPGgaReporterTest
     NTRIP/NTRIPHttpTransportTest
     NTRIP/NTRIPManagerTest
+    NTRIP/NTRIPSettingsTest
     NTRIP/NTRIPSourceTableControllerTest
     NTRIP/NTRIPSourceTableTest
     NTRIP/NTRIPTlsTest
@@ -60,14 +71,19 @@ set(_qgc_gps_suites
     Positioning/PositionManagerTest
     Qml/GPSCorrectionsPanelTest
     Qml/GPSIndicatorTest
+    Qml/GPSPositionReceiverTest
     Qml/GPSReceiverSettingsTest
+    Qml/GPSSatelliteChartsTest
+    Qml/GPSSatelliteViewTest
+    Qml/NTRIPMountpointBrowserTest
+    Qml/NTRIPSavedCastersTest
     Receiver/GPSBaseStationSettingsTest
     Receiver/GPSReceiverConnectionPolicyTest
     Receiver/GPSReceiverFactGroupTest
     Receiver/GPSReceiverTest
 )
 qgc_add_gps_suites(Unit ${_qgc_gps_suites})
-qgc_add_gps_suites("Integration;Vehicle" Corrections/RTCMMAVLinkVehicleTest)
+qgc_add_gps_suites("Integration;Vehicle" Corrections/RTCMMAVLinkVehicleTest NTRIP/NTRIPConnectedVehiclesTest)
 
 add_subdirectory(Core)
 add_subdirectory(NTRIP/HTTP/Fuzz)

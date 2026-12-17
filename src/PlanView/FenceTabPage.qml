@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtPositioning
 
 import QGroundControl
 import QGroundControl.Controls
@@ -20,10 +21,10 @@ ColumnLayout {
     readonly property int   selectedIndex:  selection.index
     readonly property var   controller:     planMasterController.geoFenceController
     readonly property bool  supported:      controller.supported
-    readonly property var   entries:        _buildEntries(controller.polygons.count, controller.circles.count)
+    readonly property var   entries:        _buildEntries(controller.polygons.count, controller.circles.count, controller.breachReturnSupported)
     readonly property string selectedKey:   selectedKind === "breach" ? "breach" : (selectedKind === "" ? "" : selectedKind + "_" + selectedIndex)
     readonly property var   selectedObject: objectFor(selection.kind, selection.index)
-    readonly property bool  hasSelection:   supported && (selection.kind === "breach" || objectFor(selection.kind, selection.index) !== null)
+    readonly property bool  hasSelection:   supported && ((selection.kind === "breach" && controller.breachReturnSupported) || objectFor(selection.kind, selection.index) !== null)
     readonly property int   selectedEntryIndex: entries.findIndex(entry => entry.key === selectedKey)
 
     function objectFor(kind, index) {
@@ -55,6 +56,8 @@ ColumnLayout {
     function _clearSelectionIfGone() {
         if ((selection.kind === "polygon" || selection.kind === "circle") && objectFor(selection.kind, selection.index) === null) {
             clearSelection()
+        } else if (selection.kind === "breach" && !controller.breachReturnSupported) {
+            clearSelection()
         }
     }
 
@@ -85,7 +88,7 @@ ColumnLayout {
         listInspector.openInspector()
     }
 
-    function _buildEntries(polygonCount, circleCount) {
+    function _buildEntries(polygonCount, circleCount, breachReturnSupported) {
         const list = []
         for (let i = 0; i < polygonCount; i++) {
             list.push({ key: "polygon_" + i, kind: "polygon", index: i })
@@ -93,7 +96,9 @@ ColumnLayout {
         for (let i = 0; i < circleCount; i++) {
             list.push({ key: "circle_" + i, kind: "circle", index: i })
         }
-        list.push({ key: "breach", kind: "breach", index: 0 })
+        if (breachReturnSupported) {
+            list.push({ key: "breach", kind: "breach", index: 0 })
+        }
         return list
     }
 
@@ -101,10 +106,11 @@ ColumnLayout {
         if (!mainWindow.allowViewSwitch()) {
             return
         }
-        const viewport = editorMap.centerViewport
-        const topLeft = editorMap.toCoordinate(Qt.point(viewport.x, viewport.y), false /* clipToViewPort */)
-        const bottomRight = editorMap.toCoordinate(Qt.point(viewport.x + viewport.width, viewport.y + viewport.height), false /* clipToViewPort */)
-        addFunction(topLeft, bottomRight)
+        const bounds = MapViewportTools.groundBounds(editorMap)
+        if (!bounds) {
+            return
+        }
+        addFunction(QtPositioning.coordinate(bounds.north, bounds.west), QtPositioning.coordinate(bounds.south, bounds.east))
     }
 
     objectName: "planPanel_page_fence"
@@ -123,6 +129,15 @@ ColumnLayout {
         target: root.controller.circles
 
         function onCountChanged() {
+            root._clearSelectionIfGone()
+        }
+    }
+
+    // A vehicle of another type can take the breach return point away
+    Connections {
+        target: root.controller
+
+        function onBreachReturnSupportedChanged() {
             root._clearSelectionIfGone()
         }
     }

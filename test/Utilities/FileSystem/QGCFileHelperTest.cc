@@ -4,11 +4,11 @@
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QUrl>
 
 #include "QGCCompression.h"
 #include "QGCFileHelper.h"
-#include <QtCore/QTemporaryDir>
 
 // ============================================================================
 // exists() tests
@@ -394,17 +394,13 @@ void QGCFileHelperTest::_testComputeHash()
 {
     // Known test vectors
     // SHA-256 of empty string
-    QCOMPARE(QGCFileHelper::computeHash(QByteArray()),
-             QString("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    QCOMPARE(QGCFileHelper::computeHash(QByteArray()), QString("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
     // SHA-256 of "hello"
-    QCOMPARE(QGCFileHelper::computeHash(QByteArray("hello")),
-             QString("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"));
+    QCOMPARE(QGCFileHelper::computeHash(QByteArray("hello")), QString("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"));
     // MD5 of "hello"
-    QCOMPARE(QGCFileHelper::computeHash(QByteArray("hello"), QCryptographicHash::Md5),
-             QString("5d41402abc4b2a76b9719d911017c592"));
+    QCOMPARE(QGCFileHelper::computeHash(QByteArray("hello"), QCryptographicHash::Md5), QString("5d41402abc4b2a76b9719d911017c592"));
     // SHA-1 of "hello"
-    QCOMPARE(QGCFileHelper::computeHash(QByteArray("hello"), QCryptographicHash::Sha1),
-             QString("aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d"));
+    QCOMPARE(QGCFileHelper::computeHash(QByteArray("hello"), QCryptographicHash::Sha1), QString("aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d"));
 }
 
 void QGCFileHelperTest::_testComputeFileHash()
@@ -714,6 +710,39 @@ void QGCFileHelperTest::_testReplaceFileFromTempInvalidArgs()
     expectLogMessage("Utilities.QGCFileHelper", QtWarningMsg, QRegularExpression("replaceFileFromTemp: target path is empty"));
     QVERIFY(!QGCFileHelper::replaceFileFromTemp(temp.get(), QString()));
     verifyExpectedLogMessage();
+}
+
+void QGCFileHelperTest::_safeFileNameIsASingleSegment_data()
+{
+    QTest::addColumn<QString>("nameOrPath");
+    QTest::addColumn<QString>("expected");
+
+    QTest::newRow("name") << "file.json" << "file.json";
+    QTest::newRow("path") << "/dir/file.json" << "file.json";
+    QTest::newRow("relative path") << "../../file.json" << "file.json";
+    QTest::newRow("backslashes") << "..\\..\\Startup\\file.bat" << "file.bat";
+    QTest::newRow("drive") << "C:\\Windows\\file.bat" << "file.bat";
+    QTest::newRow("mixed separators") << "dir\\sub/file.bin" << "file.bin";
+    QTest::newRow("mixed separators reversed") << "dir/sub\\file.bin" << "file.bin";
+    QTest::newRow("empty") << "" << "";
+    QTest::newRow("slash last") << "dir/" << "";
+    QTest::newRow("backslash last") << "dir\\" << "";
+    QTest::newRow("current directory") << "dir/." << "";
+    QTest::newRow("parent directory") << ".." << "";
+    QTest::newRow("parent directory after backslash") << "dir\\.." << "";
+    // Windows resolves these against a drive, or as a Qt resource, and not against the directory they are joined to
+    QTest::newRow("drive specifier") << "C:escaped.bin" << "";
+    QTest::newRow("drive specifier after separator") << "dir/c:escaped.bin" << "";
+    QTest::newRow("colon first") << ":escaped.bin" << "";
+    QTest::newRow("colons elsewhere") << "12:34:56.ulg" << "12:34:56.ulg";
+}
+
+void QGCFileHelperTest::_safeFileNameIsASingleSegment()
+{
+    QFETCH(QString, nameOrPath);
+    QFETCH(QString, expected);
+
+    QCOMPARE(QGCFileHelper::safeFileName(nameOrPath), expected);
 }
 
 UT_REGISTER_TEST(QGCFileHelperTest, TestLabel::Unit, TestLabel::Utilities)

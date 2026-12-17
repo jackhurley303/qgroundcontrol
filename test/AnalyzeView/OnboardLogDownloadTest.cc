@@ -18,7 +18,7 @@
 #include "Vehicle.h"
 
 // Waits until an already started listing cycle has fully completed.
-static bool waitForListComplete(OnboardLogController *controller, MultiSignalSpy *multiSpy)
+static bool waitForListComplete(OnboardLogController* controller, MultiSignalSpy* multiSpy)
 {
     if (!multiSpy->waitForSignal("requestingListChanged", TestTimeout::longMs())) {
         return false;
@@ -37,7 +37,7 @@ static bool waitForListComplete(OnboardLogController *controller, MultiSignalSpy
 }
 
 // Runs a refresh and waits until the listing cycle has fully completed.
-static bool refreshAndWaitForListComplete(OnboardLogController *controller, MultiSignalSpy *multiSpy)
+static bool refreshAndWaitForListComplete(OnboardLogController* controller, MultiSignalSpy* multiSpy)
 {
     multiSpy->clearAllSignals();
     controller->refresh();
@@ -45,7 +45,7 @@ static bool refreshAndWaitForListComplete(OnboardLogController *controller, Mult
 }
 
 // Starts a download and waits until the download cycle has fully completed.
-static bool downloadAndWaitForComplete(OnboardLogController *controller, MultiSignalSpy *multiSpy, const QString &downloadTo)
+static bool downloadAndWaitForComplete(OnboardLogController* controller, MultiSignalSpy* multiSpy, const QString& downloadTo)
 {
     multiSpy->clearAllSignals();
     controller->download(downloadTo);
@@ -232,17 +232,131 @@ void OnboardLogDownloadTest::_eraseAllTest()
     QCOMPARE(controller->_getModel()->count(), 0);
 }
 
+void OnboardLogDownloadTest::_armedBlocksActionsTest()
+{
+    OnboardLogController* const controller = new OnboardLogController(this);
+    MultiSignalSpy* multiSpy = new MultiSignalSpy(this);
+    QVERIFY(multiSpy->init(controller));
+
+    QVERIFY(refreshAndWaitForListComplete(controller, multiSpy));
+    QmlObjectListModel* const model = controller->_getModel();
+    QCOMPARE(model->count(), 1);
+    model->value<QGCOnboardLogEntry*>(0)->setSelected(true);
+
+    QVERIFY(!_vehicle->armed());
+    _vehicle->setArmed(true, false /* showError */);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->armed(), TestTimeout::longMs());
+
+    // Log traffic while armed could starve the telemetry link, so every action must be refused
+    expectLogMessage("AnalyzeView.OnboardLogController", QtWarningMsg, QRegularExpression(QStringLiteral("vehicle is armed")));
+    controller->refresh();
+    verifyExpectedLogMessage();
+    QVERIFY(!controller->_getRequestingList());
+    QCOMPARE(model->count(), 1);
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    expectLogMessage("AnalyzeView.OnboardLogController", QtWarningMsg, QRegularExpression(QStringLiteral("vehicle is armed")));
+    controller->download(tempDir.path());
+    verifyExpectedLogMessage();
+    QVERIFY(!controller->_getDownloadingLogs());
+
+    expectLogMessage("AnalyzeView.OnboardLogController", QtWarningMsg, QRegularExpression(QStringLiteral("vehicle is armed")));
+    controller->eraseAll();
+    verifyExpectedLogMessage();
+    QVERIFY(!controller->_getRequestingList());
+    QCOMPARE(model->count(), 1);
+
+    // The armed check precedes eraseSelected's FTP-transport check, so it must be the one that fires
+    expectLogMessage("AnalyzeView.OnboardLogController", QtWarningMsg, QRegularExpression(QStringLiteral("vehicle is armed")));
+    controller->eraseSelected();
+    verifyExpectedLogMessage();
+    QVERIFY(!controller->_getDownloadingLogs());
+    QCOMPARE(model->count(), 1);
+
+    _vehicle->setArmed(false, false /* showError */);
+    QTRY_VERIFY_WITH_TIMEOUT(!_vehicle->armed(), TestTimeout::longMs());
+    QVERIFY(refreshAndWaitForListComplete(controller, multiSpy));
+    QCOMPARE(model->count(), 1);
+}
+
+void OnboardLogDownloadTest::_armDuringDownloadCancelsTest()
+{
+    OnboardLogController* const controller = new OnboardLogController(this);
+    MultiSignalSpy* multiSpy = new MultiSignalSpy(this);
+    QVERIFY(multiSpy->init(controller));
+
+    QVERIFY(refreshAndWaitForListComplete(controller, multiSpy));
+    QmlObjectListModel* const model = controller->_getModel();
+    QCOMPARE(model->count(), 1);
+    QGCOnboardLogEntry* const entry = model->value<QGCOnboardLogEntry*>(0);
+    entry->setSelected(true);
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    controller->download(tempDir.path());
+    QVERIFY(controller->_getDownloadingLogs());
+
+    // MockLink can finish the download before a real arm round-trips, so drive the armed handler directly
+    controller->_vehicleArmedChanged(true);
+    QVERIFY(!controller->_getDownloadingLogs());
+    QCOMPARE(entry->status(), QStringLiteral("Canceled"));
+    QVERIFY(!QFile::exists(QDir(tempDir.path()).filePath("log_0_UnknownDate.ulg")));
+}
+
+void OnboardLogDownloadTest::_armDuringListCancelsTest()
+{
+    OnboardLogController* const controller = new OnboardLogController(this);
+
+    controller->refresh();
+    QVERIFY(controller->_getRequestingList());
+
+    // Same direct-drive rationale as _armDuringDownloadCancelsTest
+    controller->_vehicleArmedChanged(true);
+    QVERIFY(!controller->_getRequestingList());
+    QCOMPARE(controller->_getModel()->count(), 0);
+}
+
+void OnboardLogDownloadTest::_armedEraseCompletionSkipsRefreshTest()
+{
+    OnboardLogController* const controller = new OnboardLogController(this);
+
+    _vehicle->setArmed(true, false /* showError */);
+    QTRY_VERIFY_WITH_TIMEOUT(_vehicle->armed(), TestTimeout::longMs());
+
+    // Simulate the in-flight delete completing after arming canceled the rest of the erase.
+    // Strict log checking fails the test if the armed refresh() warning is hit.
+    QGCOnboardLogEntry* const entry = new QGCOnboardLogEntry(0, QDateTime(), 1000, true);
+    entry->setSelected(true);
+    controller->_getModel()->append(entry);
+    QCOMPARE(controller->selectedCount(), 1);
+
+    controller->_ftpDeleting = true;
+    controller->_setDownloading(true);
+    controller->_ftpDeleteNext();
+
+    QVERIFY(!controller->_ftpDeleting);
+    QVERIFY(!controller->_getDownloadingLogs());
+    QVERIFY(!controller->_getRequestingList());
+
+    // The delete's outcome is unknown, so no stale entry may stay selectable
+    QCOMPARE(controller->_getModel()->count(), 0);
+    QCOMPARE(controller->selectedCount(), 0);
+}
+
 void OnboardLogFtpDownloadTest::_ftpListAndDownloadTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     QVERIFY(_vehicle->capabilitiesKnown());
     QVERIFY(_vehicle->capabilityBits() & MAV_PROTOCOL_CAPABILITY_FTP);
 
     const QList<MockLinkFTP::LogFile> logFiles = {
-        { QStringLiteral("log_1.ulg"), 5000,  1700000000 },
-        { QStringLiteral("log_2.ulg"), 12345, 1700086400 },
+        {QStringLiteral("log_1.ulg"), 5000, 1700000000},
+        {QStringLiteral("log_2.ulg"), 12345, 1700086400},
     };
     _mockLink->mockLinkFTP()->setLogFiles(logFiles);
 
@@ -259,10 +373,10 @@ void OnboardLogFtpDownloadTest::_ftpListAndDownloadTest()
     QCOMPARE(model->count(), 2);
 
     // Entries are sorted by time so look them up by size
-    QGCOnboardLogEntry *firstLog = nullptr;
-    QGCOnboardLogEntry *secondLog = nullptr;
+    QGCOnboardLogEntry* firstLog = nullptr;
+    QGCOnboardLogEntry* secondLog = nullptr;
     for (int i = 0; i < model->count(); i++) {
-        QGCOnboardLogEntry *const entry = model->value<QGCOnboardLogEntry*>(i);
+        QGCOnboardLogEntry* const entry = model->value<QGCOnboardLogEntry*>(i);
         QVERIFY(entry);
         QVERIFY(entry->received());
         QCOMPARE(entry->status(), QStringLiteral("Available"));
@@ -274,7 +388,7 @@ void OnboardLogFtpDownloadTest::_ftpListAndDownloadTest()
     }
     QVERIFY(firstLog);
     QVERIFY(secondLog);
-    QCOMPARE(firstLog->time(),  QDateTime::fromSecsSinceEpoch(1700000000, QTimeZone::UTC));
+    QCOMPARE(firstLog->time(), QDateTime::fromSecsSinceEpoch(1700000000, QTimeZone::UTC));
     QCOMPARE(secondLog->time(), QDateTime::fromSecsSinceEpoch(1700086400, QTimeZone::UTC));
 
     QTemporaryDir tempDir;
@@ -347,14 +461,16 @@ void OnboardLogFtpDownloadTest::_ftpListSubdirTest()
 void OnboardLogFtpDownloadTest::_ftpListNoTimeFallbackTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     // Simulate firmware (PX4 <= 1.17) which doesn't implement kCmdListDirectoryWithTime:
     // the FTP listing has no modification times so the controller must fall back to the
     // message based transport where LOG_ENTRY reports the dates.
     const QList<MockLinkFTP::LogFile> logFiles = {
-        { QStringLiteral("log_1.ulg"), 5000,  1700000000 },
-        { QStringLiteral("log_2.ulg"), 12345, 1700086400 },
+        {QStringLiteral("log_1.ulg"), 5000, 1700000000},
+        {QStringLiteral("log_2.ulg"), 12345, 1700086400},
     };
     _mockLink->mockLinkFTP()->setLogFiles(logFiles);
     _mockLink->mockLinkFTP()->setListDirectoryWithTimeSupported(false);
@@ -371,10 +487,10 @@ void OnboardLogFtpDownloadTest::_ftpListNoTimeFallbackTest()
     QVERIFY(model);
     QCOMPARE(model->count(), 2);
 
-    QGCOnboardLogEntry *firstLog = nullptr;
-    QGCOnboardLogEntry *secondLog = nullptr;
+    QGCOnboardLogEntry* firstLog = nullptr;
+    QGCOnboardLogEntry* secondLog = nullptr;
     for (int i = 0; i < model->count(); i++) {
-        QGCOnboardLogEntry *const entry = model->value<QGCOnboardLogEntry*>(i);
+        QGCOnboardLogEntry* const entry = model->value<QGCOnboardLogEntry*>(i);
         QVERIFY(entry);
         QVERIFY(entry->received());
         if (entry->size() == 5000) {
@@ -387,7 +503,7 @@ void OnboardLogFtpDownloadTest::_ftpListNoTimeFallbackTest()
     QVERIFY(secondLog);
 
     // Dates come from the LOG_ENTRY time_utc values
-    QCOMPARE(firstLog->time(),  QDateTime::fromSecsSinceEpoch(1700000000, QTimeZone::UTC));
+    QCOMPARE(firstLog->time(), QDateTime::fromSecsSinceEpoch(1700000000, QTimeZone::UTC));
     QCOMPARE(secondLog->time(), QDateTime::fromSecsSinceEpoch(1700086400, QTimeZone::UTC));
 
     // Message downloads of the advertised logs must serve the matching per-id contents
@@ -408,14 +524,16 @@ void OnboardLogFtpDownloadTest::_ftpListNoTimeFallbackTest()
 void OnboardLogFtpDownloadTest::_messagesZeroByteLogTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     // A 0 byte log has nothing to request over the message transport, so it must be
     // completed immediately and not stall the rest of the queue (issue #15068).
     const QList<MockLinkFTP::LogFile> logFiles = {
-        { QStringLiteral("log_1.ulg"), 5000, 1700000000 },
-        { QStringLiteral("log_2.ulg"), 0,    1700086400 },
-        { QStringLiteral("log_3.ulg"), 3000, 1700172800 },
+        {QStringLiteral("log_1.ulg"), 5000, 1700000000},
+        {QStringLiteral("log_2.ulg"), 0, 1700086400},
+        {QStringLiteral("log_3.ulg"), 3000, 1700172800},
     };
     _mockLink->mockLinkFTP()->setLogFiles(logFiles);
     _mockLink->mockLinkFTP()->setListDirectoryWithTimeSupported(false);
@@ -450,8 +568,7 @@ void OnboardLogFtpDownloadTest::_messagesZeroByteLogTest()
     QVERIFY(downloadAndWaitForComplete(controller, multiSpy, tempDir.path()));
     QCOMPARE(zeroByteEntry->status(), QStringLiteral("Downloaded"));
     QCOMPARE(controller->selectedCount(), 0);
-    const QStringList zeroByteFiles =
-        downloadDir.entryList({ QStringLiteral("log_%1_*").arg(zeroByteEntry->id()) }, QDir::Files);
+    const QStringList zeroByteFiles = downloadDir.entryList({QStringLiteral("log_%1_*").arg(zeroByteEntry->id())}, QDir::Files);
     QCOMPARE(zeroByteFiles.count(), 1);
     QCOMPARE(QFileInfo(downloadDir.filePath(zeroByteFiles.first())).size(), qint64(0));
     QVERIFY(QFile::remove(downloadDir.filePath(zeroByteFiles.first())));
@@ -471,8 +588,7 @@ void OnboardLogFtpDownloadTest::_messagesZeroByteLogTest()
         QVERIFY(entry);
         QCOMPARE(entry->status(), QStringLiteral("Downloaded"));
 
-        const QStringList matches =
-            downloadDir.entryList({ QStringLiteral("log_%1_*").arg(entry->id()) }, QDir::Files);
+        const QStringList matches = downloadDir.entryList({QStringLiteral("log_%1_*").arg(entry->id())}, QDir::Files);
         QCOMPARE(matches.count(), 1);
         QFile file(downloadDir.filePath(matches.first()));
         QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(matches.first()));
@@ -483,9 +599,11 @@ void OnboardLogFtpDownloadTest::_messagesZeroByteLogTest()
 void OnboardLogFtpDownloadTest::_ftpCancelListNoFallbackTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
-    _mockLink->mockLinkFTP()->setLogFiles({ { QStringLiteral("log_1.ulg"), 5000, 1700000000 } });
+    _mockLink->mockLinkFTP()->setLogFiles({{QStringLiteral("log_1.ulg"), 5000, 1700000000}});
     _mockLink->mockLinkFTP()->setListDirectoryWithTimeSupported(false);
 
     // Prime FTPManager's cached NAK of kCmdListDirectoryWithTime with a listing which
@@ -519,7 +637,9 @@ void OnboardLogFtpDownloadTest::_ftpCancelListNoFallbackTest()
 void OnboardLogFtpDownloadTest::_ftpListFallbackTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     // Nak all FTP requests so the FTP listing fails and the controller must
     // fall back to the message-based transport.
@@ -544,12 +664,14 @@ void OnboardLogFtpDownloadTest::_ftpListFallbackTest()
 void OnboardLogFtpDownloadTest::_ftpMultiDownloadAndDedupTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     const QList<MockLinkFTP::LogFile> logFiles = {
-        { QStringLiteral("log_1.ulg"), 4000, 1700000000 },
-        { QStringLiteral("log_2.ulg"), 5000, 1700086400 },
-        { QStringLiteral("log_3.ulg"), 6000, 1700172800 },
+        {QStringLiteral("log_1.ulg"), 4000, 1700000000},
+        {QStringLiteral("log_2.ulg"), 5000, 1700086400},
+        {QStringLiteral("log_3.ulg"), 6000, 1700172800},
     };
     _mockLink->mockLinkFTP()->setLogFiles(logFiles);
 
@@ -582,9 +704,9 @@ void OnboardLogFtpDownloadTest::_ftpMultiDownloadAndDedupTest()
 
     // log_1.ulg collided with the pre-existing file so it was saved with a _1 suffix
     const QHash<QString, QString> expectedFiles = {
-        { QStringLiteral("log_1.ulg"), QStringLiteral("log_1_1.ulg") },
-        { QStringLiteral("log_2.ulg"), QStringLiteral("log_2.ulg") },
-        { QStringLiteral("log_3.ulg"), QStringLiteral("log_3.ulg") },
+        {QStringLiteral("log_1.ulg"), QStringLiteral("log_1_1.ulg")},
+        {QStringLiteral("log_2.ulg"), QStringLiteral("log_2.ulg")},
+        {QStringLiteral("log_3.ulg"), QStringLiteral("log_3.ulg")},
     };
     for (auto it = expectedFiles.constBegin(); it != expectedFiles.constEnd(); ++it) {
         QFile file(QDir(tempDir.path()).filePath(it.value()));
@@ -600,9 +722,11 @@ void OnboardLogFtpDownloadTest::_ftpMultiDownloadAndDedupTest()
 void OnboardLogFtpDownloadTest::_ftpDownloadErrorDisablesFtpTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
-    _mockLink->mockLinkFTP()->setLogFiles({ { QStringLiteral("log_1.ulg"), 5000, 1700000000 } });
+    _mockLink->mockLinkFTP()->setLogFiles({{QStringLiteral("log_1.ulg"), 5000, 1700000000}});
 
     OnboardLogController* const controller = new OnboardLogController(this);
     MultiSignalSpy* multiSpy = new MultiSignalSpy(this);
@@ -636,13 +760,15 @@ void OnboardLogFtpDownloadTest::_ftpDownloadErrorDisablesFtpTest()
 void OnboardLogFtpDownloadTest::_ftpSortOrderTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     const QDateTime olderTime = QDateTime::fromSecsSinceEpoch(1700000000, QTimeZone::UTC);
     const QDateTime newerTime = QDateTime::fromSecsSinceEpoch(1700086400, QTimeZone::UTC);
     const QList<MockLinkFTP::LogFile> logFiles = {
-        { QStringLiteral("log_old.ulg"), 4000, 1700000000 },
-        { QStringLiteral("log_new.ulg"), 5000, 1700086400 },
+        {QStringLiteral("log_old.ulg"), 4000, 1700000000},
+        {QStringLiteral("log_new.ulg"), 5000, 1700086400},
     };
     _mockLink->mockLinkFTP()->setLogFiles(logFiles);
 
@@ -672,10 +798,12 @@ void OnboardLogFtpDownloadTest::_ftpSortOrderTest()
 void OnboardLogFtpDownloadTest::_ftpCancelDownloadTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     // Large enough that the download cannot complete before cancel() is called
-    _mockLink->mockLinkFTP()->setLogFiles({ { QStringLiteral("log_big.ulg"), 1000000, 1700000000 } });
+    _mockLink->mockLinkFTP()->setLogFiles({{QStringLiteral("log_big.ulg"), 1000000, 1700000000}});
 
     OnboardLogController* const controller = new OnboardLogController(this);
     MultiSignalSpy* multiSpy = new MultiSignalSpy(this);
@@ -700,10 +828,12 @@ void OnboardLogFtpDownloadTest::_ftpCancelDownloadTest()
 void OnboardLogFtpDownloadTest::_ftpRefreshDuringDownloadTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     // Large enough that the download spans multiple FTP bursts and outlives the refresh() call
-    _mockLink->mockLinkFTP()->setLogFiles({ { QStringLiteral("log_big.ulg"), 1000000, 1700000000 } });
+    _mockLink->mockLinkFTP()->setLogFiles({{QStringLiteral("log_big.ulg"), 1000000, 1700000000}});
 
     OnboardLogController* const controller = new OnboardLogController(this);
     MultiSignalSpy* multiSpy = new MultiSignalSpy(this);
@@ -745,12 +875,14 @@ void OnboardLogFtpDownloadTest::_ftpRefreshDuringDownloadTest()
 void OnboardLogFtpDownloadTest::_ftpEraseSelectedTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     const QList<MockLinkFTP::LogFile> logFiles = {
-        { QStringLiteral("log_1.ulg"), 4000, 1700000000 },
-        { QStringLiteral("log_2.ulg"), 5000, 1700086400 },
-        { QStringLiteral("log_3.ulg"), 6000, 1700172800 },
+        {QStringLiteral("log_1.ulg"), 4000, 1700000000},
+        {QStringLiteral("log_2.ulg"), 5000, 1700086400},
+        {QStringLiteral("log_3.ulg"), 6000, 1700172800},
     };
     _mockLink->mockLinkFTP()->setLogFiles(logFiles);
 
@@ -786,12 +918,14 @@ void OnboardLogFtpDownloadTest::_ftpEraseSelectedTest()
 void OnboardLogFtpDownloadTest::_ftpCancelEraseSelectedTest()
 {
     _connectMockLink(MAV_AUTOPILOT_PX4, MockConfiguration::FailNone, MockConfiguration::OptionFtpCapability);
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     const QList<MockLinkFTP::LogFile> logFiles = {
-        { QStringLiteral("log_1.ulg"), 4000, 1700000000 },
-        { QStringLiteral("log_2.ulg"), 5000, 1700086400 },
-        { QStringLiteral("log_3.ulg"), 6000, 1700172800 },
+        {QStringLiteral("log_1.ulg"), 4000, 1700000000},
+        {QStringLiteral("log_2.ulg"), 5000, 1700086400},
+        {QStringLiteral("log_3.ulg"), 6000, 1700172800},
     };
     _mockLink->mockLinkFTP()->setLogFiles(logFiles);
 

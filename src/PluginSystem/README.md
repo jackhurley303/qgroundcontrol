@@ -233,9 +233,10 @@ exports retargeted. `find_package(QGCPluginAPI)` exposes the result as
 ### Two stability tiers
 
 Both tiers are published metadata and resolve identically; they differ in what a consumer
-may rely on. The **frozen tier** — the controls, the singletons and the C++ types — accepts
+may rely on. The **frozen tier** — the controls, the singletons and most C++ types — accepts
 additions freely, but a removal or a shape change is a breaking change needing a version
-bump. The **unstable tier** — the map and mission visuals — is published so plugin QML
+bump. The **unstable tier** — the map and mission visuals, `PlanMasterController` and the
+GeoMap C++ types — is published so plugin QML
 resolves at lint time, and is explicitly exempt from the freeze: freezing a core
 controller's QML surface is not a commitment the host can credibly keep. The roster marks
 which is which.

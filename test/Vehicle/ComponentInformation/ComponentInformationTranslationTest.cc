@@ -1,20 +1,19 @@
 #include "ComponentInformationTranslationTest.h"
 
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QTextStream>
 #include <QtTest/QSignalSpy>
 
+#include "ComponentInformationTranslation.h"
+#include "LocalHttpTestServer.h"
 #include "QGCCachedFileDownload.h"
 #include "UnitTest.h"
-
-#include "ComponentInformationTranslation.h"
-#include <QtCore/QTemporaryDir>
 
 void ComponentInformationTranslationTest::_basic_test()
 {
     QString translationJson = ":/unittest/TranslationTest.json";
     QString translationTs = ":/unittest/TranslationTest_de_DE.ts";
-    ComponentInformationTranslation* translation =
-        new ComponentInformationTranslation(this, new QGCCachedFileDownload("", this));
+    ComponentInformationTranslation* translation = new ComponentInformationTranslation(this, new QGCCachedFileDownload("", this));
     QString tempFilename = translation->translateJsonUsingTS(translationJson, translationTs);
     QVERIFY(!tempFilename.isEmpty());
     // Compare json files
@@ -50,12 +49,18 @@ void ComponentInformationTranslationTest::_downloadAndTranslateFromSummary_test(
         QSKIP("Translation is skipped for English locales");
     }
 
+    QFile translationTs(QStringLiteral(":/unittest/TranslationTest_de_DE.ts"));
+    QVERIFY(translationTs.open(QIODevice::ReadOnly));
+    TestFixtures::LocalHttpTestServer server;
+    QVERIFY2(server.listen(), "Could not start local test HTTP server");
+    server.installHttpResponder(translationTs.readAll());
+
     QFile summaryFile(summaryPath);
     QVERIFY(summaryFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
     QTextStream summaryStream(&summaryFile);
     summaryStream << "{\n";
     summaryStream << "  \"" << locale << "\": {\n";
-    summaryStream << "    \"url\": \":/unittest/TranslationTest_de_DE.ts\"\n";
+    summaryStream << "    \"url\": \"" << server.url(QStringLiteral("/TranslationTest_de_DE.ts")) << "\"\n";
     summaryStream << "  }\n";
     summaryStream << "}\n";
     summaryFile.close();
@@ -88,8 +93,7 @@ void ComponentInformationTranslationTest::_downloadAndTranslateMissingLocale_tes
 {
     // The warning is only emitted on non-English locales; English locales return early
     // before the summary is parsed, so this is environment-dependent noise.
-    ignoreLogMessage("ComponentInformation.ComponentInformationTranslation", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("not found in translation json")));
+    ignoreLogMessage("ComponentInformation.ComponentInformationTranslation", QtWarningMsg, QRegularExpression(QStringLiteral("not found in translation json")));
 
     QTemporaryDir tempDir;
     const QString summaryPath = tempDir.filePath(QStringLiteral("summary_missing_locale.json"));
@@ -115,8 +119,7 @@ void ComponentInformationTranslationTest::_downloadAndTranslateMissingUrl_test()
 {
     // The warning is only emitted on non-English locales; English locales return early
     // before the summary is parsed, so this is environment-dependent noise.
-    ignoreLogMessage("ComponentInformation.ComponentInformationTranslation", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("has no url in translation json")));
+    ignoreLogMessage("ComponentInformation.ComponentInformationTranslation", QtWarningMsg, QRegularExpression(QStringLiteral("has no url in translation json")));
 
     QTemporaryDir tempDir;
     const QString summaryPath = tempDir.filePath(QStringLiteral("summary_missing_url.json"));
@@ -144,8 +147,7 @@ void ComponentInformationTranslationTest::_downloadAndTranslateInvalidSummaryJso
 {
     // The warning is only emitted on non-English locales; English locales return early
     // before the summary is parsed, so this is environment-dependent noise.
-    ignoreLogMessage("ComponentInformation.ComponentInformationTranslation", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("summary json file open failed")));
+    ignoreLogMessage("ComponentInformation.ComponentInformationTranslation", QtWarningMsg, QRegularExpression(QStringLiteral("summary json file open failed")));
 
     QTemporaryDir tempDir;
     const QString summaryPath = tempDir.filePath(QStringLiteral("summary_invalid.json"));
@@ -160,6 +162,50 @@ void ComponentInformationTranslationTest::_downloadAndTranslateInvalidSummaryJso
     QSignalSpy completeSpy(&translation, &ComponentInformationTranslation::downloadComplete);
     QVERIFY(!translation.downloadAndTranslate(summaryPath, QStringLiteral(":/unittest/TranslationTest.json"), 3600, QStringLiteral("TEST")));
     QCOMPARE(completeSpy.count(), 0);
+}
+
+void ComponentInformationTranslationTest::_summaryUrlMustBeHttp_data()
+{
+    QTest::addColumn<QString>("url");
+    QTest::addColumn<bool>("accepted");
+
+    QTest::newRow("http") << "http://host/translation.ts" << true;
+    QTest::newRow("upper-case https") << "HTTPS://host/translation.ts" << true;
+    QTest::newRow("local path") << "/etc/hosts" << false;
+    QTest::newRow("file URL") << "file:///etc/hosts" << false;
+    QTest::newRow("Qt resource") << ":/unittest/TranslationTest_de_DE.ts" << false;
+    QTest::newRow("MAVLink FTP") << "mftp://translation.ts" << false;
+    // Not URLs that can be fetched, although they have the scheme
+    QTest::newRow("malformed host") << "http://bad host/../../etc/hosts" << false;
+    QTest::newRow("malformed port") << "https://host:99999/translation.ts" << false;
+    QTest::newRow("no host") << "http:/etc/hosts" << false;
+    QTest::newRow("credentials are not reported") << "https://user:secret@host:99999/translation.ts" << false;
+}
+
+// The summary comes from the vehicle, and the downloader reads anything that is not an HTTP URL as a local file
+void ComponentInformationTranslationTest::_summaryUrlMustBeHttp()
+{
+    QFETCH(QString, url);
+    QFETCH(bool, accepted);
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString summaryPath = tempDir.filePath(QStringLiteral("summary.json"));
+    QFile summaryFile(summaryPath);
+    QVERIFY(summaryFile.open(QIODevice::WriteOnly));
+    summaryFile.write(QJsonDocument(QJsonObject{{QStringLiteral("de_DE"), QJsonObject{{QStringLiteral("url"), url}}}}).toJson());
+    summaryFile.close();
+
+    QGCCachedFileDownload cachedDownloader(tempDir.path(), this);
+    ComponentInformationTranslation translation(this, &cachedDownloader);
+
+    if (!accepted) {
+        expectLogMessage("ComponentInformation.ComponentInformationTranslation", QtWarningMsg, QRegularExpression("is not an HTTP URL(?!.*secret)"));
+    }
+    QCOMPARE(translation.getUrlFromSummaryJson(summaryPath, QStringLiteral("de_DE"), QStringLiteral("TEST")), accepted ? url : QString());
+    if (!accepted) {
+        verifyExpectedLogMessage();
+    }
 }
 
 void ComponentInformationTranslationTest::_onDownloadCompletedFailurePropagatesError_test()

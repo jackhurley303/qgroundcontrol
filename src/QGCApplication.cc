@@ -39,24 +39,45 @@
 #include "QGCPluginManager.h"
 #include "QGCVersionCheck.h"
 #include "SettingsManager.h"
+#include "TerrainDataMonitor.h"
 #include "Vehicle.h"
+#include "VideoBackend.h"
 #include "VideoManager.h"
 #include "qgc_version.h"
 
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+#include "SignalHandler.h"
+#endif
+
 #ifndef QGC_NO_SERIAL_LINK
 #include "SerialLink.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidSerialApp.h"
+#endif
 #endif
 
 QGC_LOGGING_CATEGORY(QGCApplicationLog, "API.QGCApplication")
 QGC_LOGGING_CATEGORY(QGCAppMessageLog, "API.QGCApplication.AppMessage")
 
+namespace {
+
+// A test run has its own application name, which desktop platforms put in the path of the settings and cache
+// locations. Android and iOS do not: there these are the installed application's own directories, as the save path
+// is on iOS, the application's Documents.
+bool isTestRunDirectory(const QDir& dir)
+{
+    return dir.absolutePath().split(QLatin1Char('/')).contains(QCoreApplication::applicationName());
+}
+
+}  // namespace
+
 QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLineParser::CommandLineParseResult& cli)
-    : QGuiApplication(argc, argv),
-      _runningUnitTests(cli.runningUnitTests),
-      _simpleBootTest(cli.simpleBootTest),
-      _fakeMobile(cli.fakeMobile),
-      _logOutput(cli.logOutput),
-      _systemId(cli.systemId.value_or(0))
+    : QGuiApplication(argc, argv)
+    , _runningUnitTests(cli.runningUnitTests)
+    , _simpleBootTest(cli.simpleBootTest)
+    , _fakeMobile(cli.fakeMobile)
+    , _logOutput(cli.logOutput)
+    , _systemId(cli.systemId.value_or(0))
 {
     _msecsElapsedTime.start();
 
@@ -85,8 +106,7 @@ QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLinePars
                 applicationName += QStringLiteral("_%1").arg(cli.unitTestShardIndex);
             }
         } else {
-            applicationName =
-                QStringLiteral("%1_unittest_%2").arg(QGC_APP_NAME).arg(QCoreApplication::applicationPid());
+            applicationName = QStringLiteral("%1_unittest_%2").arg(QGC_APP_NAME).arg(QCoreApplication::applicationPid());
         }
     } else {
 #ifdef QGC_DAILY_BUILD
@@ -106,8 +126,7 @@ QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLinePars
     // Set settings format
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings settings;
-    qCDebug(QGCApplicationLog) << "Settings location" << settings.fileName()
-                               << "Is writable?:" << settings.isWritable();
+    qCDebug(QGCApplicationLog) << "Settings location" << settings.fileName() << "Is writable?:" << settings.isWritable();
 
     if (!settings.isWritable()) {
         qCWarning(QGCApplicationLog) << "Settings location is not writable";
@@ -116,7 +135,8 @@ QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLinePars
     // The setting will delete all settings on this boot
     fClearSettingsOptions |= settings.value(AppSettings::clearSettingsNextBootKey, false).toBool();
 
-    if (_runningUnitTests || _simpleBootTest) {
+    const bool testRun = _runningUnitTests || _simpleBootTest;
+    if (testRun) {
         // Unit tests run with clean settings
         fClearSettingsOptions = true;
     }
@@ -127,8 +147,10 @@ QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLinePars
 
         // Clear parameter cache
         QDir paramDir(ParameterManager::parameterCacheDir());
-        paramDir.removeRecursively();
-        paramDir.mkpath(paramDir.absolutePath());
+        if (!testRun || isTestRunDirectory(paramDir)) {
+            paramDir.removeRecursively();
+            paramDir.mkpath(paramDir.absolutePath());
+        }
     } else {
         // Determine if upgrade message for settings version bump is required. Check and clear must happen before
         // toolbox is started since that will write some settings.
@@ -150,8 +172,7 @@ QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLinePars
         airframe.remove();
 
         // Clear versioned parameter metadata cache
-        const QString metaDataCachePath =
-            QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/ParameterMetaData");
+        const QString metaDataCachePath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/ParameterMetaData");
         QDir(metaDataCachePath).removeRecursively();
     }
 
@@ -161,8 +182,7 @@ QGCApplication::QGCApplication(int& argc, char* argv[], const QGCCommandLinePars
 
     if (_runningUnitTests) {
         // Enable the AppMessage category so showAppMessage() debug logs are visible during unit tests.
-        QGCLoggingCategoryManager::instance()->setCategoryEnabled(QStringLiteral("API.QGCApplication.AppMessage"),
-                                                                  true);
+        QGCLoggingCategoryManager::instance()->setCategoryEnabled(QStringLiteral("API.QGCApplication.AppMessage"), true);
     }
 
     // We need to set language as early as possible prior to loading on JSON files.
@@ -176,9 +196,7 @@ void QGCApplication::setLanguage()
 {
     _locale = QLocale::system();
     qCDebug(QGCApplicationLog) << "System reported locale:" << _locale << "; Name" << _locale.name()
-                               << "; Preferred (used in maps): "
-                               << (QLocale::system().uiLanguages().length() > 0 ? QLocale::system().uiLanguages()[0]
-                                                                                : "None");
+                               << "; Preferred (used in maps): " << (QLocale::system().uiLanguages().length() > 0 ? QLocale::system().uiLanguages()[0] : "None");
 
     QLocale::Language possibleLocale = AppSettings::_qLocaleLanguageEarlyAccess();
     if (possibleLocale != QLocale::AnyLanguage) {
@@ -205,11 +223,16 @@ void QGCApplication::setLanguage()
         } else {
             qCWarning(QGCApplicationLog) << "Qt lib localization for" << _locale.name() << "is not present";
         }
-        if (_qgcTranslatorSourceCode.load(_locale, QLatin1String("qgc_source_"), "", ":/i18n")) {
-            installTranslator(&_qgcTranslatorSourceCode);
-        } else {
-            qCWarning(QGCApplicationLog) << "Error loading source localization for" << _locale.name();
-        }
+    }
+
+    const QLocale sourceLocale = _locale.language() == QLocale::C ? QLocale(QLocale::English) : _locale;
+    if (_qgcTranslatorSourceCode.load(sourceLocale, QLatin1String("qgc_source_"), "", ":/i18n")) {
+        installTranslator(&_qgcTranslatorSourceCode);
+    } else {
+        qCWarning(QGCApplicationLog) << "Error loading source localization for" << _locale.name();
+    }
+
+    if (_locale.name() != "en_US") {
         if (JsonParsing::translator()->load(_locale, QLatin1String("qgc_json_"), "", ":/i18n")) {
             installTranslator(JsonParsing::translator());
         } else {
@@ -241,6 +264,12 @@ void QGCApplication::init()
     // own engine see the module too.
     PluginUIModule::registerTypes();
 
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    if (const SignalHandler* const signalHandler = SignalHandler::current()) {
+        (void) connect(signalHandler, &SignalHandler::terminateRequested, this, &QGCApplication::_closeWithoutConfirmation);
+    }
+#endif
+
     // Although this should really be in _initForNormalAppBoot putting it here allowws us to create unit tests which pop
     // up more easily
     if (QFontDatabase::addApplicationFont(":/fonts/opensans") < 0) {
@@ -252,11 +281,15 @@ void QGCApplication::init()
     }
 
     if (_simpleBootTest) {
-        // Since GStream builds are so problematic we initialize video during the simple boot test
-        // to make sure it works and verfies plugin availability.
-        const bool videoInitialized = _initVideo();
+        // Since GStreamer builds are so problematic, the simple boot test initializes video and proves that the
+        // packaged runtime decodes and records.
+        const bool videoInitialized = _initVideo() && VideoBackend::instance().selfTest();
         const bool qmlRootLoaded = _initQmlRootWindow();
         _bootTestPassed = videoInitialized && qmlRootLoaded;
+#if defined(Q_OS_ANDROID) && !defined(QGC_NO_SERIAL_LINK)
+        // Java and C++ are bound to each other only as the app runs, so the boot test also proves that binding.
+        _bootTestPassed = AndroidSerial::selfTest() && _bootTestPassed;
+#endif
     } else if (!_runningUnitTests) {
         _initForNormalAppBoot();
     }
@@ -264,10 +297,6 @@ void QGCApplication::init()
 
 bool QGCApplication::_initVideo()
 {
-#ifdef QGC_GST_STREAMING
-    qCDebug(QGCApplicationLog) << "Using default graphics API for appsink → VideoOutput video path";
-#endif
-
     QGCCorePlugin::instance();  // CorePlugin must be initialized before VideoManager for Video Cleanup
     VideoManager* videoManager = VideoManager::instance();
     videoManager->startVideoBackendInit();
@@ -285,8 +314,7 @@ bool QGCApplication::_initQmlRootWindow()
     MultiVehicleManager::instance()->init();
     _qmlAppEngine = QGCCorePlugin::instance()->createQmlApplicationEngine(this);
     QGCPluginManager::instance()->setQmlEngine(_qmlAppEngine);
-    QObject::connect(_qmlAppEngine, &QQmlApplicationEngine::objectCreationFailed, this, QCoreApplication::quit,
-                     Qt::QueuedConnection);
+    QObject::connect(_qmlAppEngine, &QQmlApplicationEngine::objectCreationFailed, this, QCoreApplication::quit, Qt::QueuedConnection);
 
     // Must register before createRootWindow — root QML references QGCColoredImage which resolves image://coloredsvg/...
     // at load time.
@@ -307,12 +335,12 @@ void QGCApplication::_initForNormalAppBoot()
 
     (void) _initQmlRootWindow();
 
-    AudioOutput::instance()->init(SettingsManager::instance()->appSettings()->audioVolume(),
-                                  SettingsManager::instance()->appSettings()->audioMuted());
+    AudioOutput::instance()->init(SettingsManager::instance()->appSettings()->audioVolume(), SettingsManager::instance()->appSettings()->audioMuted());
     FollowMe::instance()->init();
     LinkManager::instance()->init();
     GPSManager::instance()->init();
     VideoManager::instance()->init(mainRootWindow());
+    TerrainDataMonitor::instance()->check();
 
     // Set the window icon now that custom plugin has a chance to override it
 #ifdef Q_OS_LINUX
@@ -336,12 +364,12 @@ void QGCApplication::_initForNormalAppBoot()
                 const QString line = permFile.readLine();
                 if (line.contains("dialout") && !line.contains(getenv("USER"))) {
                     permFile.close();
-                    showAppMessage(
-                        tr("The current user does not have the correct permissions to access serial devices. "
-                           "You should also remove modemmanager since it also interferes.<br/><br/>"
-                           "If you are using Ubuntu, execute the following commands to fix these issues:<br/>"
-                           "<pre>sudo usermod -a -G dialout $USER<br/>"
-                           "sudo apt-get remove modemmanager</pre>"));
+                    showAppMessage(tr(
+                        "The current user does not have the correct permissions to access serial devices. "
+                        "You should also remove modemmanager since it also interferes.<br/><br/>"
+                        "If you are using Ubuntu, execute the following commands to fix these issues:<br/>"
+                        "<pre>sudo usermod -a -G dialout $USER<br/>"
+                        "sudo apt-get remove modemmanager</pre>"));
                     break;
                 }
             }
@@ -352,8 +380,7 @@ void QGCApplication::_initForNormalAppBoot()
 #endif
 #endif
 
-    // Now that main window is up check for lost log files
-    MAVLinkProtocol::instance()->checkForLostLogFiles();
+    MAVLinkProtocol::removeOrphanedLogFiles();
 
     // Load known link configurations
     LinkManager::instance()->loadLinkConfigurationList();
@@ -430,8 +457,7 @@ QObject* QGCApplication::_rootQmlObject()
 void QGCApplication::showCriticalVehicleMessage(const QString& message)
 {
     // PreArm messages are handled by Vehicle and shown in Map
-    if (message.startsWith(QStringLiteral("PreArm")) ||
-        message.startsWith(QStringLiteral("preflight"), Qt::CaseInsensitive)) {
+    if (message.startsWith(QStringLiteral("PreArm")) || message.startsWith(QStringLiteral("preflight"), Qt::CaseInsensitive)) {
         return;
     }
 
@@ -439,8 +465,7 @@ void QGCApplication::showCriticalVehicleMessage(const QString& message)
     if (rootQmlObject && _showErrorsInToolbar) {
         QVariant varReturn;
         QVariant varMessage = QVariant::fromValue(message);
-        QMetaObject::invokeMethod(rootQmlObject, "showCriticalVehicleMessage", Q_RETURN_ARG(QVariant, varReturn),
-                                  Q_ARG(QVariant, varMessage));
+        QMetaObject::invokeMethod(rootQmlObject, "showCriticalVehicleMessage", Q_RETURN_ARG(QVariant, varReturn), Q_ARG(QVariant, varMessage));
     } else if (runningUnitTests() || !_showErrorsInToolbar) {
         // Unit tests can run without UI
         qCDebug(QGCApplicationLog) << "QGCApplication::showCriticalVehicleMessage unittest" << message;
@@ -470,8 +495,7 @@ void QGCApplication::showAppMessage(const QString& message, const QString& title
     if (rootQmlObject) {
         QVariant varReturn;
         QVariant varMessage = QVariant::fromValue(message);
-        QMetaObject::invokeMethod(rootQmlObject, "_showMessageDialog", Q_RETURN_ARG(QVariant, varReturn),
-                                  Q_ARG(QVariant, dialogTitle), Q_ARG(QVariant, varMessage));
+        QMetaObject::invokeMethod(rootQmlObject, "_showMessageDialog", Q_RETURN_ARG(QVariant, varReturn), Q_ARG(QVariant, dialogTitle), Q_ARG(QVariant, varMessage));
     } else {
         // UI isn't ready yet
         _delayedAppMessages.append(QPair<QString, QString>(dialogTitle, message));
@@ -516,6 +540,14 @@ QQuickWindow* QGCApplication::mainRootWindow()
     }
 
     return _mainRootWindow;
+}
+
+void QGCApplication::_closeWithoutConfirmation()
+{
+    // finishCloseProcess() ends by closing the main window, with which the application quits.
+    if (!_mainRootWindow || !QMetaObject::invokeMethod(_mainRootWindow, "finishCloseProcess")) {
+        quit();
+    }
 }
 
 void QGCApplication::qmlAttemptWindowClose()
@@ -616,8 +648,7 @@ bool QGCApplication::compressEvent(QEvent* event, QObject* receiver, QPostEventL
             continue;
         }
         const QMetaCallEvent* cur_mce = static_cast<QMetaCallEvent*>(cur.event);
-        if (cur_mce->sender() != mce->sender() || cur_mce->signalId() != mce->signalId() ||
-            cur_mce->id() != mce->id()) {
+        if (cur_mce->sender() != mce->sender() || cur_mce->signalId() != mce->signalId() || cur_mce->id() != mce->id()) {
             continue;
         }
 
@@ -717,7 +748,7 @@ void QGCApplication::shutdown()
 
         for (const auto location : {QStandardPaths::AppConfigLocation, QStandardPaths::CacheLocation}) {
             QDir dir(QStandardPaths::writableLocation(location));
-            if (dir.exists()) {
+            if (dir.exists() && isTestRunDirectory(dir)) {
                 if (dir.removeRecursively()) {
                     qCDebug(QGCApplicationLog) << "Removed test run directory:" << dir.absolutePath();
                 } else {
@@ -727,12 +758,11 @@ void QGCApplication::shutdown()
         }
 
         QDir appDir(SettingsManager::instance()->appSettings()->savePath()->rawValue().toString());
-        if (appDir.exists()) {
+        if (appDir.exists() && isTestRunDirectory(appDir)) {
             if (appDir.removeRecursively()) {
                 qCDebug(QGCApplicationLog) << "Removed test run app data directory:" << appDir.absolutePath();
             } else {
-                qCWarning(QGCApplicationLog)
-                    << "Failed to remove test run app data directory:" << appDir.absolutePath();
+                qCWarning(QGCApplicationLog) << "Failed to remove test run app data directory:" << appDir.absolutePath();
             }
         }
     }

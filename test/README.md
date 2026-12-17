@@ -18,6 +18,7 @@
 - [Running Tests](#running-tests)
   - [Via CTest](#via-ctest)
   - [Via `just`](#via-just)
+  - [CI Retries and the `Flaky` Label](#ci-retries-and-the-flaky-label)
   - [Via the QGroundControl Binary](#via-the-qgroundcontrol-binary-unittest-build)
   - [Convenience Targets](#convenience-targets)
   - [QML Test Split](#qml-test-split)
@@ -58,7 +59,7 @@ the last, so you get the parent's setup/teardown for free.
 | `JsonTest`                    | `UnitTest`    | Tests parsing/validating JSON documents              |
 | `StateMachineTest`            | `UnitTest`    | Tests driving a `QStateMachine`-based controller     |
 | `CommsTest`                   | `UnitTest`    | Tests requiring LinkManager/MockLink                 |
-| `TerrainTest`                 | `UnitTest`    | Tests requiring TerrainQuery                         |
+| `TerrainTest`                 | `UnitTest`    | Tests requiring terrain heights                      |
 | `VehicleTest`                 | `UnitTest`    | Tests requiring a connected Vehicle                  |
 | `VehicleTestManualConnect`    | `VehicleTest` | Vehicle tests that connect explicitly mid-test       |
 | `VehicleTestNoInitialConnect` | `VehicleTest` | Vehicle tests that skip the default auto-connect     |
@@ -111,6 +112,12 @@ CTest `LABELS` set in `CMakeLists.txt` are a superset — some tests carry extra
 CTest-only names (e.g. `MAVLink`, `Camera`) that have no corresponding `TestLabel` enum
 value; the two lists are independent.
 
+Use `UT_REGISTER_TEST_LIGHTWEIGHT` for suites that need only `QCoreApplication`.
+CTest and explicit `--unittest:<name>` runs skip GUI, settings toolbox and map engine startup
+when **every** named suite opts in. Shards, stress iterations and JUnit output work as usual.
+Keep `UT_REGISTER_TEST` for suites that use QML, vehicles, application settings or the tile cache.
+Mixed selections, unnamed runs and `--onscreen` use the full application.
+
 ### Data-driven tests (default for permutations)
 
 For tests that repeat the same assertions across a set of literal inputs, use Qt's
@@ -122,9 +129,10 @@ permutation is identified without re-running the whole method. See
 
 ### Register in CMakeLists.txt
 
-Add test sources to the `QGCUnitTests` object library. The application executable links it and runs
-the suite; tests compile with the application's include paths and definitions, and their precompiled
-header adds `<QtTest/QTest>` so application sources do not compile QtTest.
+Add test sources and the test directory's include path to the `QGCUnitTests` object library. The
+application executable links it and runs the suite; tests compile with the application's include
+paths and definitions, and their precompiled header adds `<QtTest/QTest>` so application sources do
+not compile QtTest.
 
 ```cmake
 target_sources(
@@ -133,6 +141,8 @@ target_sources(
         MyTest.cc
         MyTest.h
 )
+
+target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Basic unit test
 add_qgc_test(MyTest LABELS Unit)
@@ -152,6 +162,11 @@ add_qgc_test(MyTest LABELS Unit RESOURCE_LOCK Joystick)
 # Long test class split across CTest entries MyUITest.1 .. MyUITest.3 that run in parallel
 add_qgc_test(MyUITest LABELS Integration SHARDS 3)
 ```
+
+Test include directories and test support libraries (`target_link_libraries(QGCUnitTests PRIVATE
+QGCTestTiming)`) belong to `QGCUnitTests`, never to the application target, whose objects would
+recompile whenever a test directory is added. Configure fails when the application has an include
+directory under `test/`.
 
 Every test gets its own `TMPDIR` (and `TMP`/`TEMP` on Windows) under `build/test-tmp/`, so
 `RESOURCE_LOCK TempFiles` is ignored. `ENV_MODIFICATION` and `SKIP_REGEX` set CTest's
@@ -189,7 +204,7 @@ always wins; `${QGC_TEST_TIMEOUT_EXTENDED}` (180s, 360s with sanitizers) is the 
 | `Comms`          | Communication/link tests                                                                  |
 | `Utilities`      | Utility class tests                                                                       |
 | `Network`        | Needs network; excluded from PR suites, covered by manual Linux coverage runs             |
-| `Flaky`          | Intermittent failures; excluded from PR suites, covered by manual Linux coverage runs     |
+| `Flaky`          | [Fails despite CI's retry](#ci-retries-and-the-flaky-label); excluded like `Network`      |
 | `Serial`         | C++ `TestLabel::Serial` tag, no CTest effect; `add_qgc_test(... SERIAL)` doesn't add it   |
 | `Joystick`       | Joystick/controller tests                                                                 |
 | `AnalyzeView`    | Log analysis and geo-tagging tests                                                        |
@@ -201,6 +216,7 @@ always wins; `${QGC_TEST_TIMEOUT_EXTENDED}` (180s, 360s with sanitizers) is the 
 | `StockUI`        | Asserts stock UI that custom builds replace; excluded from Custom Build integration tests |
 | `Portable`       | [Portable utility tests](#portable-utility-tests)                                         |
 | `CMake`          | [CMake script tests](../cmake/README.md#tests); the GStreamer ones also carry `GStreamer` |
+| `GPU`            | Uses the host's GPU when it has one (GStreamer GPU paths, GL readback); skips without one |
 
 Other CTest-only labels (`MAVLink`, `Camera`, `Viewer3D`) only name an area.
 
@@ -307,13 +323,39 @@ JOBS=4 just test                             # Override parallelism (default: al
 test preset tests `build/` only; for a preset with its own build directory, run `ctest --preset <name>` (for example
 `Linux-sanitizers`).
 
-CI runs the `Unit` and `Integration` labels as separate CTest runs with the same exclusions. Linux CI uses one
+CI runs the `Unit` and `Integration` labels as separate CTest runs with the same exclusions, and
+[reruns failed tests once](#ci-retries-and-the-flaky-label). Linux CI uses one
 process per CPU (four on its runners), except two for coverage integration tests; to match it, run
 `ctest --test-dir build -L Integration -LE 'Flaky|Network' --output-on-failure --parallel 4`. Settings and
 temporary directories are isolated per test, and local network fixtures allocate ephemeral ports. CTest
 `RESOURCE_LOCK` still serializes tests sharing hardware or fixed resources. `SERIAL` tests get `RUN_SERIAL` only in
 sanitizer (`QGC_ENABLE_ASAN`/`UBSAN`/`TSAN`/`MSAN`) and coverage builds; other builds run them alongside other
 tests with `PROCESSORS 2`. Preserve this isolation when adding integration tests.
+
+### CI Retries and the `Flaky` Label
+
+CI reruns the tests that failed in a CTest run once (`tools/ci/compile/cmake_helper.py ctest` runs
+`ctest --rerun-failed`). A test that fails both times fails the job. A test that passes the second
+time does not, and is reported:
+
+- The job summary's test section shows `passed, 1 on retry` and lists the test under **Passed on
+  retry** with the first lines of its failure. The step gets a "Flaky test" warning annotation.
+- The JUnit report in the `test-results-*` artifact keeps the failed attempt (message, time and
+  output) in a `<flakyFailure>` element of the passing test case, and the CTest output file holds
+  both runs.
+- The Build Results comment on the pull request shows `⚠️ 1 passed on retry` for the workflow and
+  names the test under its test results.
+
+Nothing is rerun when a failed test's output contains a sanitizer report, because a finding stays a
+failure even if the next run misses it, or when more than five tests failed, which is a broken build
+rather than flakiness. Local runs (`just test`, `ctest`, the `check*` targets) never retry.
+
+A test that passed on retry still has a bug, usually a timing assumption. Reproduce it under load,
+for example with `ctest --test-dir build -R MyTest --repeat until-fail:20` while
+`ctest --test-dir build --parallel 16` runs in another terminal, and fix the cause. Add the `Flaky`
+label only to a test that fails often enough to fail twice in a row and cannot be fixed yet. The
+label removes it from every pull request and push suite; only manual runs of the Linux workflow
+(its coverage job) still run `Flaky` and `Network` tests, where a failure fails the job.
 
 ### Via the QGroundControl Binary (unittest build)
 
@@ -389,12 +431,14 @@ failing tests. Keep application-dependent fixtures in the full harness.
 
 `GPSGoldenTranscriptTest` pins the native GPS receiver protocols on a virtual clock. For each
 scenario it records host-to-receiver bytes, baud changes, configuration evidence, identity and
-decoded events. It also records the events decoded from every file in `test/GPS/Core/Protocols/corpus/`
+decoded events. Each RTCM line records whether `GPSDriver` delivered the decoded frame to its
+correction sink (`forwarded=1`) or withheld it (`forwarded=0`).
+It also records the events decoded from every file in `test/GPS/Core/Protocols/corpus/`
 and `test/GPS/Core/Protocols/fixtures/` at several chunk sizes. The expected transcripts live in
 `test/GPS/Core/Protocols/golden/`, and `test/GPS/Core/Protocols/Support/GoldenTranscript.h` documents the driver
 seam. The suite also checks that a decoder armed without I/O for a recording replay
 (`GPSProtocolRuntime::armDecodeOnly()`) decodes those files as the configured decoder does.
-[`test/GPS/Core/Protocols/GPSGoldenTranscriptTest.cc`](GPS/Core/Protocols/GPSGoldenTranscriptTest.cc) describes the
+[`GoldenFormat.cc`](GPS/Core/Protocols/Support/GoldenFormat.cc) describes the
 format. A scenario that behaves exactly as another one names it in `sameAs` and has no golden of its own, and a
 scenario records its stream phase only when that differs from every other scenario's of its family.
 
@@ -406,7 +450,7 @@ QGC_GPS_GOLDEN_UPDATE=1 ctest --test-dir build -R GPSGoldenTranscriptTest
 ```
 
 `test/GPS/Standalone` builds `QGCGPSCore` and `QGCNTRIPHttp` without the application, with the receiver
-qualification runner and the NTRIP decoder smoke test. With Clang, `-DQGC_GPS_LIBFUZZER=ON` adds the protocol and
+qualification runner and the NTRIP decoder smoke test. With Clang, `-DQGC_GPS_LIBFUZZER=ON` adds the protocol, RTCM MSM, and
 NTRIP libFuzzer harnesses and builds both libraries with ASan and UBSan:
 
 ```bash
@@ -484,6 +528,14 @@ ThreadSanitizer can't be combined with ASan; CI runs it only from a manual Analy
 cmake --preset Linux-debug -B build-tsan -DQGC_ENABLE_TSAN=ON
 cmake --build build-tsan && ctest --test-dir build-tsan -L "Unit|Integration" -LE "Flaky|Network|NoSanitizer"
 ```
+
+Many of its reports are false with the Qt, GLib and GStreamer binaries QGC builds against, none of which is built
+with ThreadSanitizer. It intercepts pthread mutexes in every library, instrumented or not, but on Linux `QMutex` and
+GLib's `GMutex` lock with atomics and futexes of their own, which it sees only in instrumented code, and it doesn't see
+an event or a buffer handed from one thread to another inside those libraries. It then reports a race between an
+object's allocation on one thread and its use on the next where such a lock or an atomic guards it: every test reports
+some as it shuts down, and a GStreamer test class hundreds. That makes no single report false. Before suppressing one,
+check that what orders its two accesses is something the tool can't see.
 
 `cmake/QGCTest.cmake` sets the enabled sanitizers' `*SAN_OPTIONS` (each with `halt_on_error=1`, plus the
 suppression files generated in the build directory) on every CTest test, replacing any value in your shell. Run the

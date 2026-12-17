@@ -18,6 +18,7 @@ private slots:
     void _performTestCases();
     void _compIdAllFailure();
     void _duplicateCommand();
+    void _everyAttemptWaitsTheAckTimeout();
 
 private:
     struct TestCase_t
@@ -32,12 +33,9 @@ private:
 
     void _testCaseWorker(TestCase_t& testCase);
 
-    static void _mavCmdResultHandler(void* resultHandlerData, int compId, const mavlink_command_ack_t& ack,
-                                     Vehicle::MavCmdResultFailureCode_t failureCode);
+    static void _mavCmdResultHandler(void* resultHandlerData, int compId, const mavlink_command_ack_t& ack, Vehicle::MavCmdResultFailureCode_t failureCode);
     static void _mavCmdProgressHandler(void* progressHandlerData, int compId, const mavlink_command_ack_t& ack);
-    static void _compIdAllFailureMavCmdResultHandler(void* resultHandlerData, int compId,
-                                                     const mavlink_command_ack_t& ack,
-                                                     Vehicle::MavCmdResultFailureCode_t failureCode);
+    static void _compIdAllFailureMavCmdResultHandler(void* resultHandlerData, int compId, const mavlink_command_ack_t& ack, Vehicle::MavCmdResultFailureCode_t failureCode);
 
     static bool _resultHandlerCalled;
     static bool _progressHandlerCalled;

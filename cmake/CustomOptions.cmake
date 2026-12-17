@@ -75,10 +75,7 @@ option(QGC_ENABLE_COVERAGE "Enable code coverage instrumentation" OFF)
 unset(_qgc_debug_build)
 option(QGC_ENABLE_CLANG_TIDY "Enable clang-tidy static analysis during build" OFF)
 option(QGC_TIME_TRACE "Emit per-TU Clang -ftime-trace JSON for build profiling (Clang only)" OFF)
-option(
-    QGC_SPLIT_DWARF
-    "Use -gsplit-dwarf + --gdb-index for faster Debug links (Linux/Android ELF only; marginal win with mold)" OFF
-)
+option(QGC_SPLIT_DWARF "Use -gsplit-dwarf + --gdb-index for faster Debug links (Linux/Android ELF only; marginal win with mold)" OFF)
 option(QGC_USE_LLD_LINK "Link MSVC builds without IPO (Debug, RelWithDebInfo) with lld-link (CMake 3.29+)" OFF)
 
 # ============================================================================
@@ -107,34 +104,10 @@ set(QGC_LINK_PARALLEL_LEVEL
     CACHE STRING "Maximum parallel link jobs (prevents OOM during LTO)"
 )
 # ---- GStreamer ----
-# GStreamer_USE_STATIC_LIBS / GStreamer_USE_FRAMEWORK depend on the target platform and are declared in
-# cmake/GStreamer/Orchestrator.cmake.
 set(GStreamer_ROOT_DIR
     ""
     CACHE PATH "GStreamer SDK to use; empty selects the system SDK or an auto-downloaded one"
 )
-set(QGC_GST_VERSION
-    ""
-    CACHE STRING
-          "GStreamer version to require (Linux) or download; empty uses gstreamer.version in .github/build-config.json"
-)
-# Fail closed: only the SDK-download platforms (Android/macOS/iOS/Windows) hit this path;
-# Linux uses system pkg-config and never downloads, so ON is a no-op there.
-option(GStreamer_REQUIRE_CHECKSUM "Fail if an SDK download's checksum cannot be verified (set OFF to bypass)" ON)
-option(GStreamer_DEBUG "Print GStreamer CMake debug messages" OFF)
-set(QGC_GST_DOWNLOAD_TIMEOUT
-    ""
-    CACHE STRING "GStreamer SDK download wall-clock timeout (seconds, default 1200)"
-)
-set(QGC_GST_CUDA_STUB_DIR
-    ""
-    CACHE PATH "Linux: directory with a cuda.h for the CUDA GPU path when no CUDA Toolkit is installed"
-)
-option(
-    QGC_GST_BUNDLE_PLUGINS
-    "Linux: install the system's GStreamer plugins and GIO modules with the app (OFF for distribution packages)" ON
-)
-option(QGC_GST_USE_HOMEBREW "macOS: build against Homebrew's gstreamer (cannot be installed or packaged)" OFF)
 
 # Coverage thresholds
 set(QGC_COVERAGE_LINE_THRESHOLD
@@ -172,6 +145,9 @@ option(QGC_NO_SERIAL_LINK "Disable serial port communication" OFF)
 # ============================================================================
 
 option(QGC_ENABLE_GST_VIDEOSTREAMING "Enable GStreamer video backend" ON)
+# Experimental: a third video backend on the FFmpeg libraries of the Qt kit (src/VideoManager/FFmpeg). Built on desktop
+# Linux and Android with a Qt kit that ships them; left out of every other build.
+option(QGC_ENABLE_FFMPEG_VIDEO "Enable the experimental FFmpeg video backend (desktop Linux, Android)" ON)
 
 # ============================================================================
 # MAVLink Configuration
@@ -181,10 +157,8 @@ set(QGC_MAVLINK_GIT_REPO
     "https://github.com/mavlink/mavlink.git"
     CACHE STRING "MAVLink repository URL"
 )
-set(QGC_MAVLINK_GIT_TAG
-    "87da370c02e40f6f9a2eacf1b162d7f07e640467"
-    CACHE STRING "MAVLink repository commit/tag"
-)
+include("${CMAKE_CURRENT_LIST_DIR}/modules/MavlinkGitTag.cmake")
+qgc_set_mavlink_git_tag_default("4e2d89b80930fcf03b5f55b50adffa43547e1157")
 set(QGC_MAVLINK_DIALECT
     "all"
     CACHE STRING "MAVLink dialect"
@@ -203,6 +177,9 @@ option(QGC_DISABLE_APM_PLUGIN_FACTORY "Disable ArduPilot plugin factory" OFF)
 
 # PX4 Plugin
 option(QGC_DISABLE_PX4_PLUGIN_FACTORY "Disable PX4 plugin factory" OFF)
+
+# Betaflight Plugin
+option(QGC_DISABLE_BETAFLIGHT_PLUGIN_FACTORY "Disable Betaflight plugin factory" OFF)
 
 # ============================================================================
 # Platform-Specific Configuration
@@ -293,10 +270,7 @@ elseif(QGC_LINUX_DISTRO_FAMILY STREQUAL "arch")
 endif()
 
 option(QGC_CREATE_APPIMAGE "Create AppImage package after build" ON)
-option(
-    QGC_RUN_APPIMAGELINT "Run the appimagelint distro-compatibility check after AppImage creation"
-    ${_qgc_appimagelint_default}
-)
+option(QGC_RUN_APPIMAGELINT "Run the appimagelint distro-compatibility check after AppImage creation" ${_qgc_appimagelint_default})
 set(QGC_APPIMAGE_ICON_256_PATH
     "${CMAKE_SOURCE_DIR}/deploy/linux/QGroundControl_256.png"
     CACHE FILEPATH "AppImage 256x256 icon path"

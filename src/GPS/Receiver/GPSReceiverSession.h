@@ -11,6 +11,7 @@
 #include "GPSObservation.h"
 #include "GPSReceiverConfig.h"
 #include "GPSReceiverConnector.h"
+#include "GPSReceiverDescriptor.h"
 #include "GPSReceiverReports.h"
 #include "GPSReceiverWorker.h"
 #include "PositionManager.h"
@@ -26,6 +27,8 @@ struct GPSBaseStationState
     std::optional<BaseModeDefinition::Mode> mode;
     /// Antenna position and its accuracy in meters once known; the receiver then reports only a time fix.
     std::optional<std::pair<GPSEllipsoidPosition, double>> position;
+    /// An independent measurement belongs to the connection that configured this site.
+    std::optional<GPSFixedBaseCheck> fixedCheck;
     /// Assumed accuracy of a survey-in result that reports none.
     std::optional<double> surveyAccuracyLimitMeters;
 
@@ -36,8 +39,7 @@ struct GPSBaseStationState
 /// Builds the receiver request for one connection: a passive receiver gets no base settings, and compact
 /// observations apply only where the family supports them. @a error, when given, receives the translated diagnostic,
 /// which is empty when the receiver supports the request; the request is returned either way.
-[[nodiscard]] GPSReceiverConfig gpsReceiverConfigFor(const GPSBaseStationConfig& base, GPSType type, uint32_t baudRate,
-                                                     bool allowPersistentChanges, QString* error);
+[[nodiscard]] GPSReceiverConfig gpsReceiverConfigFor(const GPSBaseStationConfig& base, GPSType type, uint32_t baudRate, bool allowPersistentChanges, QString* error);
 
 /// The state a session starts from; a fixed base knows its position before the receiver reports.
 [[nodiscard]] GPSBaseStationState gpsBaseStationStateFor(GPSType type, const GPSReceiverConfig& config);
@@ -61,17 +63,20 @@ public:
         QString serialDevice;
         /// Serial device or network address shown to the user.
         QString endpoint;
+        /// Transport and address used to open the link, independent of later settings edits.
+        QString sourceInstance;
     };
 
     GPSReceiverSession(quint64 id, Connection connection, QObject* parent);
     ~GPSReceiverSession() override;
 
+    void markCorrectionsInterrupted();
     /// Forwards the receiver's RTCM as the local correction source when the connection asks for it.
-    void registerCorrections(GPSCorrectionManager* manager, const QString& sourceInstance);
+    void registerCorrections(GPSCorrectionManager* manager);
     /// Creates the worker, with a real worker for an empty @a factory, and starts it. False when none is created.
     bool start(const GPSReceiverWorkerFactory& factory, GPSReceiverWorker::TransportFactory transportFactory);
-    /// Publishes @a producer as the receiver position source. Registration observers may retire this session.
-    void registerPosition(PositionManager* positionManager, GPSSourceHealth* producer);
+    /// Publishes @a producer as the position source of @a receiver. Registration observers may retire this session.
+    void registerPosition(PositionManager* positionManager, GPSSourceHealth* producer, PositionManager::Receiver receiver = PositionManager::Receiver::Rtk);
     /// Disconnects and stops the worker and ends both registrations. The worker keeps its transport, and so any
     /// serial reservation, until it exits and deletes itself.
     void retire();
@@ -89,24 +94,35 @@ public:
     bool compactObservations() const { return _connection.config.base.compactObservations; }
 
     /// The detected family's once an Automatic session detected it; a passive receiver's stays passive.
-    int manufacturer() const
-    {
-        return gpsReceiverManufacturerForType(
-            _connection.type == GPSType::automatic ? _detectedType.value_or(GPSType::automatic) : _connection.type);
-    }
+    GPSType family() const { return _connection.type == GPSType::automatic ? _detectedType.value_or(GPSType::automatic) : _connection.type; }
+
+    int manufacturer() const { return gpsReceiverManufacturerForType(family()); }
 
     /// The family an Automatic session detected, or the protocol a passive receiver's output carries: the family
     /// whose native protocol it is, or GPSType::passive for standard NMEA. Empty until then and for a selected family.
     std::optional<GPSType> detectedType() const { return _detectedType; }
 
+    std::optional<GPSFixedBaseCheck> fixedCheck() const { return _base.fixedCheck; }
+
     /// BaseModeDefinition::Mode of a configured base, or -1 for a passive receiver.
     int baseMode() const { return _base.mode ? static_cast<int>(*_base.mode) : -1; }
 
+    /// Completion targets for the connected family. Zero means the receiver has no such target.
+    GPSBaseStationConfig::SurveyIn surveyTargets() const;
+
     const QString& serialDevice() const { return _connection.serialDevice; }
+
+    /// The name that must still resolve to the open port, even after the next connection's settings change.
+    const QString& serialAlias() const { return _serialAlias; }
+    void setSerialAlias(const QString& alias) { _serialAlias = alias; }
 
     const QString& endpoint() const { return _connection.endpoint; }
 
+    const QString& sourceInstance() const { return _connection.sourceInstance; }
+
     const QString& identity() const { return _identity; }
+
+    const QString& baudProgress() const { return _baudProgress; }
 
     /// A base with a known antenna position reports that position instead of its navigation solution.
     GPSObservation observation(const GPSPositionReport& report, quint64 receivedAtUs) const;
@@ -117,9 +133,10 @@ signals:
     /// Survey progress of a configured base.
     void surveyInStatusUpdated(const GPSSurveyReport& report);
     void receiverReady(const QString& identity);
+    void baudProgressChanged();
     /// The family an Automatic session detected, or the protocol a passive receiver's output carries.
     void receiverDetected(GPSType type);
-    /// Why a passive receiver delivers no position; None once positions arrive.
+    /// NoData for a silent base, or why a passive receiver has no position. None on recovery.
     void inputProblem(GPSInputProblem problem);
     /// The worker failed or exited; the owner ends the session.
     void ended(GPSConnectionError error, const QString& detail);
@@ -127,6 +144,7 @@ signals:
 private:
     void _onSurvey(const GPSSurveyReport& report);
     void _onReady(const QString& identity);
+    void _onBaudProbe(unsigned baud, unsigned index, unsigned count);
     void _onDetected(GPSType type);
     void _forwardCorrection(const QByteArray& data, qint64 receivedAtMs);
 
@@ -137,7 +155,9 @@ private:
     /// The receiver's registration as the local correction source.
     std::unique_ptr<GPSCorrectionSourceHandle> _correction;
     GPSPositionSourceRegistration _position;
+    QString _serialAlias;
     QString _identity;
+    QString _baudProgress;
     std::optional<GPSType> _detectedType;
     bool _retired = false;
 };

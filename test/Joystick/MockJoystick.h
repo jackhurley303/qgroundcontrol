@@ -4,6 +4,11 @@
 
 #include "JoystickSDL.h"
 
+/// Shared name for the reserved 0x0F0F:0x0F0F virtual RC radios: SDL registers the synthesized
+/// gamepad mapping under the CRC-masked GUID (bus + VID:PID) and reports the mapping's name for
+/// later devices with the same ids, so every suite in the process must use the same name.
+inline const QString kVirtualRCRadioName = QStringLiteral("Virtual RC Radio");
+
 /// MockJoystick - A JoystickSDL subclass backed by an SDL virtual joystick for testing
 ///
 /// This class creates an SDL virtual joystick and provides methods to simulate input.
@@ -30,12 +35,17 @@ public:
 
     /// Factory method to create a MockJoystick
     /// @return nullptr if creation fails
-    static MockJoystick* create(const QString& name = QStringLiteral("Mock Joystick"), int axisCount = 6,
-                                int buttonCount = 16, int hatCount = 1, int ballCount = 0, int touchpadCount = 0,
-                                QObject* parent = nullptr);
+    static MockJoystick* create(const QString& name = QStringLiteral("Mock Joystick"), int axisCount = 6, int buttonCount = 16, int hatCount = 1, int ballCount = 0,
+                                int touchpadCount = 0, QObject* parent = nullptr);
 
     /// @return true if the virtual joystick is valid and open
     [[nodiscard]] bool isValid() const;
+
+    QList<int> halfRangeTriggerChannels() const override { return _halfRangeTriggerChannels; }
+
+    /// Marks channels as half-range trigger outputs for misdetection-recovery tests. MockJoystick
+    /// models all axes as raw, so JoystickSDL's _gamepadAxes-based detection never applies.
+    void setHalfRangeTriggerChannels(const QList<int>& channels) { _halfRangeTriggerChannels = channels; }
 
     // =========================================================================
     // Axis Control
@@ -70,16 +80,10 @@ public:
     bool setButton(int button, bool pressed);
 
     /// Press a button
-    bool pressButton(int button)
-    {
-        return setButton(button, true);
-    }
+    bool pressButton(int button) { return setButton(button, true); }
 
     /// Release a button
-    bool releaseButton(int button)
-    {
-        return setButton(button, false);
-    }
+    bool releaseButton(int button) { return setButton(button, false); }
 
     /// Release all buttons
     void releaseAllButtons();
@@ -91,127 +95,61 @@ public:
     // Gamepad Face Buttons (A/B/X/Y or Cross/Circle/Square/Triangle)
     // -------------------------------------------------------------------------
 
-    bool pressA()
-    {
-        return pressButton(ButtonA);
-    }
+    bool pressA() { return pressButton(ButtonA); }
 
-    bool releaseA()
-    {
-        return releaseButton(ButtonA);
-    }
+    bool releaseA() { return releaseButton(ButtonA); }
 
-    bool pressB()
-    {
-        return pressButton(ButtonB);
-    }
+    bool pressB() { return pressButton(ButtonB); }
 
-    bool releaseB()
-    {
-        return releaseButton(ButtonB);
-    }
+    bool releaseB() { return releaseButton(ButtonB); }
 
-    bool pressX()
-    {
-        return pressButton(ButtonX);
-    }
+    bool pressX() { return pressButton(ButtonX); }
 
-    bool releaseX()
-    {
-        return releaseButton(ButtonX);
-    }
+    bool releaseX() { return releaseButton(ButtonX); }
 
-    bool pressY()
-    {
-        return pressButton(ButtonY);
-    }
+    bool pressY() { return pressButton(ButtonY); }
 
-    bool releaseY()
-    {
-        return releaseButton(ButtonY);
-    }
+    bool releaseY() { return releaseButton(ButtonY); }
 
     // -------------------------------------------------------------------------
     // Gamepad Menu Buttons
     // -------------------------------------------------------------------------
 
-    bool pressStart()
-    {
-        return pressButton(ButtonStart);
-    }
+    bool pressStart() { return pressButton(ButtonStart); }
 
-    bool releaseStart()
-    {
-        return releaseButton(ButtonStart);
-    }
+    bool releaseStart() { return releaseButton(ButtonStart); }
 
-    bool pressBack()
-    {
-        return pressButton(ButtonBack);
-    }
+    bool pressBack() { return pressButton(ButtonBack); }
 
-    bool releaseBack()
-    {
-        return releaseButton(ButtonBack);
-    }
+    bool releaseBack() { return releaseButton(ButtonBack); }
 
-    bool pressGuide()
-    {
-        return pressButton(ButtonGuide);
-    }
+    bool pressGuide() { return pressButton(ButtonGuide); }
 
-    bool releaseGuide()
-    {
-        return releaseButton(ButtonGuide);
-    }
+    bool releaseGuide() { return releaseButton(ButtonGuide); }
 
     // -------------------------------------------------------------------------
     // Gamepad Shoulder Buttons
     // -------------------------------------------------------------------------
 
-    bool pressLeftShoulder()
-    {
-        return pressButton(ButtonLeftShoulder);
-    }
+    bool pressLeftShoulder() { return pressButton(ButtonLeftShoulder); }
 
-    bool releaseLeftShoulder()
-    {
-        return releaseButton(ButtonLeftShoulder);
-    }
+    bool releaseLeftShoulder() { return releaseButton(ButtonLeftShoulder); }
 
-    bool pressRightShoulder()
-    {
-        return pressButton(ButtonRightShoulder);
-    }
+    bool pressRightShoulder() { return pressButton(ButtonRightShoulder); }
 
-    bool releaseRightShoulder()
-    {
-        return releaseButton(ButtonRightShoulder);
-    }
+    bool releaseRightShoulder() { return releaseButton(ButtonRightShoulder); }
 
     // -------------------------------------------------------------------------
     // Gamepad Stick Buttons (L3/R3)
     // -------------------------------------------------------------------------
 
-    bool pressLeftStickButton()
-    {
-        return pressButton(ButtonLeftStick);
-    }
+    bool pressLeftStickButton() { return pressButton(ButtonLeftStick); }
 
-    bool releaseLeftStickButton()
-    {
-        return releaseButton(ButtonLeftStick);
-    }
+    bool releaseLeftStickButton() { return releaseButton(ButtonLeftStick); }
 
-    bool pressRightStickButton()
-    {
-        return pressButton(ButtonRightStick);
-    }
+    bool pressRightStickButton() { return pressButton(ButtonRightStick); }
 
-    bool releaseRightStickButton()
-    {
-        return releaseButton(ButtonRightStick);
-    }
+    bool releaseRightStickButton() { return releaseButton(ButtonRightStick); }
 
     // =========================================================================
     // Hat (D-Pad) Control
@@ -221,10 +159,7 @@ public:
     bool setHat(int hat, HatDirection direction);
 
     /// Center the hat (return to neutral)
-    bool centerHat(int hat = 0)
-    {
-        return setHat(hat, HatCentered);
-    }
+    bool centerHat(int hat = 0) { return setHat(hat, HatCentered); }
 
     /// Get current hat direction (for verification)
     HatDirection getHatDirection(int hat) const;
@@ -233,50 +168,23 @@ public:
     // D-Pad Convenience Methods (for hat 0)
     // -------------------------------------------------------------------------
 
-    bool pressDPadUp()
-    {
-        return setHat(0, HatUp);
-    }
+    bool pressDPadUp() { return setHat(0, HatUp); }
 
-    bool pressDPadDown()
-    {
-        return setHat(0, HatDown);
-    }
+    bool pressDPadDown() { return setHat(0, HatDown); }
 
-    bool pressDPadLeft()
-    {
-        return setHat(0, HatLeft);
-    }
+    bool pressDPadLeft() { return setHat(0, HatLeft); }
 
-    bool pressDPadRight()
-    {
-        return setHat(0, HatRight);
-    }
+    bool pressDPadRight() { return setHat(0, HatRight); }
 
-    bool pressDPadUpRight()
-    {
-        return setHat(0, HatRightUp);
-    }
+    bool pressDPadUpRight() { return setHat(0, HatRightUp); }
 
-    bool pressDPadUpLeft()
-    {
-        return setHat(0, HatLeftUp);
-    }
+    bool pressDPadUpLeft() { return setHat(0, HatLeftUp); }
 
-    bool pressDPadDownRight()
-    {
-        return setHat(0, HatRightDown);
-    }
+    bool pressDPadDownRight() { return setHat(0, HatRightDown); }
 
-    bool pressDPadDownLeft()
-    {
-        return setHat(0, HatLeftDown);
-    }
+    bool pressDPadDownLeft() { return setHat(0, HatLeftDown); }
 
-    bool releaseDPad()
-    {
-        return centerHat(0);
-    }
+    bool releaseDPad() { return centerHat(0); }
 
     // =========================================================================
     // Ball Control (Trackball)
@@ -299,10 +207,7 @@ public:
     bool setTouchpad(int touchpad, int finger, bool down, float x, float y, float pressure = 1.0f);
 
     /// Release all touchpad fingers
-    bool releaseTouchpad(int touchpad, int finger)
-    {
-        return setTouchpad(touchpad, finger, false, 0, 0, 0);
-    }
+    bool releaseTouchpad(int touchpad, int finger) { return setTouchpad(touchpad, finger, false, 0, 0, 0); }
 
     // =========================================================================
     // Multi-Input Methods (for testing simultaneous inputs)
@@ -343,34 +248,18 @@ public:
     void reset();
 
     /// Get the counts for verification
-    int mockAxisCount() const
-    {
-        return _mockAxisCount;
-    }
+    int mockAxisCount() const { return _mockAxisCount; }
 
-    int mockButtonCount() const
-    {
-        return _mockButtonCount;
-    }
+    int mockButtonCount() const { return _mockButtonCount; }
 
-    int mockHatCount() const
-    {
-        return _mockHatCount;
-    }
+    int mockHatCount() const { return _mockHatCount; }
 
-    int mockBallCount() const
-    {
-        return _mockBallCount;
-    }
+    int mockBallCount() const { return _mockBallCount; }
 
-    int mockTouchpadCount() const
-    {
-        return _mockTouchpadCount;
-    }
+    int mockTouchpadCount() const { return _mockTouchpadCount; }
 
 private:
-    explicit MockJoystick(const QString& name, int axisCount, int buttonCount, int hatCount, int ballCount,
-                          int touchpadCount, int virtualInstanceId, QObject* parent);
+    explicit MockJoystick(const QString& name, int axisCount, int buttonCount, int hatCount, int ballCount, int touchpadCount, int virtualInstanceId, QObject* parent);
 
     int _virtualInstanceId = -1;
     int _mockAxisCount = 0;
@@ -383,4 +272,6 @@ private:
     QVector<int> _axisStates;
     QVector<bool> _buttonStates;
     QVector<HatDirection> _hatStates;
+
+    QList<int> _halfRangeTriggerChannels;
 };

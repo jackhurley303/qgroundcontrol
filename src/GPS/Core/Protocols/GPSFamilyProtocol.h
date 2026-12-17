@@ -43,10 +43,7 @@ struct GPSConfig
     unsigned detectedBaud = 0;
 
     /// The rate a family without a baud search runs the link at: @a requested, else detectedBaud, else @a fallback.
-    [[nodiscard]] unsigned linkBaud(unsigned requested, unsigned fallback) const
-    {
-        return requested ? requested : detectedBaud ? detectedBaud : fallback;
-    }
+    [[nodiscard]] unsigned linkBaud(unsigned requested, unsigned fallback) const { return requested ? requested : detectedBaud ? detectedBaud : fallback; }
 };
 
 /// Static description of one receiver family. Each family defines one, its FAMILY, which the family table
@@ -58,7 +55,7 @@ struct GPSReceiverFamily
     GPSLogCategory logCategory = nullptr;
     GPSStreamConfig stream{};
     /// Baud rates receiver detection probes the family at (GPSFamilyProtocol::probe()), in probing order; empty for a
-    /// family it never detects, which then needs an explicit rate.
+    /// family it never detects.
     std::span<const unsigned> baudCandidates{};
     /// Rate passed to configure() when none is selected; zero requests detection.
     unsigned autoBaudRate = 0;
@@ -94,10 +91,10 @@ public:
         _batch.events.emplace_back(report);
     }
 
-    void publishSatelliteUsage(std::optional<int> count)
+    void publishSatelliteUsage(std::optional<int> count, uint64_t positionTimestampUs = 0)
     {
         _batch.updates |= GPSReceiveUpdate::Satellites;
-        _batch.events.emplace_back(GPSDecodedSatelliteUsage{nowUs(), count});
+        _batch.events.emplace_back(GPSDecodedSatelliteUsage{nowUs(), count, positionTimestampUs});
     }
 
     /// Stamps the family's working @a report with the receipt time and publishes a copy.
@@ -116,8 +113,7 @@ public:
     }
 
     /// Publishes survey-in progress; unknown coordinates remain NaN.
-    void publishSurvey(bool active, bool valid, std::chrono::seconds duration,
-                       const GPSEllipsoidPosition& position = {})
+    void publishSurvey(bool active, bool valid, std::chrono::seconds duration, const GPSEllipsoidPosition& position = {})
     {
         GPSSurveyReport status{};
         status.position = position;
@@ -251,10 +247,7 @@ public:
     virtual bool completeReceiveCycle(GPSReceiveUpdates handled) { return handled != GPSReceiveUpdates{}; }
 
     /// The longest single read in a receive cycle of @a timeout; the cycle deadline still bounds it.
-    [[nodiscard]] virtual std::chrono::milliseconds nextReadSlice(std::chrono::milliseconds timeout) const
-    {
-        return timeout;
-    }
+    [[nodiscard]] virtual std::chrono::milliseconds nextReadSlice(std::chrono::milliseconds timeout) const { return timeout; }
 
     /// Commands decoders scheduled while streaming, such as diagnostics polls, RTCM activation or disabling an
     /// unexpected message. Runs after each streaming receive under GPSCommandChannel::SERVICE_TIMEOUT.
