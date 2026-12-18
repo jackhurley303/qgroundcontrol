@@ -234,7 +234,12 @@ void GPSProtocolRuntimeTest::_steadyStateDecodeDoesNotAllocate()
     }
     QCOMPARE(positions, ITERATIONS);
     // The tracker cannot see QByteArray's malloc, so the one block per RTCM3 frame is counted through ownership.
+#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0
+    // MSVC's checked iterators allocate a proxy for each container, even an empty one. Every allocation must be one proxy.
+    QCOMPARE(allocations.bytes, allocations.calls * sizeof(std::_Container_proxy));
+#else
     QCOMPARE(allocations.calls, size_t{0});
+#endif
     QCOMPARE(ownedFrames, ITERATIONS);
     const auto owned = driver.decode(nextEpoch());
     const auto timestamp = now;

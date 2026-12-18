@@ -583,7 +583,12 @@ void VehicleProfileManagerTest::_followsSavePathChange()
     Fact* const savePathFact = appSettings->savePath();
     QVERIFY(savePathFact);
     const QVariant originalSavePath = savePathFact->rawValue();
-    const auto guard = qScopeGuard([savePathFact, originalSavePath] { savePathFact->setRawValue(originalSavePath); });
+    // The manager leaves the temporary folder in a queued slot. Wait for it, even when a check below fails: on Windows,
+    // Qt warns when a folder it still watches is deleted.
+    const auto guard = qScopeGuard([=] {
+        savePathFact->setRawValue(originalSavePath);
+        waitForCondition([=] { return manager->folder() == QDir::cleanPath(appSettings->vehicleSavePath()); }, TestTimeout::mediumMs(), u"manager leaves the temporary folder");
+    });
 
     savePathFact->setRawValue(tempDir.path());
 

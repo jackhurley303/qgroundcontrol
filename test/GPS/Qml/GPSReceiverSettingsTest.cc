@@ -4,6 +4,7 @@
 #include <optional>
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QMetaProperty>
 #include <QtCore/QRegularExpression>
 #include <QtPositioning/QGeoCoordinate>
 #include <QtQuick/QQuickItem>
@@ -1009,7 +1010,11 @@ void GPSReceiverSettingsTest::_surveySaveOwnership()
     GPSTest::QmlEngine engine;
     auto status = createReceiverStatus(engine, &other.receiver);
     QVERIFY2(status, qPrintable(engine.lastError()));
-    QVERIFY(!status->setProperty("facts", QVariant::fromValue(base.facts())));
+    // QObject::setProperty() warns about a read-only property where Qt is a Debug build; QMetaProperty::write() does not.
+    const QMetaObject* const statusType = status->metaObject();
+    const QMetaProperty facts = statusType->property(statusType->indexOfProperty("facts"));
+    QVERIFY(facts.isValid());
+    QVERIFY(!facts.write(status.get(), QVariant::fromValue(base.facts())));
     QCOMPARE(status->property("facts").value<GPSReceiverFactGroup*>(), other.receiver.facts());
     auto* accuracy = status->findChild<QQuickItem*>(QStringLiteral("rtkSurveyAccuracy"));
     auto* prompt = status->findChild<QQuickItem*>(QStringLiteral("rtkSurveyCompletePrompt"));

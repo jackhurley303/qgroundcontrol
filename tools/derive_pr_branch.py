@@ -882,7 +882,7 @@ TEST_WINDOWS_EXPECTATIONS = PRSpec(
     branch="upstream-pr-test-windows-expectations",
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
-    commit_subject="fix(Test): correct five test expectations on Windows",
+    commit_subject="test(Windows): correct five test expectations",
     include_paths=(
         "test/AnalyzeView/GeoTag/GeoTagControllerTest.cc",
         "test/Comms/Bluetooth/BluetoothWorkerTest.cc",
@@ -890,6 +890,40 @@ TEST_WINDOWS_EXPECTATIONS = PRSpec(
         "test/Utilities/Platform/PlatformTest.cc",
         "test/VideoManager/CMakeLists.txt",
         "test/VideoManager/UVC/UVCCameraControllerTest.cc",
+    ),
+)
+
+# Routing rule 1, a sibling like the ones above. `QGCFlickableScrollIndicator` divides by the content size, so
+# a flickable with no content got an infinite height or width. A Debug Qt build then fails the assert
+# `value < maximalPlusOne` in its numeric conversion, which a Windows test hit. It now uses 0 when the content
+# size is not above 0. The test builds an empty `QGCFlickable` and checks that each indicator's long side is 0.
+SCROLL_INDICATOR_EMPTY = PRSpec(
+    branch="upstream-pr-scroll-indicator-empty",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(QmlControls): keep the scroll indicator finite on an empty flickable",
+    include_paths=(
+        "src/QmlControls/QGCFlickableScrollIndicator.qml",
+        "test/QmlControls/QGCFlickableScrollIndicatorTest.cc",
+        "test/QmlControls/QGCFlickableScrollIndicatorTest.h",
+        "test/QmlControls/CMakeLists.txt",
+    ),
+)
+
+# Routing rule 1, a sibling like the ones above. Three GPS tests held expectations that are wrong on Windows
+# Debug. MSVC's checked iterators allocate a proxy for each container, so the no-allocation test allows
+# allocations of the proxy's size where `_ITERATOR_DEBUG_LEVEL` is above 0. Qt's Debug build warns when
+# `setProperty()` writes a read-only property, so the settings test writes through `QMetaProperty`. The NTRIP
+# session test waits for the request before the server closes, because Windows drops a response after a reset.
+GPS_TESTS_WINDOWS = PRSpec(
+    branch="upstream-pr-gps-tests-windows",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="test(GPS): correct three expectations on Windows",
+    include_paths=(
+        "test/GPS/Core/Protocols/GPSProtocolRuntimeTest.cc",
+        "test/GPS/NTRIP/HTTP/NTRIPHttpSessionTest.cc",
+        "test/GPS/Qml/GPSReceiverSettingsTest.cc",
     ),
 )
 
@@ -1062,6 +1096,8 @@ SPECS: dict[str, PRSpec] = {
     "file-helper-drive-paths": FILE_HELPER_DRIVE_PATHS,
     "cmake-tests-windows": CMAKE_TESTS_WINDOWS,
     "test-windows-expectations": TEST_WINDOWS_EXPECTATIONS,
+    "scroll-indicator-empty": SCROLL_INDICATOR_EMPTY,
+    "gps-tests-windows": GPS_TESTS_WINDOWS,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 
