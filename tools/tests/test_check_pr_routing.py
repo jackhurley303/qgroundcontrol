@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for check_pr_routing.py — the read-only PR routing pre-flight."""
 
 from __future__ import annotations
@@ -466,9 +465,10 @@ class TestSharedPaths:
         "src/AppSettings/pages/SettingsPages.json",
         "src/CMakeLists.txt",
         "test/CMakeLists.txt",
+        "test/QmlUITests/CMakeLists.txt",
     )
 
-    def test_real_specs_share_exactly_the_four_files(self):
+    def test_real_specs_share_exactly_the_split_files(self):
         shared = unstacked_shared_paths(SPECS)
         assert sorted(shared) == list(self.SHARED_FILES)
         # plugin-catalog stacks on plugin-sdk, so it is a sibling of vehicle-profiles too
@@ -477,6 +477,8 @@ class TestSharedPaths:
             expected = ("plugin-sdk", "vehicle-profiles")
             if path.startswith("src/AppSettings/"):
                 expected = ("plugin-catalog", *expected)
+            elif path == "test/QmlUITests/CMakeLists.txt":
+                expected = ("plugin-sdk", "ui-test-time-limits")
             assert owners == expected, path
 
     def test_real_specs_pass_with_no_recorded_decision(self):

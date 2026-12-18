@@ -306,6 +306,16 @@ void QmlUITestBase::_verifyFileDialogTestHookConsumed()
     }
 }
 
+bool QmlUITestBase::waitForItemCreation(int timeoutMs)
+{
+    if (!_engine) {
+        return false;
+    }
+    // Without a controller the engine creates every item synchronously
+    QQmlIncubationController* const controller = _engine->incubationController();
+    return !controller || waitForCondition([controller] { return controller->incubatingObjectCount() == 0; }, timeoutMs, QStringLiteral("QML items created"));
+}
+
 bool QmlUITestBase::clickButton(const QString& objectName)
 {
     QQuickItem* btn = findVisibleItem(_rootItem, objectName);

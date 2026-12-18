@@ -636,6 +636,29 @@ PLUGIN_SDK = PRSpec(
                 ),
             ),
         ),
+        # UI_TEST_TIME_LIMITS is a sibling that takes this file whole too. Put upstream's limits back;
+        # that spec strips this one's lines in turn.
+        (
+            "test/QmlUITests/CMakeLists.txt",
+            (
+                (
+                    "add_qgc_test(TopLevelViewsTest LABELS Integration NoSanitizer TIMEOUT 120 SHARDS 2)",
+                    "add_qgc_test(TopLevelViewsTest LABELS Integration NoSanitizer TIMEOUT 120)",
+                ),
+                (
+                    "add_qgc_test(AppCloseWarningUITest LABELS Integration NoSanitizer TIMEOUT 240 SHARDS 5)",
+                    "add_qgc_test(AppCloseWarningUITest LABELS Integration NoSanitizer TIMEOUT 120 SHARDS 5)",
+                ),
+                (
+                    "add_qgc_test(FlyViewGeoUITest LABELS Integration NoSanitizer TIMEOUT 120 SHARDS 4 ",
+                    "add_qgc_test(FlyViewGeoUITest LABELS Integration NoSanitizer TIMEOUT 120 ",
+                ),
+                (
+                    "add_qgc_test(PlanPanelUITest LABELS Integration NoSanitizer StockUI TIMEOUT 180 SHARDS 15 ",
+                    "add_qgc_test(PlanPanelUITest LABELS Integration NoSanitizer StockUI TIMEOUT 180 SHARDS 3 ",
+                ),
+            ),
+        ),
         # VEHICLE_PROFILES is a sibling that takes these four files whole too. Strip its lines,
         # or this branch would add_subdirectory(VehicleProfile) without the folder. That spec
         # strips this one's lines in turn.
@@ -800,12 +823,14 @@ MOCKLINK_BYTESSENT = PRSpec(
 
 # Routing rule 1, a sibling like the ones above. The map's position tracker remembers that a first
 # vehicle position arrived, so a test that waits on it alone can run before its own vehicle has a
-# position. The camera then gets a NaN center, and the tests after it fail too.
+# position. The camera then gets a NaN center, and the tests after it fail too. The marker label test also
+# waits until both its vehicles are connected: one removed earlier warns about metadata it did not get, and
+# the test then fails.
 FLYVIEW_TEST_POSITION = PRSpec(
     branch="upstream-pr-flyview-test-position",
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
-    commit_subject="test(FlyView): wait for the vehicle position before using it",
+    commit_subject="test(FlyView): wait until the vehicles are ready",
     include_paths=("test/QmlUITests/FlyViewGeoUITest.cc",),
 )
 
@@ -935,6 +960,66 @@ GPS_TESTS_WINDOWS = PRSpec(
         "test/GPS/Core/Protocols/GPSProtocolRuntimeTest.cc",
         "test/GPS/NTRIP/HTTP/NTRIPHttpSessionTest.cc",
         "test/GPS/Qml/GPSReceiverSettingsTest.cc",
+    ),
+)
+
+# Routing rule 1, a sibling like the ones above. Windows reports a UDP port that another socket holds as
+# access denied, not as in use, so the link manager test expects that error there. Windows also does not
+# delete an open file, so the cache test closes the file it read before it removes the cache directory.
+LINK_AND_CACHE_TESTS_WINDOWS = PRSpec(
+    branch="upstream-pr-link-and-cache-tests-windows",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="test(Windows): fix the busy-port and cache file tests",
+    include_paths=(
+        "test/Comms/LinkManagerTest.cc",
+        "test/Vehicle/ComponentInformation/ComponentInformationCacheTest.cc",
+    ),
+)
+
+# Routing rule 1, a sibling like the ones above. On a slow machine the Plan panel tests used map items that
+# QML was still creating, so `waitForItemCreation()` in the base class waits for them. Two clicks also depended
+# on the window's size: one fence click missed the polygon in a narrow window, and one settings click was
+# below a short window.
+UI_TESTS_ITEM_READY = PRSpec(
+    branch="upstream-pr-ui-tests-item-ready",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="test(QmlUITests): click only items that are ready and in view",
+    include_paths=(
+        "test/QmlUITests/QmlUITestBase.h",
+        "test/QmlUITests/QmlUITestBase.cc",
+        "test/QmlUITests/PlanPanelUITest.cc",
+        "test/QmlUITests/TopLevelViewsTest.cc",
+    ),
+)
+
+# Routing rule 1, a sibling like the ones above. A Windows Debug build needs two to three times the time limit
+# for these UI tests, so more shards split them. `AppCloseWarningUITest` gets a higher limit instead, because
+# one data-driven function takes most of its time and a shard cannot split a function.
+#
+# PLUGIN_SDK takes this CMakeLists.txt too and is not stacked with this spec. Each strips the other's lines.
+UI_TEST_TIME_LIMITS = PRSpec(
+    branch="upstream-pr-ui-test-time-limits",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="test(QmlUITests): fit slow UI tests into their time limits",
+    include_paths=("test/QmlUITests/CMakeLists.txt",),
+    doc_rewrites=(
+        (
+            "test/QmlUITests/CMakeLists.txt",
+            (
+                (
+                    "        ${CMAKE_CURRENT_SOURCE_DIR}/ToolDrawerEscapeUITest.cc\n"
+                    "        ${CMAKE_CURRENT_SOURCE_DIR}/ToolDrawerEscapeUITest.h\n",
+                    "",
+                ),
+                (
+                    "add_qgc_test(ToolDrawerEscapeUITest LABELS Integration NoSanitizer TIMEOUT 120)\n",
+                    "",
+                ),
+            ),
+        ),
     ),
 )
 
@@ -1110,6 +1195,9 @@ SPECS: dict[str, PRSpec] = {
     "scroll-indicator-empty": SCROLL_INDICATOR_EMPTY,
     "gstreamer-test-path": GSTREAMER_TEST_PATH,
     "gps-tests-windows": GPS_TESTS_WINDOWS,
+    "link-and-cache-tests-windows": LINK_AND_CACHE_TESTS_WINDOWS,
+    "ui-tests-item-ready": UI_TESTS_ITEM_READY,
+    "ui-test-time-limits": UI_TEST_TIME_LIMITS,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 

@@ -60,6 +60,7 @@ void ComponentInformationCacheTest::_basic_test()
     QVERIFY(f.open(QFile::ReadOnly | QFile::Text));
     QTextStream in(&f);
     QVERIFY(in.readAll() == _tmpFiles[0].content);
+    f.close();  // Windows does not delete an open file, and the next test uses the same cache directory.
     _cleanup();
 }
 

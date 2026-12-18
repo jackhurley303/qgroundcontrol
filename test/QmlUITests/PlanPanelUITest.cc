@@ -1427,6 +1427,7 @@ void PlanPanelUITest::_testGeoMapLandingPatternDragMovesLandingAndTurnsApproach(
                  },
                  3000, QStringLiteral("landing pattern marker")),
              "The landing pattern marker is not shown");
+    QVERIFY2(waitForItemCreation(), "QML is still creating items");
     // Across the approach direction, so that the approach point has to turn to follow
     const QPoint delta(-90, -60);
     // As after a save: only the drag can mark the plan as changed
@@ -1503,6 +1504,7 @@ void PlanPanelUITest::_testGeoMapLoiterCircleEditsTheSelectedItem()
     loiter->setRadius(-radiusBefore);
     QVERIFY(loiter->showLoiterRadius());
     QVERIFY2(waitForCondition([&] { return visibleItem(radiusHandleName) != nullptr; }, 3000, QStringLiteral("radius handle")), "The selected loiter item shows no radius handle");
+    QVERIFY2(waitForItemCreation(), "QML is still creating items");
     QQuickItem* const circleVisuals = visibleItem(QStringLiteral("geoMapWaypointLoiterCircle"));
     QVERIFY(circleVisuals);
     auto* const circle = qobject_cast<QGCMapCircle*>(circleVisuals->property("mapCircle").value<QObject*>());
@@ -1601,6 +1603,7 @@ void PlanPanelUITest::_testGeoMapLandingLoiterCircleEditsTheSelectedPattern()
     const QString rotationIndicatorName = QLatin1String(kCircleRotationIndicator);
     QVERIFY2(waitForCondition([&] { return visibleItem(radiusHandleName) != nullptr; }, 3000, QStringLiteral("radius handle")),
              "The loiter circle of the selected landing pattern shows no radius handle");
+    QVERIFY2(waitForItemCreation(), "QML is still creating items");
     controller->setDirty(false);
 
     // A radius change keeps the point the glide slope starts at and moves the loiter point, so the handle is across
@@ -1681,6 +1684,7 @@ void PlanPanelUITest::_addGeoMapComplexItem(const QString& itemName, VisualMissi
     QVERIFY2(item, qPrintable(QStringLiteral("The %1 was not inserted").arg(itemName)));
     QVERIFY2(waitForCondition([&] { return !findGeoMapItems(map, visualsObjectName).isEmpty(); }, 3000, QStringLiteral("item visuals")),
              qPrintable(QStringLiteral("The %1 has no visuals on the GeoMap").arg(itemName)));
+    QVERIFY2(waitForItemCreation(), "QML is still creating items");
 }
 
 void PlanPanelUITest::_addGeoMapSurvey(TransectStyleComplexItem*& survey)
@@ -4450,6 +4454,7 @@ void PlanPanelUITest::_testGeoMapFenceClickSelectsTheFenceUnderIt()
     QVERIFY2(clickButton(QStringLiteral("planPanel_fenceAddCircle")), "Failed to click + Circle");
     QVERIFY2(
         waitForCondition([&] { return fence->polygons()->count() == 1 && fence->circles()->count() == 1; }, 2000, QStringLiteral("fences added")), "The fences were not added");
+    QVERIFY2(waitForItemCreation(), "QML is still creating items");
     QObject* const polygon = fence->polygons()->get(0);
     QObject* const circle = fence->circles()->get(0);
 
@@ -4460,6 +4465,11 @@ void PlanPanelUITest::_testGeoMapFenceClickSelectsTheFenceUnderIt()
     const double cornerDistance = polygonCenter.distanceTo(corner);
     const QGeoCoordinate circleCenter = polygonCenter.atDistanceAndAzimuth(cornerDistance * 0.4, 45);
     circle->setProperty("center", QVariant::fromValue(circleCenter));
+    // Halfway to the south-west corner, away from the circle. The polygon follows the shape of the viewport, so in a
+    // narrow one a fixed azimuth can lead out of it.
+    const QGCMapPolygon* const mapPolygon = fence->polygons()->value<QGCMapPolygon*>(0);
+    QVERIFY(mapPolygon);
+    const QGeoCoordinate insidePolygon = polygonCenter.atDistanceAndAzimuth(cornerDistance * 0.5, polygonCenter.azimuthTo(mapPolygon->vertexCoordinate(3)));
     fence->circles()->value<QGCMapCircle*>(0)->radius()->setRawValue(cornerDistance * 0.15);
 
     // The polygon starts selected, except when the click goes to the circle nested in it
@@ -4473,7 +4483,8 @@ void PlanPanelUITest::_testGeoMapFenceClickSelectsTheFenceUnderIt()
         point = QPointF(viewport.left() + viewport.width() * 0.04, viewport.center().y());
         QVERIFY2(clickButton(QStringLiteral("planPanel_fenceRow_polygon_0")), "Failed to select the polygon");
     } else {
-        const QGeoCoordinate clickCoordinate = (target == QStringLiteral("nestedCircle")) ? circleCenter : polygonCenter.atDistanceAndAzimuth(cornerDistance * 0.5, 225);
+        const QGeoCoordinate clickCoordinate = (target == QStringLiteral("nestedCircle")) ? circleCenter : insidePolygon;
+        QVERIFY2(mapPolygon->containsCoordinate(clickCoordinate), "The click point is not inside the polygon");
         if (target == QStringLiteral("breach")) {
             fence->setBreachReturnPoint(clickCoordinate);
             QVERIFY2(findVisibleItem(_rootItem, QStringLiteral("geoMapBreachReturnPoint"), 2000), "The breach return point marker is not shown");

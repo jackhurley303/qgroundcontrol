@@ -1438,6 +1438,10 @@ void FlyViewGeoUITest::_testVehicleMarkerLabelsWithSeveralVehicles()
                         });
                         QTRY_COMPARE_WITH_TIMEOUT(vehicleManager->vehicles()->count(), 2, TestTimeout::longMs());
                         verifyExpectedLogMessage();
+                        // A vehicle that goes while it is still connecting warns about the metadata it did not get
+                        for (int i = 0; i < vehicleManager->vehicles()->count(); i++) {
+                            QTRY_VERIFY_WITH_TIMEOUT(vehicleManager->vehicles()->value<Vehicle*>(i)->isInitialConnectComplete(), TestTimeout::longMs());
+                        }
 
                         QStringList expectedLabels;
                         for (int i = 0; i < vehicleManager->vehicles()->count(); i++) {

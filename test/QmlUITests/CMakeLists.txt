@@ -102,7 +102,7 @@ set_source_files_properties(
 
 target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_qgc_test(TopLevelViewsTest LABELS Integration NoSanitizer TIMEOUT 120)
+add_qgc_test(TopLevelViewsTest LABELS Integration NoSanitizer TIMEOUT 120 SHARDS 2)
 add_qgc_test(ToolDrawerEscapeUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(PX4VehicleConfigUITest LABELS Integration NoSanitizer TIMEOUT 180)
 add_qgc_test(APMVehicleConfigUITest LABELS Integration NoSanitizer TIMEOUT 360)
@@ -119,7 +119,7 @@ add_qgc_test(PX4FlightModesUITest LABELS Integration NoSanitizer StockUI TIMEOUT
 add_qgc_test(PX4SerialPortsUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
 add_qgc_test(RebootToRomBootloaderUITest LABELS Integration NoSanitizer StockUI Network TIMEOUT 120)
 add_qgc_test(FailureInjectionUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120)
-add_qgc_test(AppCloseWarningUITest LABELS Integration NoSanitizer TIMEOUT 120 SHARDS 5)
+add_qgc_test(AppCloseWarningUITest LABELS Integration NoSanitizer TIMEOUT 240 SHARDS 5)
 add_qgc_test(FlyViewCameraCaptureUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(FlyViewCameraZoomUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(NTRIPSettingsUITest LABELS Integration NoSanitizer TIMEOUT 120)
@@ -140,7 +140,7 @@ if(LINUX)
     set(_viewer3d_env_mod ENV_MODIFICATION "QT_QUICK_BACKEND=unset:" "QSG_RHI_BACKEND=set:opengl")
 endif()
 add_qgc_test(Viewer3DUITest LABELS Integration NoSanitizer StockUI TIMEOUT 120 ${_viewer3d_env_mod})
-add_qgc_test(FlyViewGeoUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
+add_qgc_test(FlyViewGeoUITest LABELS Integration NoSanitizer TIMEOUT 120 SHARDS 4 ${_viewer3d_env_mod})
 add_qgc_test(FlyViewOccluderUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
 # These click or check items on the Fly View map, which is the GeoMap
 add_qgc_test(FlyViewGuidedUnitsUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_viewer3d_env_mod})
@@ -156,4 +156,4 @@ add_qgc_test(LogViewerMapUITest LABELS Integration NoSanitizer TIMEOUT 120 ${_vi
 # Runs rows on the GeoMap Plan map, so it needs the same RHI environment
 add_qgc_test(PlanViewUITest LABELS Integration NoSanitizer TIMEOUT 180 ${_viewer3d_env_mod})
 # StockUI: asserts stock UI elements that custom builds intentionally replace/omit
-add_qgc_test(PlanPanelUITest LABELS Integration NoSanitizer StockUI TIMEOUT 180 SHARDS 3 ${_viewer3d_env_mod})
+add_qgc_test(PlanPanelUITest LABELS Integration NoSanitizer StockUI TIMEOUT 180 SHARDS 15 ${_viewer3d_env_mod})

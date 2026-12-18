@@ -93,6 +93,11 @@ protected:
     /// 50ms intervals up to timeoutMs. Returns nullptr if not found within the timeout.
     static QQuickItem* findVisibleItem(QQuickItem* root, const QString& objectName, int timeoutMs = 1000);
 
+    /// Waits until QML has no object being incubated. Call it after the item was found: a found item can still be
+    /// incubating, and then reports itself as visible without its bindings, position or handlers. The count does not
+    /// cover a source that is still loading or compiling, so it cannot wait for an item that is not found yet.
+    bool waitForItemCreation(int timeoutMs = 5000);
+
     /// Click the visible QQuickItem with \a objectName in the current window.
     /// Waits for the item's scene position to settle before clicking and fails
     /// the test if the click point lies outside the window. Returns false if
