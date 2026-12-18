@@ -39,6 +39,10 @@ void BluetoothWorkerTest::init()
             "Invalid address to remote address passed|"
             // A host with Bluetooth sockets but no adapter
             "HCIGETCONNLIST|Cannot find hci dev")));
+#ifdef Q_OS_WIN
+    // Connecting a controller whose remote address is null, as these tests do
+    ignoreLogMessage("qt.bluetooth.windows", QtWarningMsg, QRegularExpression(QStringLiteral("^Invalid/null remote device address")));
+#endif
     ignoreLogMessage("qt.bluetooth.darwin", QtWarningMsg, QRegularExpression(QStringLiteral("no valid device found|Default Bluetooth controller is OFF")));
     ignoreLogMessage("Comms.Bluetooth.BluetoothBleWorker", QtWarningMsg, QRegularExpression(QStringLiteral("BLE Controller error")));
     ignoreLogMessage("Comms.Bluetooth.BluetoothClassicWorker", QtWarningMsg,

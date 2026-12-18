@@ -872,6 +872,27 @@ CMAKE_TESTS_WINDOWS = PRSpec(
     ),
 )
 
+# Routing rule 1, a sibling like the ones above. Five tests held expectations that are wrong on Windows.
+# The geotag test compares paths that differ only in the drive letter's case, the platform test expects
+# stderr variables that `Platform::initialize` sets on Unix only, the Bluetooth test allows Qt's Windows
+# null-address warning, and the JSON audit gets the extended limit for its 93 s Windows Debug run. One
+# UVC case records from a frame input, which only Qt's FFmpeg backend allows, so on Windows CTest selects
+# that backend and the case skips where Qt has no FFmpeg plugin.
+TEST_WINDOWS_EXPECTATIONS = PRSpec(
+    branch="upstream-pr-test-windows-expectations",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(Test): correct five test expectations on Windows",
+    include_paths=(
+        "test/AnalyzeView/GeoTag/GeoTagControllerTest.cc",
+        "test/Comms/Bluetooth/BluetoothWorkerTest.cc",
+        "test/Utilities/Parsing/Json/CMakeLists.txt",
+        "test/Utilities/Platform/PlatformTest.cc",
+        "test/VideoManager/CMakeLists.txt",
+        "test/VideoManager/UVC/UVCCameraControllerTest.cc",
+    ),
+)
+
 # Stock QGC gains a vehicle library (name, image, airframe, sensors, flight controller, notes),
 # one `.vehicle` JSON file per vehicle under a new `Vehicles` save folder — routing rule 1, a
 # stock-QGC capability with no plugin loaded. Builds up over several units
@@ -1040,6 +1061,7 @@ SPECS: dict[str, PRSpec] = {
     "compression-paths": COMPRESSION_PATHS,
     "file-helper-drive-paths": FILE_HELPER_DRIVE_PATHS,
     "cmake-tests-windows": CMAKE_TESTS_WINDOWS,
+    "test-windows-expectations": TEST_WINDOWS_EXPECTATIONS,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 

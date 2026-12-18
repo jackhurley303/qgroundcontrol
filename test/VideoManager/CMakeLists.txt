@@ -64,7 +64,14 @@ add_qgc_test(SharedVideoFrameTest LABELS Unit)
 add_qgc_test(StreamSupervisorTest LABELS Unit)
 add_qgc_test(StreamWatchdogTest LABELS Unit)
 add_qgc_test(SubtitleWriterTest LABELS Integration Vehicle)
-add_qgc_test(UVCCameraControllerTest LABELS Unit)
+# Platform::initialize selects Qt's Windows media backend on Windows, in test runs too. One case records from a frame
+# input, which only the FFmpeg backend allows, so CTest selects that backend. That case skips on Windows where Qt has
+# no FFmpeg plugin, or where the test runs with another backend; the other cases run on either.
+set(_uvc_env_mod "")
+if(WIN32)
+    set(_uvc_env_mod ENV_MODIFICATION "QT_MEDIA_BACKEND=set:ffmpeg")
+endif()
+add_qgc_test(UVCCameraControllerTest LABELS Unit ${_uvc_env_mod})
 add_qgc_test(UVCDevicesTest LABELS Unit)
 add_qgc_test(VideoManagerInitTest LABELS Unit)
 add_qgc_test(VideoManagerTest LABELS Unit)
