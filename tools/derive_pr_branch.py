@@ -876,8 +876,8 @@ CMAKE_TESTS_WINDOWS = PRSpec(
 # The geotag test compares paths that differ only in the drive letter's case, the platform test expects
 # stderr variables that `Platform::initialize` sets on Unix only, the Bluetooth test allows Qt's Windows
 # null-address warning, and the JSON audit gets the extended limit for its 93 s Windows Debug run. One
-# UVC case records from a frame input, which only Qt's FFmpeg backend allows, so on Windows CTest selects
-# that backend and the case skips where Qt has no FFmpeg plugin.
+# UVC case records from a frame input. Qt's FFmpeg backend allows that and its Windows backend does not, so
+# on Windows the case skips where Qt has no FFmpeg plugin.
 TEST_WINDOWS_EXPECTATIONS = PRSpec(
     branch="upstream-pr-test-windows-expectations",
     source_ref="upstream/master",
@@ -888,7 +888,6 @@ TEST_WINDOWS_EXPECTATIONS = PRSpec(
         "test/Comms/Bluetooth/BluetoothWorkerTest.cc",
         "test/Utilities/Parsing/Json/CMakeLists.txt",
         "test/Utilities/Platform/PlatformTest.cc",
-        "test/VideoManager/CMakeLists.txt",
         "test/VideoManager/UVC/UVCCameraControllerTest.cc",
     ),
 )
@@ -908,6 +907,18 @@ SCROLL_INDICATOR_EMPTY = PRSpec(
         "test/QmlControls/QGCFlickableScrollIndicatorTest.h",
         "test/QmlControls/CMakeLists.txt",
     ),
+)
+
+# Routing rule 1, a sibling like the ones above. A Windows build tree has no GStreamer DLLs beside the test
+# executable, so the GStreamer tests found them only through the caller's PATH. The SDK's libproxy GIO module
+# also loads `pxbackend`, which the SDK keeps in `lib/libproxy`, so GStreamer logged a load failure and the
+# tests failed. `add_qgc_test` now puts both SDK folders on each test's PATH on Windows.
+GSTREAMER_TEST_PATH = PRSpec(
+    branch="upstream-pr-gstreamer-test-path",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(CMake): put the GStreamer SDK on the test PATH on Windows",
+    include_paths=("cmake/QGCTest.cmake",),
 )
 
 # Routing rule 1, a sibling like the ones above. Three GPS tests held expectations that are wrong on Windows
@@ -1097,6 +1108,7 @@ SPECS: dict[str, PRSpec] = {
     "cmake-tests-windows": CMAKE_TESTS_WINDOWS,
     "test-windows-expectations": TEST_WINDOWS_EXPECTATIONS,
     "scroll-indicator-empty": SCROLL_INDICATOR_EMPTY,
+    "gstreamer-test-path": GSTREAMER_TEST_PATH,
     "gps-tests-windows": GPS_TESTS_WINDOWS,
     "vehicle-profiles": VEHICLE_PROFILES,
 }

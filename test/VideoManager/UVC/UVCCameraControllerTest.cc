@@ -285,14 +285,9 @@ void UVCCameraControllerTest::_testRecordingNeedsRunningCamera()
 void UVCCameraControllerTest::_testStartWhileRecordingIsRefused()
 {
 #ifdef Q_OS_WIN
-    // The app picks Qt's Windows media backend on Windows, and that one cannot record from a frame input, which this
-    // test needs. CMake selects FFmpeg for the test run; the other cases pass on either backend.
     const QDir multimediaPlugins(QLibraryInfo::path(QLibraryInfo::PluginsPath) + QStringLiteral("/multimedia"));
     if (multimediaPlugins.entryList({QStringLiteral("ffmpegmediaplugin*.dll")}).isEmpty()) {
         QSKIP("Qt's FFmpeg media plugin is not installed, and the Windows media backend cannot record from a frame input.");
-    }
-    if (qgetenv("QT_MEDIA_BACKEND") != "ffmpeg") {
-        QSKIP("The Windows media backend is selected, and it cannot record from a frame input. Run through CTest, or set QT_MEDIA_BACKEND=ffmpeg.");
     }
 #endif
 

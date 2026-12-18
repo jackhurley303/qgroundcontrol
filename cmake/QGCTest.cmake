@@ -225,6 +225,14 @@ function(add_qgc_test test_name)
         list(PREPEND _base_test_env "QT_QPA_PLATFORM=offscreen" "QT_QUICK_BACKEND=software" "LIBGL_ALWAYS_SOFTWARE=1")
     endif()
 
+    # Windows finds DLLs through PATH. An installed QGC has GStreamer's beside it; a build tree needs the SDK it was
+    # built with, and the directory of pxbackend, which the SDK's libproxy GIO module loads.
+    set(_env_modification ${ARG_ENV_MODIFICATION})
+    get_property(_gst_root GLOBAL PROPERTY QGC_GST_LAYOUT_ROOT_DIR)
+    if(WIN32 AND _gst_root)
+        list(PREPEND _env_modification "PATH=path_list_prepend:${_gst_root}/lib/libproxy" "PATH=path_list_prepend:${_gst_root}/bin")
+    endif()
+
     # Shard index 0 registers the unsharded test
     set(_shard_indices 0)
     if(DEFINED ARG_SHARDS)
@@ -277,8 +285,8 @@ function(add_qgc_test test_name)
             set_tests_properties(${_ctest_name} PROPERTIES SKIP_REGULAR_EXPRESSION "${ARG_SKIP_REGEX}")
         endif()
 
-        if(ARG_ENV_MODIFICATION)
-            set_tests_properties(${_ctest_name} PROPERTIES ENVIRONMENT_MODIFICATION "${ARG_ENV_MODIFICATION}")
+        if(_env_modification)
+            set_tests_properties(${_ctest_name} PROPERTIES ENVIRONMENT_MODIFICATION "${_env_modification}")
         endif()
 
         # Resource locking for tests that can't run in parallel
