@@ -242,6 +242,13 @@ BETA_SPEC: tuple[Entry, ...] = (
         'bundles[0] / "Contents" / "MacOS" / bundles[0].stem',
         'bundles[0] / "Contents" / "MacOS" / "QGroundControl"',
     ),
+    # The library audit in the same check finds the executable the same way.
+    _r(
+        "M4",
+        "tools/ci/packaging/macho_bundle_audit.py",
+        'bundle / "Contents" / "MacOS" / bundle.stem',
+        'bundle / "Contents" / "MacOS" / "QGroundControl"',
+    ),
     _r(
         "M3",
         "cmake/platform/Apple.cmake",

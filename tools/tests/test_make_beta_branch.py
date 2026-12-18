@@ -353,7 +353,7 @@ class TestBetaSpec:
 
     def test_s1_entries_are_present(self):
         wanted = {"I1", "I2", "I3", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"}
-        wanted |= {"M1a", "M1b", "M1c", "M2", "M3", "A1", "A2", "A3", "R1", "K1", "K2"}
+        wanted |= {"M1a", "M1b", "M1c", "M2", "M3", "M4", "A1", "A2", "A3", "R1", "K1", "K2"}
         wanted |= {"W9", "W10", "W11", "W12"}
         wanted |= {"C1", "C2", "C3", "C4", "C5", "C6", "F1"}
         wanted |= {"N1a", "N1b", "N1c", "N1d", "N1e", "N1f", "N1g", "N1h", "N1i"}
@@ -376,6 +376,29 @@ class TestBetaSpec:
         _place_copy_sources(tmp_path)
         lines = apply_spec(tmp_path, version=VERSION)
         assert len(lines) == len(BETA_SPEC)
+
+    def test_no_packaging_check_finds_the_executable_by_the_bundle_name(self, tmp_path: Path):
+        """The beta renames the bundle only, so `<bundle>.stem` is not the executable's name."""
+        by_bundle_name = re.compile(r'"MacOS"\s*/\s*[^\s/]+\.stem')
+        checks = sorted((REPO_ROOT / "tools/ci/packaging").glob("*.py"))
+        found = {
+            f"tools/ci/packaging/{check.name}"
+            for check in checks
+            if by_bundle_name.search(check.read_text())
+        }
+        # Both are known. A new one needs its own entry in BETA_SPEC.
+        assert found == {
+            "tools/ci/packaging/macho_bundle_audit.py",
+            "tools/ci/packaging/verify_executable.py",
+        }
+        for path in found:
+            target = tmp_path / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((REPO_ROOT / path).read_bytes())
+            for entry in BETA_SPEC:
+                if isinstance(entry, Replace) and entry.path == path:
+                    apply_entry(tmp_path, entry, VERSION)
+            assert not by_bundle_name.search(target.read_text())
 
     def test_verify_installer_keeps_crlf(self, tmp_path: Path):
         path = "deploy/windows/verify-installer.ps1"
