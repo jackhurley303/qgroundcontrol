@@ -6,6 +6,7 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QTemporaryDir>
+#include <QtGraphs/QLineSeries>
 #include <QtMath>
 #include <QtTest/QSignalSpy>
 
@@ -28,6 +29,7 @@
 #include "SurveyComplexItem.h"
 #include "TakeoffMissionItem.h"
 #include "TerrainElevation.h"
+#include "TerrainProfile.h"
 #include "TerrainTest.h"
 #include "TestFixtures.h"
 #include "UnitTestCoords.h"
@@ -2080,6 +2082,72 @@ void MissionControllerTest::_testSplineTerrainProfile()
     FlightPathSegment* verticalLeg = wp3->simpleFlightPathSegment();
     QCOMPARE(verticalLeg->totalDistance(), 0.0);
     QTRY_VERIFY_WITH_TIMEOUT(verticalLeg->terrainCollision(), TestTimeout::longMs());
+}
+
+void MissionControllerTest::_testTerrainProfileSeries()
+{
+    _initForFirmwareType(MAV_AUTOPILOT_ARDUPILOTMEGA);
+
+    TerrainProfile profile;
+    profile.setVisibleWidth(500);
+    profile.setMissionController(_missionController);
+    profile.componentComplete();
+    QLineSeries terrain, flight, missing, collision;
+    const auto updateSeries = [&] {
+        profile.setHeight(profile.height() + 1);  // Recalculates the altitude range at once
+        profile.updateSeries(&terrain, &flight, &missing, &collision);
+    };
+
+    // Three waypoints over a terrain that is flat and known
+    const QGeoCoordinate home = TerrainTest::flat10Region().center();
+    QList<SimpleMissionItem*> items;
+    for (int i = 1; i <= 3; i++) {
+        auto* const item = qobject_cast<SimpleMissionItem*>(_missionController->insertSimpleMissionItem(home.atDistanceAndAzimuth(100 * i, 0), i));
+        QVERIFY(item);
+        item->setAltitudeFrame(QGroundControlQmlGlobal::AltitudeFrameAbsolute);
+        item->altitude()->setRawValue(40.0 + (10.0 * i));
+        items.append(item);
+    }
+    const QmlObjectListModel* const segments = _missionController->simpleFlightPathSegments();
+    QCOMPARE_TRUE_WAIT(segments->count(), 2, TestTimeout::mediumMs());
+    const QList<FlightPathSegment*> legs = {segments->value<FlightPathSegment*>(0), segments->value<FlightPathSegment*>(1)};
+    for (const FlightPathSegment* const leg : legs) {
+        QTRY_VERIFY_WITH_TIMEOUT(!leg->amslTerrainHeights().isEmpty(), TestTimeout::longMs());
+    }
+    updateSeries();
+    QCOMPARE(terrain.count(), legs[0]->amslTerrainHeights().count() + legs[1]->amslTerrainHeights().count());
+    QCOMPARE(terrain.points().first().y(), UnitTestTerrainData::Flat10Region::amslElevation);
+    QCOMPARE(flight.count(), 4);
+    QCOMPARE(flight.points().first().y(), 50.0);
+    QCOMPARE(flight.points().last().y(), 70.0);
+    QCOMPARE(missing.count(), 0);
+    QCOMPARE(collision.count(), 0);
+
+    // A leg that descends into the terrain is drawn from its first point
+    items[2]->altitude()->setRawValue(5.0);
+    QTRY_VERIFY_WITH_TIMEOUT(legs[1]->terrainCollision(), TestTimeout::longMs());
+    updateSeries();
+    QCOMPARE(collision.points(), flight.points().sliced(2));
+
+    // A leg with no terrain data: a line at the lowest altitude, and a gap that ends the terrain line
+    QVERIFY(legs[1]->setProperty("amslTerrainHeights", QVariantList()));
+    updateSeries();
+    QCOMPARE(missing.count(), 2);
+    QCOMPARE(missing.points().first().y(), profile.property("minAMSLAlt").toDouble());
+    QCOMPARE(terrain.count(), legs[0]->amslTerrainHeights().count() + 1);
+    QVERIFY(qIsNaN(terrain.points().last().y()));
+
+    // No altitude is known at all: nothing can be drawn, so no line may start with a NaN point
+    QVERIFY(legs[0]->setProperty("amslTerrainHeights", QVariantList()));
+    for (SimpleMissionItem* const item : items) {
+        item->altitude()->setRawValue(qQNaN());
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(qIsNaN(_missionController->minAMSLAltitude()), TestTimeout::mediumMs());
+    updateSeries();
+    QVERIFY(qIsNaN(profile.property("minAMSLAlt").toDouble()));
+    for (const QLineSeries* const series : {&terrain, &flight, &missing, &collision}) {
+        QCOMPARE(series->count(), 0);
+    }
 }
 
 void MissionControllerTest::_testSplitSegmentTracksSegmentRebuild_data()

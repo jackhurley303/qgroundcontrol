@@ -76,7 +76,7 @@ GeoMapItem {
 
     // Matches MissionItemIndexLabel.qml's existing convention: current item
     // is "green", everything else is the plain map indicator color
-    readonly property color _markerColor: root._isCurrentItem ? "green" : qgcPal.mapIndicator
+    readonly property color _markerColor: root._isCurrentItem ? "green" : (qgcPal ? qgcPal.mapIndicator : "transparent")
 
     // MissionItemIndexLabel also grows the indicator for the current item
     // (small: !checked) and for a group; mirrored here for both the 2D dot and 3D sphere
@@ -126,8 +126,8 @@ GeoMapItem {
             }
 
             GeoMapDropLine {
-                dropLength: dropShadow.dropLength
-                lineScale: dropShadow.dropLineScale
+                dropLength: dropShadow ? dropShadow.dropLength : 0
+                lineScale: dropShadow ? dropShadow.dropLineScale : 0
                 lineColor: root._markerColor
             }
         }

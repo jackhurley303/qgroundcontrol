@@ -20,8 +20,9 @@ Rectangle {
     property real _altRange:                _maxAMSLAltitude - _minAMSLAltitude
     property real _indicatorSpacing:        5
     property real _minAMSLAltitude:         isNaN(terrainProfile.minAMSLAlt) ? 0 : terrainProfile.minAMSLAlt
-    property real _maxAMSLAltitude:         isNaN(terrainProfile.maxAMSLAlt) ? 100 : terrainProfile.maxAMSLAlt
-    property real _missionTotalDistance:    isNaN(missionController.missionTotalDistance) ? 100 : missionController.missionTotalDistance
+    // QtGraphs divides by the span of an axis, so a mission with no length, or with a single altitude, needs a span too
+    property real _maxAMSLAltitude:         isNaN(terrainProfile.maxAMSLAlt) ? _minAMSLAltitude + 100 : Math.max(terrainProfile.maxAMSLAlt, _minAMSLAltitude + 1)
+    property real _missionTotalDistance:    missionController.missionTotalDistance > 0 ? missionController.missionTotalDistance : 100
     property var  _unitsConversion:         QGroundControl.unitsConversion
 
     QGCPalette { id: qgcPal }

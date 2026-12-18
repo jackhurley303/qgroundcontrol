@@ -54,23 +54,26 @@ Item {
             model: proximityValues.rgRotationValues.length
 
             QGCLabel{
+                readonly property real _distance: proximityValues.rgRotationValues[index]   // NaN while the sensor has no reading
+                readonly property real _offset:   isNaN(_distance) ? 0 : _distance * _ratio
+
                 x:                      (_sectorViewEllipsoid.width / 2) - (width / 2)
                 y:                      (_sectorViewEllipsoid.height / 2) - (height / 2)
                 text:                   proximityValues.rgRotationValueStrings[index]
                 font.bold:              true
-                visible:                !isNaN(proximityValues.rgRotationValues[index])
+                visible:                !isNaN(_distance)
 
                 transform: Translate {
-                    x: Math.cos(-Math.PI/2 + Math.PI/4 * index) * (proximityValues.rgRotationValues[index] * _ratio)
-                    y: Math.sin(-Math.PI/2 + Math.PI/4 * index) * (proximityValues.rgRotationValues[index] * _ratio)
+                    x: Math.cos(-Math.PI/2 + Math.PI/4 * index) * _offset
+                    y: Math.sin(-Math.PI/2 + Math.PI/4 * index) * _offset
                 }
             }
         }
         transform: Scale {
             origin.x:       _sectorViewEllipsoid.width / 2
             origin.y:       _sectorViewEllipsoid.height / 2
-            xScale:         _root.width  / _minlength
-            yScale:         _root.height / _minlength
+            xScale:         _minlength > 0 ? _root.width  / _minlength : 1
+            yScale:         _minlength > 0 ? _root.height / _minlength : 1
         }
     }
 

@@ -28,6 +28,7 @@ private slots:
     void _testSplineWaypointStraightWhenNotFlownAsSpline();
     void _testSplineFollowsLoadedPlanVehicleType();
     void _testSplineTerrainProfile();
+    void _testTerrainProfileSeries();
     void _testSplineAfterTakeoffStaysLevel();
     void _testSplineFromHomeStartsAtTakeoffAltitude();
     void _testLegFromHomeStartsAtTakeoffAltitude_data();

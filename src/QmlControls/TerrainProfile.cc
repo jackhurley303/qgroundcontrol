@@ -1,5 +1,7 @@
 #include "TerrainProfile.h"
 
+#include <algorithm>
+
 #include "ComplexMissionItem.h"
 #include "FlightPathSegment.h"
 #include "MissionController.h"
@@ -192,6 +194,12 @@ void TerrainProfile::updateSeries(QXYSeries* terrainSeries, QXYSeries* flightSer
 
             currentDistance += segment->totalDistance();
         }
+    }
+
+    // A NaN point makes a gap in a line. A line cannot start with one: QtGraphs takes the first point as it is.
+    for (QList<QPointF>* const points : {&terrainPoints, &flightPoints, &missingPoints, &collisionPoints}) {
+        const auto firstDrawable = std::find_if(points->cbegin(), points->cend(), [](const QPointF& point) { return qIsFinite(point.x()) && qIsFinite(point.y()); });
+        points->erase(points->cbegin(), firstDrawable);
     }
 
     // Using clear/append instead of replace works around bugs in QtGraphs where you end up with parts of old series data showing.

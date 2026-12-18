@@ -1023,6 +1023,44 @@ UI_TEST_TIME_LIMITS = PRSpec(
     ),
 )
 
+# Routing rule 1, a sibling like the ones above. QtGraphs divides by the span of an axis, and the PID tuning and
+# terrain charts could set an axis whose min equals its max. The terrain chart could also start a line with a NaN
+# point, which QtGraphs takes as it is. Both gave QPainterPath a coordinate that is not finite. A Debug Qt on
+# Windows warns about it, and the UI tests then fail.
+GRAPH_COORDINATES = PRSpec(
+    branch="upstream-pr-graph-coordinates",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(QmlControls): give QtGraphs charts only finite coordinates",
+    include_paths=(
+        "src/PlanView/TerrainStatus.qml",
+        "src/QmlControls/PIDTuning.qml",
+        "src/QmlControls/TerrainProfile.cc",
+        "test/MissionManager/MissionControllerTest.cc",
+        "test/MissionManager/MissionControllerTest.h",
+    ),
+)
+
+# Routing rule 1, a sibling like the ones above. The radar over video moved the label of a sensor with no reading
+# by NaN, and scaled by 0/0 while the video had no size. A Debug Qt on Windows stops the process on either.
+VIDEO_RADAR_FINITE = PRSpec(
+    branch="upstream-pr-video-radar-finite",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(FlyView): keep the video radar transforms finite",
+    include_paths=("src/FlyView/ProximityRadarVideoView.qml",),
+)
+
+# Routing rule 1, a sibling like the ones above. A plan download can remove a waypoint marker while QML is still
+# creating it. Its bindings then read ids that are already null, and each read logs a TypeError.
+WAYPOINT_MARKER_REMOVAL = PRSpec(
+    branch="upstream-pr-waypoint-marker-removal",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(GeoMap): guard a waypoint marker removed while it is created",
+    include_paths=("src/GeoMap/GeoMapWaypointItem.qml",),
+)
+
 # Stock QGC gains a vehicle library (name, image, airframe, sensors, flight controller, notes),
 # one `.vehicle` JSON file per vehicle under a new `Vehicles` save folder — routing rule 1, a
 # stock-QGC capability with no plugin loaded. Builds up over several units
@@ -1198,6 +1236,9 @@ SPECS: dict[str, PRSpec] = {
     "link-and-cache-tests-windows": LINK_AND_CACHE_TESTS_WINDOWS,
     "ui-tests-item-ready": UI_TESTS_ITEM_READY,
     "ui-test-time-limits": UI_TEST_TIME_LIMITS,
+    "graph-coordinates": GRAPH_COORDINATES,
+    "video-radar-finite": VIDEO_RADAR_FINITE,
+    "waypoint-marker-removal": WAYPOINT_MARKER_REMOVAL,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 

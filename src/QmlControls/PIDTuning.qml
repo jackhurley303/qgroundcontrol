@@ -65,10 +65,11 @@ RowLayout {
         for (var i = 0; i < chart.seriesList.length; ++i) {
             chart.seriesList[i].clear()
         }
-        _xAxis.min = 0
+        // QtGraphs divides by the span of an axis, so min and max must differ
+        _xAxis.min = -chartDisplaySec
         _xAxis.max = 0
         _yAxis.min = 0
-        _yAxis.max = 0
+        _yAxis.max = _tickSeparation
         _msecs = 0
         _last_t = 0
     }
@@ -157,6 +158,9 @@ RowLayout {
                     }
                 }
             }
+            if (_yAxis.max <= _yAxis.min) {
+                _yAxis.max = (Math.floor(_yAxis.min / _tickSeparation) + 1) * _tickSeparation
+            }
 
             var t = new Date().getTime() // in ms
             if (_last_t > 0)
@@ -202,7 +206,7 @@ RowLayout {
 
             axisX: ValueAxis {
                 id:                     xAxis
-                min:                    0
+                min:                    -chartDisplaySec
                 max:                    0
                 labelFormat:            "%.1f"
                 titleText:              ScreenTools.isShortScreen ? "" : qsTr("sec")
@@ -235,7 +239,7 @@ RowLayout {
                 }
                 onWheel: (wheel) => {
                     if (wheel.angleDelta.y > 0)
-                        chartDisplaySec /= 1.2
+                        chartDisplaySec = Math.max(0.1, chartDisplaySec / 1.2)
                     else
                         chartDisplaySec *= 1.2
                     _xAxis.min = _xAxis.max - chartDisplaySec
