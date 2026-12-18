@@ -207,12 +207,12 @@ public:
 #ifdef QGC_CUSTOM_BUILD
     virtual QString stableVersionCheckFileUrl() const { return QString(); }
 #else
-    virtual QString stableVersionCheckFileUrl() const { return QStringLiteral("https://s3-us-west-2.amazonaws.com/qgroundcontrol/latest/QGC.version.txt"); }
+    virtual QString stableVersionCheckFileUrl() const { return QStringLiteral("https://raw.githubusercontent.com/jackhurley303/qgroundcontrol/beta-channel/latest-version.txt"); }
 #endif
 
     /// Returns the full URL (including scheme) opened by the Update button and the new version dialog link.
     /// Custom builds must override to provide their own location.
-    virtual QString stableDownloadUrl() const { return QStringLiteral("https://qgroundcontrol.com"); }
+    virtual QString stableDownloadUrl() const { return QStringLiteral("https://github.com/jackhurley303/qgroundcontrol/releases"); }
 
     /// Returns the complex mission items to display in the Plan UI.
     /// Each entry in the list is a QVariantMap with keys:
