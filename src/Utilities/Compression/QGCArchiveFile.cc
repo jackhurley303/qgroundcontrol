@@ -4,6 +4,7 @@
 #include <archive_entry.h>
 
 #include "QGCLoggingCategory.h"
+#include "QGClibarchive.h"
 
 QGC_LOGGING_CATEGORY(QGCArchiveFileLog, "Utilities.QGCArchiveFile")
 
@@ -106,7 +107,7 @@ bool QGCArchiveFile::seekToEntry()
             captureFormatInfo();
         }
 
-        const QString currentEntry = QString::fromUtf8(archive_entry_pathname(entry));
+        const QString currentEntry = QGClibarchive::entryPathName(entry);
 
         if (currentEntry == _entryName) {
             _entryFound = true;

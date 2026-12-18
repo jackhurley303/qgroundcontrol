@@ -131,6 +131,11 @@ la_int64_t deviceSeekCallback(struct archive* a, void* clientData, la_int64_t of
 // Utility Functions
 // ============================================================================
 
+/// Get an entry's path as stored in the archive
+/// @param entry libarchive entry pointer (from archive_read_next_header)
+/// @return The path, or a null string when libarchive has no readable name for the entry
+QString entryPathName(struct archive_entry* entry);
+
 /// Convert libarchive entry to ArchiveEntry struct
 /// @param entry libarchive entry pointer (from archive_read_next_header)
 /// @return Populated ArchiveEntry with name, size, modified time, isDirectory, permissions

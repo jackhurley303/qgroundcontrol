@@ -52,6 +52,7 @@ private slots:
     void init() override;
 
     void _installGoodZipSucceeds_test();
+    void _installUnderNonEnglishPathSucceeds_test();
     void _installManifestlessZipRejected_test();
     void _installMalformedManifestRejected_test();
     void _installMissingFileRejected_test();

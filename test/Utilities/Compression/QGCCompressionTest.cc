@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <filesystem>
 #include <initializer_list>
 #include <vector>
 
@@ -9,6 +10,7 @@
 #include <QtCore/QBuffer>
 #include <QtCore/QCollator>
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QDataStream>
 #include <QtCore/QDir>
 #include <QtCore/QEventLoop>
 #include <QtCore/QFile>
@@ -16,6 +18,7 @@
 #include <QtCore/QLocale>
 #include <QtCore/QMutex>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QThread>
 #include <QtCore/QTimer>
 #include <QtCore/QWaitCondition>
@@ -23,6 +26,78 @@
 
 #include "QGCCompression.h"
 #include "QGCCompressionJob.h"
+
+namespace {
+
+struct ZipFixtureEntry
+{
+    QByteArray name;
+    QByteArray content;     // the target, for a symlink
+    bool utf8Flag = false;  // general purpose bit 11: the name and symlink target are UTF-8
+    bool isSymlink = false;
+};
+
+/// Writes a zip of stored entries. QGC only reads archives, so nothing in production can write one.
+bool writeZipFixture(const QString& path, const QList<ZipFixtureEntry>& entries)
+{
+    constexpr quint16 kVersionNeeded = 20;
+    constexpr quint16 kMadeByUnix = (3 << 8) | kVersionNeeded;
+    constexpr quint16 kUtf8Flag = 1 << 11;
+    constexpr quint16 kDosDate1980 = 0x0021;
+    constexpr quint32 kFileAttributes = 0100644u << 16;
+    constexpr quint32 kSymlinkAttributes = 0120777u << 16;
+
+    const auto crc32 = [](const QByteArray& data) {
+        quint32 crc = 0xFFFFFFFFu;
+        for (const char byte : data) {
+            crc ^= static_cast<quint8>(byte);
+            for (int bit = 0; bit < 8; ++bit) {
+                crc = (crc >> 1) ^ ((crc & 1u) ? 0xEDB88320u : 0u);
+            }
+        }
+        return ~crc;
+    };
+
+    QByteArray localFiles;
+    QByteArray centralDirectory;
+    QDataStream local(&localFiles, QIODevice::WriteOnly);
+    QDataStream central(&centralDirectory, QIODevice::WriteOnly);
+    local.setByteOrder(QDataStream::LittleEndian);
+    central.setByteOrder(QDataStream::LittleEndian);
+
+    for (const ZipFixtureEntry& entry : entries) {
+        const quint32 offset = static_cast<quint32>(localFiles.size());
+        const quint32 size = static_cast<quint32>(entry.content.size());
+
+        // Flags, method, time, date, CRC, sizes, name length, extra length: the same in both headers
+        const auto writeCommonFields = [&](QDataStream& out) {
+            out << kVersionNeeded << (entry.utf8Flag ? kUtf8Flag : quint16(0)) << quint16(0) << quint16(0) << kDosDate1980;
+            out << crc32(entry.content) << size << size << static_cast<quint16>(entry.name.size()) << quint16(0);
+        };
+
+        local << quint32(0x04034b50);
+        writeCommonFields(local);
+        local.writeRawData(entry.name.constData(), entry.name.size());
+        local.writeRawData(entry.content.constData(), entry.content.size());
+
+        central << quint32(0x02014b50) << kMadeByUnix;
+        writeCommonFields(central);
+        central << quint16(0) << quint16(0) << quint16(0);  // comment length, disk number, internal attributes
+        central << (entry.isSymlink ? kSymlinkAttributes : kFileAttributes) << offset;
+        central.writeRawData(entry.name.constData(), entry.name.size());
+    }
+
+    const quint32 centralOffset = static_cast<quint32>(localFiles.size());
+    const quint32 centralSize = static_cast<quint32>(centralDirectory.size());
+    const quint16 count = static_cast<quint16>(entries.size());
+    local.writeRawData(centralDirectory.constData(), centralDirectory.size());
+    local << quint32(0x06054b50) << quint16(0) << quint16(0) << count << count << centralSize << centralOffset << quint16(0);
+
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && (file.write(localFiles) == localFiles.size());
+}
+
+}  // namespace
 
 bool QGCCompressionTest::_compareFiles(const QString& file1, const QString& file2)
 {
@@ -1287,10 +1362,14 @@ void QGCCompressionTest::_testExtractArchiveToSymlinkedOutputPath()
     const QString realOutputDir = tempDir.path() + "/symlink_real_output";
     const QString symlinkOutputDir = tempDir.path() + "/symlink_alias_output";
     QVERIFY(QDir().mkpath(realOutputDir));
-    QFile::remove(symlinkOutputDir);
-    if (!QFile::link(realOutputDir, symlinkOutputDir)) {
-        QSKIP(qPrintable(QStringLiteral("Directory symlinks are not supported in this environment")));
+    // QFile::link() makes a .lnk shortcut on Windows, not a symlink
+    std::error_code linkError;
+    std::filesystem::create_directory_symlink(realOutputDir.toStdU16String(), symlinkOutputDir.toStdU16String(), linkError);
+    if (linkError) {
+        QSKIP(qPrintable(QStringLiteral("Cannot create a directory symlink: %1").arg(QString::fromLocal8Bit(linkError.message()))));
     }
+    // QTemporaryDir cannot remove a directory symlink on Windows
+    const auto removeLink = qScopeGuard([&]() { std::filesystem::remove(symlinkOutputDir.toStdU16String(), linkError); });
 
     QFileInfo symlinkInfo(symlinkOutputDir);
     QVERIFY(symlinkInfo.isSymLink());
@@ -1350,6 +1429,158 @@ void QGCCompressionTest::_testUnicodePaths()
     QVERIFY(QDir().mkpath(cyrillicDir));
     QVERIFY(QGCCompression::extractArchive(zipResource, cyrillicDir));
     QVERIFY(QFile::exists(cyrillicDir + "/manifest.json"));
+}
+
+void QGCCompressionTest::_testArchiveInUnicodePath()
+{
+    QTemporaryDir tempDir;
+    const QString archiveDir = tempDir.path() + QStringLiteral("/José_日本");
+    QVERIFY(QDir().mkpath(archiveDir));
+    const QString archivePath = archiveDir + QStringLiteral("/アーカイブ.zip");
+    QVERIFY(QFile::copy(QStringLiteral(":/unittest/manifest.json.zip"), archivePath));
+
+    QCOMPARE(QGCCompression::listArchive(archivePath), QStringList{QStringLiteral("manifest.json")});
+    QVERIFY(QGCCompression::extractFileData(archivePath, QStringLiteral("manifest.json")).contains("\"name\""));
+
+    const QString outputDir = archiveDir + QStringLiteral("/out");
+    QVERIFY(QGCCompression::extractArchive(archivePath, outputDir));
+    QVERIFY(QFile::exists(outputDir + QStringLiteral("/manifest.json")));
+}
+
+void QGCCompressionTest::_testArchiveEntryNames_data()
+{
+    QTest::addColumn<QByteArray>("storedName");
+    QTest::addColumn<bool>("utf8Flag");
+    QTest::addColumn<QString>("expectedName");  // empty: no one right answer, only the same name everywhere
+
+    QTest::newRow("ascii") << QByteArray("dir/plain.txt") << false << QStringLiteral("dir/plain.txt");
+    QTest::newRow("utf8, flagged") << QByteArray("日本/データ.txt") << true << QStringLiteral("日本/データ.txt");
+    QTest::newRow("latin1 range, flagged") << QByteArray("José/é.txt") << true << QStringLiteral("José/é.txt");
+    QTest::newRow("utf8, not flagged") << QByteArray("日本/データ.txt") << false << QStringLiteral("日本/データ.txt");
+    QTest::newRow("not utf8") << QByteArray("caf\xE9.txt") << false << QString();
+}
+
+void QGCCompressionTest::_testArchiveEntryNames()
+{
+    QFETCH(QByteArray, storedName);
+    QFETCH(bool, utf8Flag);
+    QFETCH(QString, expectedName);
+
+    QTemporaryDir tempDir;
+    const QByteArray content("payload");
+    const QString zipPath = tempDir.path() + "/names.zip";
+    QVERIFY(writeZipFixture(zipPath, {{.name = storedName, .content = content, .utf8Flag = utf8Flag}}));
+
+    const QStringList names = QGCCompression::listArchive(zipPath);
+    QCOMPARE(names.size(), 1);
+    const QString name = names.first();
+    if (!expectedName.isEmpty()) {
+        // libarchive decomposes names on macOS
+        QCOMPARE(name.normalized(QString::NormalizationForm_C), expectedName);
+    }
+
+    QVERIFY(QGCCompression::fileExists(zipPath, name));
+    QCOMPARE(QGCCompression::extractFileData(zipPath, name), content);
+
+    const auto readFile = [](const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+
+    const QString outputDir = tempDir.path() + "/out";
+    QVERIFY(QGCCompression::extractArchive(zipPath, outputDir));
+    QCOMPARE(readFile(outputDir + '/' + name), content);
+
+    const QString patternDir = tempDir.path() + "/pattern";
+    QStringList extracted;
+    // Off Windows the matcher sees the stored bytes, which a name that is not UTF-8 cannot give back
+    const QString pattern = expectedName.isEmpty() ? QStringLiteral("*") : name;
+    QVERIFY(QGCCompression::extractByPattern(zipPath, {pattern}, patternDir, &extracted));
+    QCOMPARE(extracted, names);
+    QCOMPARE(readFile(patternDir + '/' + name), content);
+}
+
+void QGCCompressionTest::_testUnicodeSymlinkTarget_data()
+{
+    QTest::addColumn<bool>("utf8Flag");
+
+    QTest::newRow("flagged") << true;
+    QTest::newRow("not flagged") << false;
+}
+
+void QGCCompressionTest::_testUnicodeSymlinkTarget()
+{
+    QFETCH(bool, utf8Flag);
+
+    QTemporaryDir tempDir;
+    std::error_code linkError;
+    std::filesystem::create_symlink("target", (tempDir.path() + "/probe").toStdU16String(), linkError);
+    if (linkError) {
+        QSKIP(qPrintable(QStringLiteral("Cannot create a symlink: %1").arg(QString::fromLocal8Bit(linkError.message()))));
+    }
+
+    const QByteArray target("データ.txt");
+    const QByteArray content("payload");
+    const QString zipPath = tempDir.path() + "/link.zip";
+    QVERIFY(writeZipFixture(zipPath, {{.name = target, .content = content, .utf8Flag = utf8Flag}, {.name = "link", .content = target, .utf8Flag = utf8Flag, .isSymlink = true}}));
+
+    const QString outputDir = tempDir.path() + "/out";
+    QVERIFY(QGCCompression::extractArchive(zipPath, outputDir));
+    QVERIFY(QFileInfo(outputDir + "/link").isSymLink());
+    QFile link(outputDir + "/link");
+    QVERIFY2(link.open(QIODevice::ReadOnly), qPrintable(link.errorString()));
+    QCOMPARE(link.readAll(), content);
+}
+
+void QGCCompressionTest::_testEscapingEntriesRejected_data()
+{
+    QTest::addColumn<QByteArray>("name");
+    QTest::addColumn<QByteArray>("linkTarget");  // empty: a regular file
+    QTest::addColumn<bool>("utf8Flag");
+    QTest::addColumn<QString>("warning");
+
+    const QString traversal = QStringLiteral("Skipping path traversal attempt");
+    QTest::newRow("ascii entry") << QByteArray("../escaped.txt") << QByteArray() << true << traversal;
+    QTest::newRow("unicode entry") << QByteArray("日本/../../脱出.txt") << QByteArray() << true << traversal;
+#ifdef Q_OS_WIN
+    QTest::newRow("unicode entry, backslashes") << QByteArray("日本\\..\\..\\脱出.txt") << QByteArray() << true << traversal;
+#endif
+
+    const QString escapingLink = QStringLiteral("Skipping symlink escaping output directory");
+    QTest::newRow("ascii symlink") << QByteArray("link") << QByteArray("../outside") << true << escapingLink;
+    QTest::newRow("unicode symlink") << QByteArray("link") << QByteArray("../日本") << true << escapingLink;
+    QTest::newRow("unicode symlink, not flagged") << QByteArray("link") << QByteArray("../日本") << false << escapingLink;
+    QTest::newRow("absolute unicode symlink") << QByteArray("link")
+#ifdef Q_OS_WIN
+                                              << QByteArray("C:/日本")
+#else
+                                              << QByteArray("/日本")
+#endif
+                                              << true << QStringLiteral("Skipping symlink with absolute target");
+}
+
+void QGCCompressionTest::_testEscapingEntriesRejected()
+{
+    QFETCH(QByteArray, name);
+    QFETCH(QByteArray, linkTarget);
+    QFETCH(bool, utf8Flag);
+    QFETCH(QString, warning);
+
+    QTemporaryDir tempDir;
+    const bool isSymlink = !linkTarget.isEmpty();
+    const QString zipPath = tempDir.path() + "/escape.zip";
+    QVERIFY(writeZipFixture(
+        zipPath,
+        {{.name = name, .content = isSymlink ? linkTarget : QByteArray("payload"), .utf8Flag = utf8Flag, .isSymlink = isSymlink}, {.name = "safe.txt", .content = "payload"}}));
+
+    expectLogMessage("Utilities.QGClibarchive", QtWarningMsg, QRegularExpression(warning));
+    const QString outputDir = tempDir.path() + "/out";
+    QVERIFY(QGCCompression::extractArchive(zipPath, outputDir));
+    verifyExpectedLogMessage();
+
+    const QDir::Filters everything = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System;
+    QCOMPARE(QDir(outputDir).entryList(everything), QStringList{QStringLiteral("safe.txt")});
+    QCOMPARE(QDir(tempDir.path()).entryList(everything, QDir::Name), (QStringList{QStringLiteral("escape.zip"), QStringLiteral("out")}));
 }
 
 // ============================================================================

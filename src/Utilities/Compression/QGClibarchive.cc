@@ -151,10 +151,30 @@ la_int64_t deviceSeekCallback(struct archive*, void* clientData, la_int64_t offs
 // Utility Functions
 // ============================================================================
 
+#ifdef Q_OS_WIN
+/// Decode a path that libarchive holds in narrow and wide form
+static QString decodeEntryPath(const char* narrow, const wchar_t* wide)
+{
+    // With no declared encoding, the narrow form holds the stored bytes, which are often UTF-8. With one, it is usually
+    // null or not UTF-8 when non-ASCII, so the wide form is right. Known limit: a declared name such as "Ã©.txt", whose
+    // narrow bytes happen to be valid UTF-8, is misread.
+    return (narrow && QUtf8StringView(narrow).isValidUtf8()) ? QString::fromUtf8(narrow) : QString::fromWCharArray(wide);
+}
+#endif
+
+QString entryPathName(struct archive_entry* entry)
+{
+#ifdef Q_OS_WIN
+    return decodeEntryPath(archive_entry_pathname(entry), archive_entry_pathname_w(entry));
+#else
+    return QString::fromUtf8(archive_entry_pathname(entry));
+#endif
+}
+
 ArchiveEntry toArchiveEntry(struct archive_entry* entry)
 {
     ArchiveEntry info;
-    info.name = QString::fromUtf8(archive_entry_pathname(entry));
+    info.name = entryPathName(entry);
     info.size = archive_entry_size(entry);
     info.isDirectory = (archive_entry_filetype(entry) == AE_IFDIR);
     info.permissions = static_cast<quint32>(archive_entry_perm(entry));
@@ -360,6 +380,16 @@ void trackAndCreateParentDirs(const QString& path, const QString& outputDir, QSe
     }
 }
 
+/// Get a symlink entry's target
+QString entrySymlinkTarget(struct archive_entry* entry)
+{
+#ifdef Q_OS_WIN
+    return QGClibarchive::decodeEntryPath(archive_entry_symlink(entry), archive_entry_symlink_w(entry));
+#else
+    return QString::fromUtf8(archive_entry_symlink(entry));
+#endif
+}
+
 /// Extract entries from an open archive to a directory
 /// @param a Archive reader (already opened with format support configured)
 /// @param outputDirectoryPath Directory to extract to (must exist)
@@ -407,8 +437,12 @@ bool extractArchiveEntries(struct archive* a, const QString& outputDirectoryPath
             formatLogged = true;
         }
 
-        const char* currentFile = archive_entry_pathname(entry);
-        QString entryName = QString::fromUtf8(currentFile);
+        const QString entryName = QGClibarchive::entryPathName(entry);
+        if (entryName.isNull()) {
+            qCWarning(QGClibarchiveLog) << "Archive entry has no readable name";
+            success = false;
+            break;
+        }
         QString outputPath = QGCFileHelper::joinPath(canonicalOutputDir, entryName);
 
         // Prevent path traversal attacks
@@ -416,7 +450,7 @@ bool extractArchiveEntries(struct archive* a, const QString& outputDirectoryPath
         QString canonicalOutput = outputInfo.absoluteFilePath();
 
         if (!canonicalOutput.startsWith(canonicalOutputDir + "/") && canonicalOutput != canonicalOutputDir) {
-            qCWarning(QGClibarchiveLog) << "Skipping path traversal attempt:" << currentFile;
+            qCWarning(QGClibarchiveLog) << "Skipping path traversal attempt:" << entryName;
             continue;
         }
 
@@ -429,14 +463,13 @@ bool extractArchiveEntries(struct archive* a, const QString& outputDirectoryPath
         // Security: validate symlink targets don't escape output directory
         const auto fileType = archive_entry_filetype(entry);
         if (fileType == AE_IFLNK) {
-            const char* symlinkTarget = archive_entry_symlink(entry);
-            if (symlinkTarget) {
-                QString target = QString::fromUtf8(symlinkTarget);
+            const QString target = entrySymlinkTarget(entry);
+            if (!target.isNull()) {
                 QString resolvedTarget;
 
                 if (QFileInfo(target).isAbsolute()) {
                     // Absolute symlink - reject outright
-                    qCWarning(QGClibarchiveLog) << "Skipping symlink with absolute target:" << currentFile << "->" << target;
+                    qCWarning(QGClibarchiveLog) << "Skipping symlink with absolute target:" << entryName << "->" << target;
                     continue;
                 } else {
                     // Relative symlink - resolve against entry's parent directory
@@ -446,9 +479,14 @@ bool extractArchiveEntries(struct archive* a, const QString& outputDirectoryPath
 
                 // Verify resolved target stays within output directory
                 if (!resolvedTarget.startsWith(canonicalOutputDir + "/") && resolvedTarget != canonicalOutputDir) {
-                    qCWarning(QGClibarchiveLog) << "Skipping symlink escaping output directory:" << currentFile << "->" << symlinkTarget;
+                    qCWarning(QGClibarchiveLog) << "Skipping symlink escaping output directory:" << entryName << "->" << target;
                     continue;
                 }
+
+#ifdef Q_OS_WIN
+                // Write the target that was checked, not libarchive's own decoding of it
+                archive_entry_copy_symlink_w(entry, target.toStdWString().c_str());
+#endif
             }
         }
 
@@ -461,7 +499,12 @@ bool extractArchiveEntries(struct archive* a, const QString& outputDirectoryPath
         }
         // Note: symlinks don't have meaningful permissions on most systems
 
+#ifdef Q_OS_WIN
+        // libarchive would decode a narrow path with the C locale or the code page, not as UTF-8
+        archive_entry_copy_pathname_w(entry, outputPath.toStdWString().c_str());
+#else
         archive_entry_set_pathname(entry, outputPath.toUtf8().constData());
+#endif
 
         // Create parent directories and track newly created ones
         trackAndCreateParentDirs(outputPath, canonicalOutputDir, existingDirs, createdDirs);
@@ -724,7 +767,13 @@ bool openArchiveForReading(struct archive* a, const QString& filePath, QByteArra
         }
     } else {
         // Stream directly from file (memory efficient)
-        if (archive_read_open_filename(a, filePath.toLocal8Bit().constData(), QGCFileHelper::optimalBufferSize(filePath)) != ARCHIVE_OK) {
+#ifdef Q_OS_WIN
+        // The code page cannot represent every path
+        const int result = archive_read_open_filename_w(a, filePath.toStdWString().c_str(), QGCFileHelper::optimalBufferSize(filePath));
+#else
+        const int result = archive_read_open_filename(a, filePath.toLocal8Bit().constData(), QGCFileHelper::optimalBufferSize(filePath));
+#endif
+        if (result != ARCHIVE_OK) {
             qCWarning(QGClibarchiveLog) << "Failed to open file:" << filePath << archive_error_string(a);
             return false;
         }
@@ -880,7 +929,7 @@ bool extractSingleFile(const QString& archivePath, const QString& fileName, cons
     struct archive_entry* entry;
 
     while (archive_read_next_header(reader.handle(), &entry) == ARCHIVE_OK) {
-        const QString entryName = QString::fromUtf8(archive_entry_pathname(entry));
+        const QString entryName = entryPathName(entry);
 
         if (entryName == fileName) {
             QGCFileHelper::ensureParentExists(outputPath);
@@ -909,7 +958,7 @@ QByteArray extractFileToMemory(const QString& archivePath, const QString& fileNa
     struct archive_entry* entry;
 
     while (archive_read_next_header(reader.handle(), &entry) == ARCHIVE_OK) {
-        const QString entryName = QString::fromUtf8(archive_entry_pathname(entry));
+        const QString entryName = entryPathName(entry);
 
         if (entryName == fileName) {
             QByteArray result = readArchiveToMemory(reader.handle(), archive_entry_size(entry));
@@ -946,7 +995,7 @@ bool extractMultipleFiles(const QString& archivePath, const QStringList& fileNam
     struct archive_entry* entry;
 
     while (archive_read_next_header(reader.handle(), &entry) == ARCHIVE_OK) {
-        const QString entryName = QString::fromUtf8(archive_entry_pathname(entry));
+        const QString entryName = entryPathName(entry);
 
         if (!targetFiles.contains(entryName)) {
             archive_read_data_skip(reader.handle());
@@ -996,7 +1045,12 @@ bool extractByPattern(const QString& archivePath, const QStringList& patterns, c
     }
 
     for (const QString& pattern : patterns) {
-        if (archive_match_include_pattern(match, pattern.toUtf8().constData()) != ARCHIVE_OK) {
+#ifdef Q_OS_WIN
+        const int result = archive_match_include_pattern_w(match, pattern.toStdWString().c_str());
+#else
+        const int result = archive_match_include_pattern(match, pattern.toUtf8().constData());
+#endif
+        if (result != ARCHIVE_OK) {
             qCWarning(QGClibarchiveLog) << "Invalid pattern:" << pattern;
             archive_match_free(match);
             return false;
@@ -1013,6 +1067,11 @@ bool extractByPattern(const QString& archivePath, const QStringList& patterns, c
     int matchCount = 0;
 
     while (archive_read_next_header(reader.handle(), &entry) == ARCHIVE_OK) {
+        const QString entryName = entryPathName(entry);
+#ifdef Q_OS_WIN
+        // The matcher compares the wide name, which differs from entryName for a UTF-8 name that is not flagged as UTF-8
+        archive_entry_copy_pathname_w(entry, entryName.toStdWString().c_str());
+#endif
         if (archive_match_excluded(match, entry)) {
             archive_read_data_skip(reader.handle());
             continue;
@@ -1023,7 +1082,6 @@ bool extractByPattern(const QString& archivePath, const QStringList& patterns, c
             continue;
         }
 
-        const QString entryName = QString::fromUtf8(archive_entry_pathname(entry));
         const QString outputPath = QGCFileHelper::joinPath(outputDirectoryPath, entryName);
 
         QGCFileHelper::ensureParentExists(outputPath);
@@ -1071,7 +1129,7 @@ bool validateArchive(const QString& archivePath)
         }
 
         if (size < 0) {
-            qCWarning(QGClibarchiveLog) << "Validation failed for entry:" << archive_entry_pathname(entry) << archive_error_string(reader.handle());
+            qCWarning(QGClibarchiveLog) << "Validation failed for entry:" << entryPathName(entry) << archive_error_string(reader.handle());
             return false;
         }
     }
@@ -1092,7 +1150,7 @@ bool fileExistsInArchive(const QString& archivePath, const QString& fileName)
 
     struct archive_entry* entry;
     while (archive_read_next_header(reader.handle(), &entry) == ARCHIVE_OK) {
-        if (QString::fromUtf8(archive_entry_pathname(entry)) == fileName) {
+        if (entryPathName(entry) == fileName) {
             return true;
         }
         archive_read_data_skip(reader.handle());
@@ -1111,7 +1169,7 @@ QStringList listArchiveEntries(const QString& archivePath)
     QStringList entries;
     struct archive_entry* entry;
     while (archive_read_next_header(reader.handle(), &entry) == ARCHIVE_OK) {
-        entries.append(QString::fromUtf8(archive_entry_pathname(entry)));
+        entries.append(entryPathName(entry));
         archive_read_data_skip(reader.handle());
     }
 
@@ -1159,7 +1217,7 @@ ArchiveStats getArchiveStats(const QString& archivePath)
 
             if (size > stats.largestFileSize) {
                 stats.largestFileSize = size;
-                stats.largestFileName = QString::fromUtf8(archive_entry_pathname(entry));
+                stats.largestFileName = entryPathName(entry);
             }
         }
 
@@ -1342,7 +1400,7 @@ QByteArray extractFileDataFromDevice(QIODevice* device, const QString& fileName)
 
     struct archive_entry* entry;
     while (archive_read_next_header(reader.handle(), &entry) == ARCHIVE_OK) {
-        if (QString::fromUtf8(archive_entry_pathname(entry)) == fileName) {
+        if (entryPathName(entry) == fileName) {
             QByteArray result = readArchiveToMemory(reader.handle(), archive_entry_size(entry));
             if (!result.isEmpty()) {
                 qCDebug(QGClibarchiveLog) << "Extracted" << fileName << "from device:" << result.size() << "bytes";

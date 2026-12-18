@@ -822,6 +822,23 @@ MAP_VISUAL_LOADER = PRSpec(
     include_paths=("src/GeoMap/GeoMapMissionItems.qml",),
 )
 
+# Routing rule 1, a sibling like the four above. On Windows libarchive decodes a narrow path with the
+# C locale or the code page, so an archive did not open from, or unpack into, a folder whose name it
+# cannot represent. The plugin installer's test for the same fault is in PLUGIN_SDK's test/PluginSystem.
+COMPRESSION_PATHS = PRSpec(
+    branch="upstream-pr-compression-paths",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(Compression): handle non-English paths on Windows",
+    include_paths=(
+        "src/Utilities/Compression/QGCArchiveFile.cc",
+        "src/Utilities/Compression/QGClibarchive.cc",
+        "src/Utilities/Compression/QGClibarchive.h",
+        "test/Utilities/Compression/QGCCompressionTest.cc",
+        "test/Utilities/Compression/QGCCompressionTest.h",
+    ),
+)
+
 # Stock QGC gains a vehicle library (name, image, airframe, sensors, flight controller, notes),
 # one `.vehicle` JSON file per vehicle under a new `Vehicles` save folder — routing rule 1, a
 # stock-QGC capability with no plugin loaded. Builds up over several units
@@ -987,6 +1004,7 @@ SPECS: dict[str, PRSpec] = {
     "mocklink-bytessent": MOCKLINK_BYTESSENT,
     "flyview-test-position": FLYVIEW_TEST_POSITION,
     "map-visual-loader": MAP_VISUAL_LOADER,
+    "compression-paths": COMPRESSION_PATHS,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 

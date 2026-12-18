@@ -1,10 +1,12 @@
 #include "PluginInstallerTest.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QStandardPaths>
 
 #include "PluginInstaller.h"
@@ -300,6 +302,33 @@ void PluginInstallerTest::_installGoodZipSucceeds_test()
     QCOMPARE(result.pluginId, QStringLiteral("org.test.goodpkg"));
 
     const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath("org.test.goodpkg");
+    QVERIFY(QFile::exists(installedDir + QStringLiteral("/qgcplugin.json")));
+    QVERIFY(QFile::exists(installedDir + QStringLiteral("/qml/View.qml")));
+}
+
+void PluginInstallerTest::_installUnderNonEnglishPathSucceeds_test()
+{
+    // The application name is a folder in the plugins path, as a Windows user name is
+    const QString folderName = QStringLiteral("José_日本");
+    const QString originalName = QCoreApplication::applicationName();
+    const auto restoreName = qScopeGuard([&]() {
+        // The plugins folder's parent is this test's own app-data folder
+        QDir(QFileInfo(PluginInstaller::userPluginsDir()).absolutePath()).removeRecursively();
+        QCoreApplication::setApplicationName(originalName);
+    });
+    QCoreApplication::setApplicationName(folderName);
+    QVERIFY2(PluginInstaller::userPluginsDir().contains(folderName), qPrintable(PluginInstaller::userPluginsDir()));
+
+    QMap<QString, QByteArray> entries;
+    entries[QStringLiteral("qgcplugin.json")] = QJsonDocument(_validManifestJson(QStringLiteral("org.test.unicodepkg"))).toJson();
+    entries[QStringLiteral("qml/View.qml")] = QByteArrayLiteral("import QtQuick\nItem {}\n");
+    const QString zipPath = _writeZip(folderName + QStringLiteral(".qgcplugin"), entries);
+    QVERIFY(!zipPath.isEmpty());
+
+    const PluginInstallResult result = PluginInstaller::installFromFile(zipPath);
+    QVERIFY2(result.success, qPrintable(result.errorString));
+
+    const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath("org.test.unicodepkg");
     QVERIFY(QFile::exists(installedDir + QStringLiteral("/qgcplugin.json")));
     QVERIFY(QFile::exists(installedDir + QStringLiteral("/qml/View.qml")));
 }
