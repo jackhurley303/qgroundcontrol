@@ -855,6 +855,23 @@ FILE_HELPER_DRIVE_PATHS = PRSpec(
     ),
 )
 
+# Routing rule 1, a sibling like the ones above. The `.cmd` wrappers that Helpers.cmake writes held
+# `\r\n`, which `file(WRITE)` turns into `\r\r\n` on Windows, so the unchanged-content check never
+# matched and every configure rewrote them. Five CMake tests that need GCC or Clang now register only
+# for those compilers, and `test_git_sparse_checkout.cmake` redirects to a plain path on Windows, where
+# Git reads `file:///C:/...` as a POSIX path list.
+CMAKE_TESTS_WINDOWS = PRSpec(
+    branch="upstream-pr-cmake-tests-windows",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(CMake): make the CMake tests pass on Windows",
+    include_paths=(
+        "cmake/Helpers.cmake",
+        "cmake/tests/CMakeLists.txt",
+        "cmake/tests/test_git_sparse_checkout.cmake",
+    ),
+)
+
 # Stock QGC gains a vehicle library (name, image, airframe, sensors, flight controller, notes),
 # one `.vehicle` JSON file per vehicle under a new `Vehicles` save folder — routing rule 1, a
 # stock-QGC capability with no plugin loaded. Builds up over several units
@@ -1022,6 +1039,7 @@ SPECS: dict[str, PRSpec] = {
     "map-visual-loader": MAP_VISUAL_LOADER,
     "compression-paths": COMPRESSION_PATHS,
     "file-helper-drive-paths": FILE_HELPER_DRIVE_PATHS,
+    "cmake-tests-windows": CMAKE_TESTS_WINDOWS,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 

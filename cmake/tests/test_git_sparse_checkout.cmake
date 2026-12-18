@@ -19,9 +19,13 @@ set(CPM_SOURCE_CACHE "${_sandbox}/cache")
 
 # The module fetches from github.com; an isolated git configuration redirects that to the sandbox.
 qgc_test_isolate_git("${_sandbox}/home")
-# A Windows path has no leading slash to finish file:///.
-string(REGEX REPLACE "^([^/])" "/\\1" _sandbox_url_path "${_sandbox}")
-file(WRITE "${_sandbox}/home/.gitconfig" "[url \"file://${_sandbox_url_path}/github/\"]\n\tinsteadOf = https://github.com/\n")
+if(CMAKE_HOST_WIN32)
+    # Git for Windows reads the path in file:///C:/... as a POSIX path list, so redirect to the plain path.
+    set(_sandbox_url "${_sandbox}/github/")
+else()
+    set(_sandbox_url "file://${_sandbox}/github/")
+endif()
+file(WRITE "${_sandbox}/home/.gitconfig" "[url \"${_sandbox_url}\"]\n\tinsteadOf = https://github.com/\n")
 
 # Runs git in the origin repository with a fixed identity and no commit signing.
 function(_qgc_origin_git)
