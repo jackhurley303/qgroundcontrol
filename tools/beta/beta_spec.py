@@ -79,6 +79,14 @@ _DMG = "cmake/install/CreateMacDMG.cmake"
 _VERIFY_INSTALLER = "deploy/windows/verify-installer.ps1"
 _ANDROID_YML = ".github/workflows/android.yml"
 _ICON_DIR = "tools/beta/icons"
+_CORE_PLUGIN = "src/API/QGCCorePlugin.h"
+_VERSION_CHECK = "src/Utilities/QGCVersionCheck.cc"
+_VERSION_CHECK_TEST = "test/Utilities/QGCVersionCheckTest.cc"
+# The beta's one-line version file lives on its own branch; the download address is the releases page.
+BETA_VERSION_FILE_URL = (
+    "https://raw.githubusercontent.com/jackhurley303/qgroundcontrol/beta-channel/latest-version.txt"
+)
+BETA_DOWNLOAD_URL = "https://github.com/jackhurley303/qgroundcontrol/releases"
 # The beta's orange plate, in the Android adaptive icon background. `make_icons.py` derives the
 # same colour from the mainline purple; a test keeps the two equal.
 ICON_BACKGROUND_PURPLE = "#4B2C6D"
@@ -283,6 +291,88 @@ BETA_SPEC: tuple[Entry, ...] = (
         "src/Toolbar/SelectViewDropdown.qml",
         'text: qsTr("%1 Version").arg(QGroundControl.appName)',
         f'text: qsTr("{DISPLAY_NAME} @BETA_VERSION@")',
+    ),
+    # The update notice. A beta is a daily build, so `start()` loses its `QGC_DAILY_BUILD` guard.
+    # `QGC_STABLE_BUILD` stays off because it would rename the settings file.
+    _r(
+        "N1a",
+        "src/QGCApplication.cc",
+        "#ifndef QGC_DAILY_BUILD\n    QGCVersionCheck::instance()->start();\n#endif\n",
+        "    QGCVersionCheck::instance()->start();\n",
+    ),
+    _r(
+        "N1b",
+        _CORE_PLUGIN,
+        '"https://s3-us-west-2.amazonaws.com/qgroundcontrol/latest/QGC.version.txt"',
+        f'"{BETA_VERSION_FILE_URL}"',
+    ),
+    _r(
+        "N1c",
+        _CORE_PLUGIN,
+        'stableDownloadUrl() const { return QStringLiteral("https://qgroundcontrol.com"); }',
+        f'stableDownloadUrl() const {{ return QStringLiteral("{BETA_DOWNLOAD_URL}"); }}',
+    ),
+    # The parser reads `-beta.<N>` as a fourth number, so beta.3 is newer than beta.2.
+    _r(
+        "N1d",
+        _VERSION_CHECK,
+        r'QStringLiteral("^v(\\d+)\\.(\\d+)\\.(\\d+)")',
+        r'QStringLiteral("^v(\\d+)\\.(\\d+)\\.(\\d+)(?:-beta\\.(\\d+))?")',
+    ),
+    _r(
+        "N1e",
+        _VERSION_CHECK,
+        "    return QVersionNumber(match.captured(1).toInt(), match.captured(2).toInt(), match.captured(3).toInt());\n",
+        "    // A release sorts above its own betas: a bare version takes a fourth segment no beta number reaches.\n"
+        "    constexpr int kReleaseSegment = 0x7fffffff;\n"
+        "    const QString betaNumber = match.captured(4);\n"
+        "    return QVersionNumber({match.captured(1).toInt(), match.captured(2).toInt(), match.captured(3).toInt(),\n"
+        "                           betaNumber.isEmpty() ? kReleaseSegment : betaNumber.toInt()});\n",
+    ),
+    # The app's own version is the cut's version. `QGC_APP_VERSION_STR` stays the `git describe` text.
+    _r(
+        "N1f",
+        _VERSION_CHECK,
+        "QCoreApplication::applicationVersion()",
+        'QStringLiteral("v@BETA_VERSION@")',
+        count=2,
+    ),
+    _r(
+        "N1g",
+        _VERSION_CHECK,
+        "arg(QCoreApplication::applicationName(), url)",
+        f'arg(QStringLiteral("{DISPLAY_NAME}"), url)',
+    ),
+    # Beta rows for the existing tests. `FirmwarePlugin.cc` calls `shouldNotify` too, so the old rows stay.
+    _r(
+        "N1h",
+        _VERSION_CHECK_TEST,
+        'QTest::newRow("empty latest") << "v5.1.2" << "" << false;\n',
+        'QTest::newRow("empty latest") << "v5.1.2" << "" << false;\n'
+        '    QTest::newRow("beta newer") << "v5.2.0-beta.2" << "v5.2.0-beta.3" << true;\n'
+        '    QTest::newRow("beta numeric not lexical") << "v5.2.0-beta.9" << "v5.2.0-beta.10" << true;\n'
+        '    QTest::newRow("beta equal") << "v5.2.0-beta.2" << "v5.2.0-beta.2" << false;\n'
+        '    QTest::newRow("beta older") << "v5.2.0-beta.3" << "v5.2.0-beta.2" << false;\n'
+        '    QTest::newRow("beta then next patch") << "v5.2.0-beta.3" << "v5.2.1" << true;\n'
+        '    QTest::newRow("beta to its release") << "v5.2.0-beta.3" << "v5.2.0" << true;\n'
+        '    QTest::newRow("release to its beta") << "v5.2.0" << "v5.2.0-beta.3" << false;\n'
+        '    QTest::newRow("next beta to older release") << "v5.2.1-beta.1" << "v5.2.0" << false;\n'
+        '    QTest::newRow("release to next beta") << "v5.2.0" << "v5.2.1-beta.1" << true;\n'
+        '    QTest::newRow("beta unreadable file") << "v5.2.0-beta.2" << "<html>404</html>" << false;\n'
+        '    QTest::newRow("beta empty file") << "v5.2.0-beta.2" << "" << false;\n',
+    ),
+    _r(
+        "N1i",
+        _VERSION_CHECK_TEST,
+        'QTest::newRow("unparseable latest") << "junk" << "" << false;\n',
+        'QTest::newRow("unparseable latest") << "junk" << "" << false;\n'
+        '    QTest::newRow("beta never notified") << "v5.2.0-beta.3" << "" << true;\n'
+        '    QTest::newRow("beta newer than notified") << "v5.2.0-beta.3" << "v5.2.0-beta.2" << true;\n'
+        '    QTest::newRow("beta numeric not lexical") << "v5.2.0-beta.10" << "v5.2.0-beta.9" << true;\n'
+        '    QTest::newRow("release after notified beta") << "v5.2.0" << "v5.2.0-beta.3" << true;\n'
+        '    QTest::newRow("beta after notified release") << "v5.2.0-beta.3" << "v5.2.0" << false;\n'
+        '    QTest::newRow("beta already notified") << "v5.2.0-beta.3" << "v5.2.0-beta.3" << false;\n'
+        '    QTest::newRow("beta unreadable file") << "<html>404</html>" << "v5.2.0-beta.2" << false;\n',
     ),
     # Icons: the purple plate turns orange. Variants come from `tools/beta/make_icons.py`.
     Copy("C1", f"{_ICON_DIR}/WindowsQGC.ico", "deploy/windows/WindowsQGC.ico"),

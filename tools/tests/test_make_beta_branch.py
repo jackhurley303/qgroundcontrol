@@ -356,6 +356,7 @@ class TestBetaSpec:
         wanted |= {"M1a", "M1b", "M1c", "M2", "M3", "A1", "A2", "A3", "R1", "K1", "K2"}
         wanted |= {"W9", "W10", "W11", "W12"}
         wanted |= {"C1", "C2", "C3", "C4", "C5", "C6", "F1"}
+        wanted |= {"N1a", "N1b", "N1c", "N1d", "N1e", "N1f", "N1g", "N1h", "N1i"}
         assert wanted == {entry.id for entry in BETA_SPEC}
 
     def test_w5_states_its_count_of_nine(self):
@@ -407,6 +408,73 @@ class TestBetaSpec:
         assert b'text: qsTr("QGroundControl QDrive Beta 1.2.3-beta.1")' in after
         assert b"@BETA_VERSION@" not in after
         assert b"QGroundControl.qgcVersion" in after
+
+    def _apply_notice_entries(self, tmp_path: Path) -> dict[str, str]:
+        """Apply the update-notice entries (`N1*`) to the real files at HEAD; return the new texts."""
+        entries = [e for e in BETA_SPEC if isinstance(e, Replace) and e.id.startswith("N1")]
+        assert len(entries) == 9
+        for path in {e.path for e in entries}:
+            blob = subprocess.run(
+                ["git", "show", f"HEAD:{path}"], cwd=REPO_ROOT, capture_output=True, check=True
+            ).stdout
+            target = tmp_path / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
+        for entry in entries:
+            apply_entry(tmp_path, entry, VERSION)
+        return {e.path: (tmp_path / e.path).read_text() for e in entries}
+
+    def test_notice_leaves_no_guard_around_the_version_check_start(self, tmp_path: Path):
+        text = self._apply_notice_entries(tmp_path)["src/QGCApplication.cc"]
+        assert "QGCVersionCheck::instance()->start();" in text
+        start = text.index("QGCVersionCheck::instance()->start();")
+        before = text[:start].rstrip().splitlines()[-1]
+        after = text[start:].splitlines()[1]
+        assert not before.lstrip().startswith("#")
+        assert not after.lstrip().startswith("#")
+        # The other daily-build guard, which names the settings space, is untouched.
+        assert "#ifdef QGC_DAILY_BUILD" in text
+
+    def test_notice_points_at_the_beta_channel_and_releases(self, tmp_path: Path):
+        text = self._apply_notice_entries(tmp_path)["src/API/QGCCorePlugin.h"]
+        assert (
+            "https://raw.githubusercontent.com/jackhurley303/qgroundcontrol/beta-channel/latest-version.txt"
+            in text
+        )
+        assert (
+            'stableDownloadUrl() const { return QStringLiteral("https://github.com/jackhurley303/qgroundcontrol/releases"); }'
+            in text
+        )
+        assert "s3-us-west-2" not in text
+        assert "https://qgroundcontrol.com" not in text
+
+    def test_notice_uses_the_cut_version_and_the_beta_name(self, tmp_path: Path):
+        text = self._apply_notice_entries(tmp_path)["src/Utilities/QGCVersionCheck.cc"]
+        assert text.count('QStringLiteral("v1.2.3-beta.1")') == 2
+        assert "applicationVersion()" not in text
+        assert "applicationName()" not in text
+        assert 'arg(QStringLiteral("QGroundControl QDrive Beta"), url)' in text
+        assert "@BETA_VERSION@" not in text
+        assert r"(?:-beta\\.(\\d+))?" in text
+        assert "betaNumber.isEmpty() ? kReleaseSegment : betaNumber.toInt()" in text
+        assert "constexpr int kReleaseSegment = 0x7fffffff;" in text
+
+    def test_notice_adds_beta_rows_and_keeps_the_old_ones(self, tmp_path: Path):
+        text = self._apply_notice_entries(tmp_path)["test/Utilities/QGCVersionCheckTest.cc"]
+        for row in (
+            '"beta newer") << "v5.2.0-beta.2" << "v5.2.0-beta.3" << true',
+            '"beta numeric not lexical") << "v5.2.0-beta.9" << "v5.2.0-beta.10" << true',
+            '"beta equal") << "v5.2.0-beta.2" << "v5.2.0-beta.2" << false',
+            '"beta unreadable file") << "v5.2.0-beta.2" << "<html>404</html>" << false',
+            '"beta to its release") << "v5.2.0-beta.3" << "v5.2.0" << true',
+            '"release to its beta") << "v5.2.0" << "v5.2.0-beta.3" << false',
+            '"next beta to older release") << "v5.2.1-beta.1" << "v5.2.0" << false',
+            '"release after notified beta") << "v5.2.0" << "v5.2.0-beta.3" << true',
+            '"beta already notified") << "v5.2.0-beta.3" << "v5.2.0-beta.3" << false',
+        ):
+            assert row in text
+        assert '"numeric not lexical") << "v5.9.0" << "v5.10.0" << true' in text
+        assert '"corrupt setting") << "v5.2.0" << "junk" << true' in text
 
     def test_shortcuts_take_the_beta_name_and_keep_the_target(self, tmp_path: Path):
         paths = ("cmake/install/CPack/CreateCPackNSIS.cmake", "deploy/windows/verify-installer.ps1")
