@@ -284,9 +284,23 @@ bool hasSufficientDiskSpace(const QString& path, qint64 requiredBytes, double ma
 // URL/Path Utilities
 // ============================================================================
 
+namespace {
+
+// "C:/x" and "C:\x" parse as a URL with the one-letter scheme "c", which QUrl also lowercases
+bool isDriveLetterPath(const QString& path)
+{
+    if (path.size() < 3 || path.at(0).unicode() >= 128 || !path.at(0).isLetter() || path.at(1) != QLatin1Char(':')) {
+        return false;
+    }
+
+    return path.at(2) == QLatin1Char('/') || path.at(2) == QLatin1Char('\\');
+}
+
+}  // namespace
+
 QString toLocalPath(const QString& urlOrPath)
 {
-    if (urlOrPath.isEmpty()) {
+    if (urlOrPath.isEmpty() || isDriveLetterPath(urlOrPath)) {
         return urlOrPath;
     }
 
@@ -350,6 +364,11 @@ bool isLocalPath(const QString& urlOrPath)
 
     // Qt resource paths are "local" (accessible via QFile)
     if (isQtResource(urlOrPath)) {
+        return true;
+    }
+
+    // A drive path is local on every platform. "c:foo" has no separator, so it stays a URL scheme.
+    if (isDriveLetterPath(urlOrPath)) {
         return true;
     }
 

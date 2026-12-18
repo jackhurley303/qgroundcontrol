@@ -308,6 +308,9 @@ void QGCFileHelperTest::_testToLocalPathPlainPaths()
     QCOMPARE(QGCFileHelper::toLocalPath(""), QString(""));
     // Qt resource paths should pass through
     QCOMPARE(QGCFileHelper::toLocalPath(":/resource/path"), QString(":/resource/path"));
+    // Drive paths pass through unchanged, including the drive letter's case
+    QCOMPARE(QGCFileHelper::toLocalPath("C:/Users/test/file.zip"), QString("C:/Users/test/file.zip"));
+    QCOMPARE(QGCFileHelper::toLocalPath("C:\\Users\\test\\file.zip"), QString("C:\\Users\\test\\file.zip"));
 }
 
 void QGCFileHelperTest::_testToLocalPathFileUrls()
@@ -366,10 +369,22 @@ void QGCFileHelperTest::_testIsLocalPath()
     QVERIFY(QGCFileHelper::isLocalPath(":/resource/path"));
     QVERIFY(QGCFileHelper::isLocalPath("file:///path/to/file"));
     QVERIFY(QGCFileHelper::isLocalPath("qrc:/resource"));
+    // Drive paths are local on every platform
+    QVERIFY(QGCFileHelper::isLocalPath("C:/Users/test/file.zip"));
+    QVERIFY(QGCFileHelper::isLocalPath("c:/file.zip"));
+    QVERIFY(QGCFileHelper::isLocalPath("C:\\Users\\test\\file.zip"));
     // Empty path
     QVERIFY(!QGCFileHelper::isLocalPath(""));
+    // A one-letter scheme with no separator is not an absolute path
+    QVERIFY(!QGCFileHelper::isLocalPath("c:foo"));
+    QVERIFY(!QGCFileHelper::isLocalPath("C:"));
     // Network URLs (not local)
     QVERIFY(!QGCFileHelper::isLocalPath("http://example.com/file.txt"));
+    QVERIFY(!QGCFileHelper::isLocalPath("http:"));
+    QVERIFY(!QGCFileHelper::isLocalPath("ftp://example.com/file.txt"));
+    QVERIFY(!QGCFileHelper::isLocalPath("ftp:"));
+    QVERIFY(!QGCFileHelper::isLocalPath("mavlinkftp://vehicle/file.txt"));
+    QVERIFY(!QGCFileHelper::isLocalPath("mavlinkftp:"));
     QVERIFY(!QGCFileHelper::isLocalPath("https://example.com/file.txt"));
 }
 

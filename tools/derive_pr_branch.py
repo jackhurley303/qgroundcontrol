@@ -839,6 +839,22 @@ COMPRESSION_PATHS = PRSpec(
     ),
 )
 
+# Routing rule 1, a sibling like the ones above. `isLocalPath` rejected a Windows drive path such as
+# `C:/x`, because QUrl reads `C:` as a one-letter URL scheme, so QGCArchiveModel refused a local
+# archive on Windows. `toLocalPath` also passes a drive path through unchanged: QUrl lowercases the
+# scheme, which turned `C:/x` into `c:/x`.
+FILE_HELPER_DRIVE_PATHS = PRSpec(
+    branch="upstream-pr-file-helper-drive-paths",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(FileHelper): treat Windows drive paths as local",
+    include_paths=(
+        "src/Utilities/FileSystem/QGCFileHelper.cc",
+        "src/Utilities/FileSystem/QGCFileHelper.h",
+        "test/Utilities/FileSystem/QGCFileHelperTest.cc",
+    ),
+)
+
 # Stock QGC gains a vehicle library (name, image, airframe, sensors, flight controller, notes),
 # one `.vehicle` JSON file per vehicle under a new `Vehicles` save folder — routing rule 1, a
 # stock-QGC capability with no plugin loaded. Builds up over several units
@@ -1005,6 +1021,7 @@ SPECS: dict[str, PRSpec] = {
     "flyview-test-position": FLYVIEW_TEST_POSITION,
     "map-visual-loader": MAP_VISUAL_LOADER,
     "compression-paths": COMPRESSION_PATHS,
+    "file-helper-drive-paths": FILE_HELPER_DRIVE_PATHS,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 

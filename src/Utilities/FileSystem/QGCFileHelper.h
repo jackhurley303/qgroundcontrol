@@ -110,7 +110,7 @@ qint64 availableDiskSpace(const QString& path);
 // ============================================================================
 
 /// Convert URL or path string to local filesystem path
-/// Handles: file:// URLs, qrc:// URLs (-> :/), and plain paths
+/// Handles: file:// URLs, qrc:// URLs (-> :/), and plain paths, including drive paths
 /// @param urlOrPath URL string, QUrl, or filesystem path
 /// @return Local path string, or original string if not convertible
 QString toLocalPath(const QString& urlOrPath);
@@ -120,7 +120,7 @@ QString toLocalPath(const QUrl& url);
 
 /// Check if URL or path refers to a local file (not network resource)
 /// @param urlOrPath URL string or filesystem path
-/// @return true if local file or Qt resource
+/// @return true if local file, Qt resource, or Windows drive path (C:/ or C:\\, on every platform)
 bool isLocalPath(const QString& urlOrPath);
 
 /// Check if path is a Qt resource path (:/ or qrc://)
