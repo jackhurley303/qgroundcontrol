@@ -187,10 +187,10 @@ class TestMacosSignature:
         app = cr.MacosApp(**{**app.__dict__, "details": details})
         assert any("wrong team" in p for p in cr.check_macos_signature(app))
 
-    def test_empty_team_id_fails_naming_h3(self, monkeypatch: pytest.MonkeyPatch):
+    def test_empty_team_id_fails_naming_the_constant(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(cr, "MACOS_TEAM_ID", "")
         problems = cr.check_macos_signature(_macos_app())
-        assert len(problems) == 1 and "H3" in problems[0]
+        assert len(problems) == 1 and "MACOS_TEAM_ID" in problems[0]
 
     def test_the_shipped_team_constant_is_a_string(self):
         from beta import beta_spec

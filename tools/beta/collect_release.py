@@ -144,7 +144,7 @@ def check_macos_signature(app: MacosApp, team_id: str | None = None) -> list[str
         team_id = MACOS_TEAM_ID
     if not team_id:
         problems.append(
-            "no expected Team ID: MACOS_TEAM_ID in tools/beta/beta_spec.py is empty (H3 sets it)"
+            "no expected Team ID: MACOS_TEAM_ID in tools/beta/beta_spec.py is empty; set it to the Developer ID Team ID"
         )
     code, text = app.verify
     if code != 0:
