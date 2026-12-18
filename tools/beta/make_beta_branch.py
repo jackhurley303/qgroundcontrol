@@ -31,6 +31,10 @@ from common.file_traversal import find_repo_root
 from common.git import run_git
 
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+-beta\.\d+$")
+VERSION_TOKEN = b"@BETA_VERSION@"
+# The one path a run moves while it works: the QDrive plugin's own repo. The cut starts from a
+# commit in a temporary worktree, so this pointer never reaches it.
+IGNORED_DIRT = "plugins/qdrive"
 
 
 class BetaError(Exception):
@@ -45,8 +49,11 @@ def _inside(root: Path, entry_id: str, relative: str) -> Path:
     return target
 
 
-def apply_entry(root: Path, entry: Entry) -> str:
-    """Apply one entry to the tree at *root* and return a one-line report. Raise BetaError."""
+def apply_entry(root: Path, entry: Entry, version: str | None = None) -> str:
+    """Apply one entry to the tree at *root* and return a one-line report. Raise BetaError.
+
+    With *version*, each `@BETA_VERSION@` in a replacement's new text becomes that version.
+    """
     if isinstance(entry, Copy):
         src = _inside(root, entry.id, entry.src)
         dest = _inside(root, entry.id, entry.dest)
@@ -69,19 +76,27 @@ def apply_entry(root: Path, entry: Entry) -> str:
             f"{entry.id}: expected {entry.count} match(es) of the old text in {entry.path}, "
             f"found {found}"
         )
-    after = before.replace(entry.old, entry.new)
+    new = entry.new if version is None else entry.new.replace(VERSION_TOKEN, version.encode())
+    after = before.replace(entry.old, new)
     if after == before:
         raise BetaError(f"{entry.id}: {entry.path} did not change")
     path.write_bytes(after)
     return f"{entry.id}: {entry.path} ({entry.count} replacement{'s' * (entry.count != 1)})"
 
 
-def apply_spec(root: Path, spec: tuple[Entry, ...] = BETA_SPEC) -> list[str]:
-    """Apply every entry in order; return the report lines. Stop at the first failure."""
+def apply_spec(root: Path, *, version: str, spec: tuple[Entry, ...] = BETA_SPEC) -> list[str]:
+    """Apply every entry in order; return the report lines. Stop at the first failure.
+
+    A `@BETA_VERSION@` token left in any written file fails the cut.
+    """
     ids = [entry.id for entry in spec]
     if len(set(ids)) != len(ids):
         raise BetaError("BetaSpec has a repeated entry id")
-    return [apply_entry(root, entry) for entry in spec]
+    lines = [apply_entry(root, entry, version) for entry in spec]
+    for path in entry_paths(spec):
+        if VERSION_TOKEN in _inside(root, "token check", path).read_bytes():
+            raise BetaError(f"{path} still holds {VERSION_TOKEN.decode()} after the spec")
+    return lines
 
 
 def entry_paths(spec: tuple[Entry, ...]) -> list[str]:
@@ -95,6 +110,19 @@ def _git(repo: Path, *args: str) -> str:
     if result.returncode != 0:
         raise BetaError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout.strip()
+
+
+def _blocking_dirt(repo: Path) -> list[str]:
+    """Paths `git status` reports as changed or untracked, minus `plugins/qdrive`."""
+    result = run_git("status", "--porcelain", "-z", "--no-renames", "-uall", cwd=repo)
+    if result.returncode != 0:
+        raise BetaError(f"git status failed: {result.stderr.strip()}")
+    paths = [record[3:] for record in result.stdout.split("\0") if record]
+    return [
+        path
+        for path in paths
+        if (path.rstrip("/") != IGNORED_DIRT and not path.startswith(f"{IGNORED_DIRT}/"))
+    ]
 
 
 def cut(
@@ -114,8 +142,9 @@ def cut(
     if not VERSION_PATTERN.match(version):
         raise BetaError(f"version {version!r} is not <X.Y.Z>-beta.<N>")
     branch = f"beta/{version}"
-    if _git(repo, "status", "--porcelain"):
-        raise BetaError("the working tree is dirty; commit or stash first")
+    dirt = _blocking_dirt(repo)
+    if dirt:
+        raise BetaError(f"the working tree is dirty ({', '.join(dirt)}); commit or stash first")
     if (
         run_git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=repo).returncode
         == 0
@@ -131,7 +160,7 @@ def cut(
     try:
         _git(repo, "worktree", "add", "--detach", str(tree), base)
         try:
-            for line in apply_spec(tree, spec):
+            for line in apply_spec(tree, version=version, spec=spec):
                 out(f"  ok {line}")
             if check:
                 out(f"check passed: {len(spec)} entries apply to {base[:12]}")

@@ -3,6 +3,8 @@
 `make_beta_branch.py` applies these in order and makes one commit. Each entry is one file and
 one exact byte replacement, or one file copy. A fix for a wrong beta branch is a fix here.
 
+A replacement's new text may hold `@BETA_VERSION@`; the cut fills it with the version it cuts.
+
 Every replacement states how many times its old text must appear. Entries work on bytes, so a
 CRLF file keeps its line endings and an `old` that spans a line break must carry the `\\r\\n`.
 
@@ -274,6 +276,13 @@ BETA_SPEC: tuple[Entry, ...] = (
         "src/Utilities/Platform/Platform.cc",
         'QStringLiteral("%1 RunGuardKey").arg(QLatin1String(QGC_APP_NAME))',
         'QStringLiteral("%1 %2 RunGuardKey").arg(QLatin1String(QGC_ORG_NAME), QLatin1String(QGC_APP_NAME))',
+    ),
+    # The footer names the beta and its number. The `git describe` line under it stays.
+    _r(
+        "F1",
+        "src/Toolbar/SelectViewDropdown.qml",
+        'text: qsTr("%1 Version").arg(QGroundControl.appName)',
+        f'text: qsTr("{DISPLAY_NAME} @BETA_VERSION@")',
     ),
     # Icons: the purple plate turns orange. Variants come from `tools/beta/make_icons.py`.
     Copy("C1", f"{_ICON_DIR}/WindowsQGC.ico", "deploy/windows/WindowsQGC.ico"),
