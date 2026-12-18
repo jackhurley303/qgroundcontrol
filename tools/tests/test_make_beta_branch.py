@@ -113,7 +113,7 @@ class TestApplyEntry:
         (tmp_path / "f.txt").write_bytes(b"ab")
         spec = (Replace("D", "f.txt", b"a", b"x"), Replace("D", "f.txt", b"b", b"y"))
         with pytest.raises(BetaError, match="repeated"):
-            apply_spec(tmp_path, spec)
+            apply_spec(tmp_path, version=VERSION, spec=spec)
 
 
 class TestCut:
@@ -165,6 +165,61 @@ class TestCut:
         (repo / "new.txt").write_text("x\n")
         with pytest.raises(BetaError, match="dirty"):
             cut(repo, VERSION, "HEAD", check=False, spec=_spec(), out=_silent)
+
+    def test_untracked_plugins_qdrive_is_ignored(self, repo: Path):
+        (repo / "plugins" / "qdrive").mkdir(parents=True)
+        (repo / "plugins" / "qdrive" / "moved.txt").write_text("x\n")
+        cut(repo, VERSION, "HEAD", check=True, spec=_spec(), out=_silent)
+        sha = cut(repo, VERSION, "HEAD", check=False, spec=_spec(), out=_silent)
+        assert git(repo, "rev-parse", f"beta/{VERSION}") == sha
+
+    def test_dirty_tracked_plugins_qdrive_is_ignored(self, repo: Path):
+        commit_files(repo, {"plugins/qdrive/f.txt": "a\n"}, "plugin")
+        (repo / "plugins" / "qdrive" / "f.txt").write_text("b\n")
+        assert git(repo, "status", "--porcelain") == "M plugins/qdrive/f.txt"
+        cut(repo, VERSION, "HEAD", check=True, spec=_spec(), out=_silent)
+
+    def test_plugins_qdrive_dirt_plus_other_dirt_is_refused(self, repo: Path):
+        (repo / "plugins" / "qdrive").mkdir(parents=True)
+        (repo / "plugins" / "qdrive" / "moved.txt").write_text("x\n")
+        (repo / "a.txt").write_text("edited\n")
+        with pytest.raises(BetaError, match=r"dirty.*a\.txt"):
+            cut(repo, VERSION, "HEAD", check=True, spec=_spec(), out=_silent)
+
+    def test_path_that_only_starts_with_plugins_qdrive_is_refused(self, repo: Path):
+        (repo / "plugins" / "qdrive-other").mkdir(parents=True)
+        (repo / "plugins" / "qdrive-other" / "x.txt").write_text("x\n")
+        with pytest.raises(BetaError, match=r"dirty.*qdrive-other"):
+            cut(repo, VERSION, "HEAD", check=True, spec=_spec(), out=_silent)
+
+    def test_untracked_file_outside_plugins_qdrive_is_refused_beside_it(self, repo: Path):
+        (repo / "plugins" / "qdrive").mkdir(parents=True)
+        (repo / "plugins" / "qdrive" / "moved.txt").write_text("x\n")
+        (repo / "stray.txt").write_text("x\n")
+        with pytest.raises(BetaError, match=r"dirty.*stray\.txt"):
+            cut(repo, VERSION, "HEAD", check=False, spec=_spec(), out=_silent)
+
+    def test_version_token_is_filled_in_a_check_and_a_cut(self, repo: Path):
+        spec = (Replace("V1", "a.txt", b"alpha", b"alpha @BETA_VERSION@"),)
+        applied = []
+        cut(repo, VERSION, "HEAD", check=True, spec=spec, out=applied.append)
+        assert applied
+        cut(repo, VERSION, "HEAD", check=False, spec=spec, out=_silent)
+        shown = git(repo, "show", f"beta/{VERSION}:a.txt")
+        assert shown == f"alpha {VERSION}\nbeta"
+
+    def test_token_left_in_a_written_file_fails_the_cut(self, repo: Path):
+        # The token comes in through a Copy, which is never filled.
+        (repo / "tok.txt").write_text("@BETA_VERSION@\n")
+        git(repo, "add", "tok.txt")
+        git(repo, "commit", "-qm", "tok")
+        spec = (Copy("V2", "tok.txt", "out.txt"),)
+        with pytest.raises(BetaError, match=r"@BETA_VERSION@"):
+            cut(repo, VERSION, "HEAD", check=True, spec=spec, out=_silent)
+        with pytest.raises(BetaError, match=r"@BETA_VERSION@"):
+            cut(repo, VERSION, "HEAD", check=False, spec=spec, out=_silent)
+        assert git(repo, "branch", "--list", "beta/*") == ""
+        assert git(repo, "worktree", "list").count("\n") == 0
 
     def test_existing_branch_is_refused(self, repo: Path):
         git(repo, "branch", f"beta/{VERSION}")
@@ -300,7 +355,7 @@ class TestBetaSpec:
         wanted = {"I1", "I2", "I3", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"}
         wanted |= {"M1a", "M1b", "M1c", "M2", "M3", "A1", "A2", "A3", "R1", "K1", "K2"}
         wanted |= {"W9", "W10", "W11", "W12"}
-        wanted |= {"C1", "C2", "C3", "C4", "C5", "C6"}
+        wanted |= {"C1", "C2", "C3", "C4", "C5", "C6", "F1"}
         assert wanted == {entry.id for entry in BETA_SPEC}
 
     def test_w5_states_its_count_of_nine(self):
@@ -318,7 +373,7 @@ class TestBetaSpec:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(blob)
         _place_copy_sources(tmp_path)
-        lines = apply_spec(tmp_path)
+        lines = apply_spec(tmp_path, version=VERSION)
         assert len(lines) == len(BETA_SPEC)
 
     def test_verify_installer_keeps_crlf(self, tmp_path: Path):
@@ -333,10 +388,25 @@ class TestBetaSpec:
         target.write_bytes(blob)
         for entry in BETA_SPEC:
             if isinstance(entry, Replace) and entry.path == path:
-                apply_entry(tmp_path, entry)
+                apply_entry(tmp_path, entry, VERSION)
         after = target.read_bytes()
         assert after.count(b"\r\n") == blob.count(b"\r\n")
         assert after.count(b"\n") == after.count(b"\r\n")
+
+    def test_footer_entry_sets_the_beta_text_on_the_real_file(self, tmp_path: Path):
+        path = "src/Toolbar/SelectViewDropdown.qml"
+        blob = subprocess.run(
+            ["git", "show", f"HEAD:{path}"], cwd=REPO_ROOT, capture_output=True, check=True
+        ).stdout
+        target = tmp_path / path
+        target.parent.mkdir(parents=True)
+        target.write_bytes(blob)
+        entry = next(entry for entry in BETA_SPEC if entry.id == "F1")
+        apply_entry(tmp_path, entry, VERSION)
+        after = target.read_bytes()
+        assert b'text: qsTr("QGroundControl QDrive Beta 1.2.3-beta.1")' in after
+        assert b"@BETA_VERSION@" not in after
+        assert b"QGroundControl.qgcVersion" in after
 
     def test_shortcuts_take_the_beta_name_and_keep_the_target(self, tmp_path: Path):
         paths = ("cmake/install/CPack/CreateCPackNSIS.cmake", "deploy/windows/verify-installer.ps1")
@@ -349,7 +419,7 @@ class TestBetaSpec:
             target.write_bytes(blob)
         for entry in BETA_SPEC:
             if isinstance(entry, Replace) and entry.path in paths:
-                apply_entry(tmp_path, entry)
+                apply_entry(tmp_path, entry, VERSION)
         nsis = (tmp_path / paths[0]).read_bytes()
         verify = (tmp_path / paths[1]).read_bytes()
         assert b'\\@CMAKE_PROJECT_NAME@.lnk"' not in nsis
@@ -385,7 +455,7 @@ class TestBetaSpec:
         _place_copy_sources(tmp_path)
         for entry in BETA_SPEC:
             if (entry.dest if isinstance(entry, Copy) else entry.path) in icon_paths:
-                apply_entry(tmp_path, entry)
+                apply_entry(tmp_path, entry, VERSION)
         for path in icon_paths:
             assert (tmp_path / path).read_bytes() != mainline[path], path
 
