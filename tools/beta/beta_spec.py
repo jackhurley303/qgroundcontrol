@@ -22,6 +22,9 @@ ORG_DOMAIN = "jackhurley303.github.io"
 PACKAGE_NAME = "io.github.jackhurley303.qgroundcontrol.beta"
 # Windows install folder, registry key and display name; also the macOS bundle and volume name.
 DISPLAY_NAME = "QGroundControl QDrive Beta"
+# The Apple Team ID the beta's macOS app must be signed by. It is public: every signed app shows it.
+# Empty until H3 fills it in; `collect_release.py` refuses every macOS build while it is empty.
+MACOS_TEAM_ID = ""
 
 
 @dataclass(frozen=True)

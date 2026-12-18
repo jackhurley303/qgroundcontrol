@@ -20,6 +20,7 @@ from beta.beta_spec import PACKAGE_NAME
 VERSION = "5.2.0-beta.1"
 _REAL_RUN_INFO = cr.gh_run_info
 _REAL_DOWNLOAD = cr.gh_download
+_REAL_RUN = cr._run
 
 
 def _run_info(branch: str = f"beta/{VERSION}"):
@@ -55,6 +56,47 @@ def _badging(package: str = PACKAGE_NAME, version: str = "5.2.0") -> str:
     return f"package: name='{package}' versionCode='520' versionName='{version}' platformBuildVersionName='15'\n"
 
 
+TEAM = "ABCDE12345"
+
+
+def _macos_app(
+    *,
+    plist: bytes | None = None,
+    verify: tuple[int, str] = (0, ""),
+    adhoc: bool = False,
+    team: str = TEAM,
+    authority: str = "Developer ID Application: Example Org",
+    flags: str = "runtime",
+    entitlements: dict | None = None,
+    spctl: tuple[int, str] | None = None,
+    stapler: tuple[int, str] = (0, "The validate action worked!"),
+) -> cr.MacosApp:
+    """A signed, notarized, stapled app by default; each argument breaks one thing."""
+    if adhoc:
+        details = "CodeDirectory v=20400 flags=0x2(adhoc) hashes=1+3\nSignature=adhoc\nTeamIdentifier=not set\n"
+    else:
+        details = (
+            f"CodeDirectory v=20500 flags=0x10000({flags}) hashes=1+3\n"
+            f"Authority={authority} ({team})\nAuthority=Apple Root CA\nTeamIdentifier={team}\n"
+        )
+    if entitlements is None:
+        entitlements = {"com.apple.security.cs.disable-library-validation": True}
+    return cr.MacosApp(
+        plist=plist if plist is not None else _plist(),
+        verify=verify,
+        details=details,
+        entitlements=plistlib.dumps(entitlements) if entitlements else b"",
+        spctl=spctl
+        or (0, "accepted\nsource=Notarized Developer ID\norigin=Developer ID Application\n"),
+        stapler=stapler,
+    )
+
+
+@pytest.fixture(autouse=True)
+def _expected_team(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(cr, "MACOS_TEAM_ID", TEAM)
+
+
 _METAINFO = (
     '<component><releases><release version="5.2.0" date="2026-12-01"/></releases></component>'
 )
@@ -64,6 +106,237 @@ def _exe(name: str = PACKAGE_NAME, version: str = "5.2.0.0") -> bytes:
     """The bytes of a QGroundControl.exe: binary noise around the embedded manifest element."""
     manifest = f'<assemblyIdentity type="win32" name="{name}" version="{version}" processorArchitecture="*">'
     return b"MZ\x00\x00noise\x00" + manifest.encode() + b"\x00tail"
+
+
+class TestMacosSignature:
+    def test_signed_notarized_app_passes(self):
+        assert cr.check_macos_signature(_macos_app()) == []
+
+    def test_extra_entitlements_pass(self):
+        ent = {
+            "com.apple.security.cs.disable-library-validation": True,
+            "com.apple.security.personal-information.location": True,
+        }
+        assert cr.check_macos_signature(_macos_app(entitlements=ent)) == []
+
+    def test_ad_hoc_signature_fails(self):
+        problems = cr.check_macos_signature(_macos_app(adhoc=True))
+        assert any("ad-hoc" in p for p in problems)
+        assert not any("wrong team" in p for p in problems)
+
+    def test_other_team_fails(self):
+        problems = cr.check_macos_signature(_macos_app(team="ZZZZZ99999"))
+        assert [p for p in problems if "wrong team" in p and TEAM in p]
+        assert len(problems) == 1
+
+    def test_not_a_developer_id_authority_fails(self):
+        problems = cr.check_macos_signature(_macos_app(authority="Apple Development: Someone"))
+        assert any("Developer ID Application" in p for p in problems)
+
+    def test_no_runtime_flag_fails(self):
+        problems = cr.check_macos_signature(_macos_app(flags="library-validation"))
+        assert any("hardened runtime" in p for p in problems)
+
+    def test_no_entitlements_fails(self):
+        problems = cr.check_macos_signature(_macos_app(entitlements={}))
+        assert any("disable-library-validation" in p for p in problems)
+
+    def test_entitlement_false_or_other_key_fails(self):
+        for ent in (
+            {"com.apple.security.cs.disable-library-validation": False},
+            {"com.apple.security.personal-information.location": True},
+        ):
+            problems = cr.check_macos_signature(_macos_app(entitlements=ent))
+            assert any("disable-library-validation" in p for p in problems)
+
+    def test_garbage_entitlements_fail(self):
+        app = _macos_app()
+        app = cr.MacosApp(**{**app.__dict__, "entitlements": b"not a plist"})
+        assert any("disable-library-validation" in p for p in cr.check_macos_signature(app))
+
+    def test_not_notarized_fails(self):
+        problems = cr.check_macos_signature(
+            _macos_app(spctl=(3, "rejected\nsource=Unnotarized Developer ID\n"))
+        )
+        assert any("not notarized" in p for p in problems)
+
+    def test_not_stapled_fails(self):
+        problems = cr.check_macos_signature(
+            _macos_app(stapler=(65, "does not have a ticket stapled to it."))
+        )
+        assert any("not stapled" in p for p in problems)
+
+    def test_verify_failure_fails(self):
+        problems = cr.check_macos_signature(_macos_app(verify=(1, "a sealed resource is missing")))
+        assert any("--verify" in p for p in problems)
+
+    def test_multi_flag_runtime_passes(self):
+        assert cr.check_macos_signature(_macos_app(flags="library-validation,runtime")) == []
+
+    def test_spctl_zero_exit_without_notarized_source_fails(self):
+        problems = cr.check_macos_signature(
+            _macos_app(spctl=(0, "accepted\nsource=Developer ID\n"))
+        )
+        assert any("not notarized" in p for p in problems)
+
+    def test_details_without_team_identifier_fail(self):
+        app = _macos_app()
+        details = "\n".join(
+            line for line in app.details.splitlines() if not line.startswith("TeamIdentifier=")
+        )
+        app = cr.MacosApp(**{**app.__dict__, "details": details})
+        assert any("wrong team" in p for p in cr.check_macos_signature(app))
+
+    def test_empty_team_id_fails_naming_h3(self, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(cr, "MACOS_TEAM_ID", "")
+        problems = cr.check_macos_signature(_macos_app())
+        assert len(problems) == 1 and "H3" in problems[0]
+
+    def test_the_shipped_team_constant_is_a_string(self):
+        from beta import beta_spec
+
+        assert isinstance(beta_spec.MACOS_TEAM_ID, str)
+
+    def test_collect_refuses_an_unsigned_macos_build_and_copies_nothing(self, tmp_path: Path):
+        out = tmp_path / "out"
+        readers = _readers(macos=lambda _p: _macos_app(adhoc=True))
+        with pytest.raises(cr.CollectError, match="macos: ad-hoc"):
+            cr.collect(VERSION, ["1"], out, download=_fake_download(), readers=readers)
+        assert not out.exists()
+
+    def test_main_has_no_flag_that_skips_the_check(self):
+        with pytest.raises(SystemExit):
+            cr.main([VERSION, "1", "--skip-signing-check"])
+
+
+class TestMacosReader:
+    def _fake(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fail_in_codesign=False):
+        calls: list[list[str]] = []
+        mount = tmp_path / "mnt"
+        (mount / "Beta.app" / "Contents").mkdir(parents=True)
+        (mount / "Beta.app" / "Contents" / "Info.plist").write_bytes(_plist())
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setattr(cr.tempfile, "mkdtemp", lambda: str(mount))
+
+        def fake_run(cmd, **_kw):
+            calls.append(cmd)
+            if cmd[0] == "codesign" and fail_in_codesign:
+                raise OSError("codesign gone")
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=b"" if cmd[1] == "-d" else "", stderr=""
+            )
+
+        monkeypatch.setattr(cr, "_run", lambda cmd, timeout=None: calls.append(cmd) or "")
+        monkeypatch.setattr(cr.subprocess, "run", fake_run)
+        return calls
+
+    def test_reads_every_tool_and_detaches(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        calls = self._fake(monkeypatch, tmp_path)
+        app = cr.read_macos_app(Path("x.dmg"))
+        tools = [c[0] for c in calls]
+        assert tools[0] == "hdiutil" and tools[-1] == "hdiutil"
+        assert calls[-1][1] == "detach"
+        assert {"codesign", "spctl", "xcrun"} <= set(tools)
+        assert app.plist == _plist()
+
+    @pytest.mark.parametrize("names", [[], ["A.app", "B.app"]])
+    def test_a_dmg_without_exactly_one_app_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, names: list[str]
+    ):
+        calls = self._fake(monkeypatch, tmp_path)
+        import shutil
+
+        shutil.rmtree(tmp_path / "mnt" / "Beta.app")
+        for name in names:
+            (tmp_path / "mnt" / name).mkdir()
+        with pytest.raises(cr.CollectError, match=f"holds {len(names)} app bundles"):
+            cr.read_macos_app(Path("x.dmg"))
+        assert calls[-1][:2] == ["hdiutil", "detach"]
+
+    def test_a_failed_attach_still_tries_to_detach(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        calls = self._fake(monkeypatch, tmp_path)
+
+        def failing_run(cmd, timeout=None):
+            calls.append(cmd)
+            raise cr.CollectError("hdiutil attach failed (1)")
+
+        monkeypatch.setattr(cr, "_run", failing_run)
+        with pytest.raises(cr.CollectError, match="attach failed"):
+            cr.read_macos_app(Path("x.dmg"))
+        assert [c[:2] for c in calls].count(["hdiutil", "detach"]) >= 1
+
+    def test_an_attach_timeout_is_named_and_detaches(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        self._fake(monkeypatch, tmp_path)
+        monkeypatch.setattr(cr, "_run", _REAL_RUN)  # the real `_run` over a faked subprocess
+        seen: list[list[str]] = []
+
+        def run(cmd, **kw):
+            seen.append(cmd)
+            if cmd[1] == "attach":
+                raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        monkeypatch.setattr(cr.subprocess, "run", run)
+        with pytest.raises(cr.CollectError, match="hdiutil attach timed out after 120 seconds"):
+            cr.read_macos_app(Path("x.dmg"))
+        assert seen[-1][:2] == ["hdiutil", "detach"]
+
+    def test_a_failed_detach_warns_and_keeps_the_result(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+    ):
+        self._fake(monkeypatch, tmp_path)
+        real = cr.subprocess.run
+
+        def run(cmd, **kw):
+            if cmd[0] == "hdiutil":
+                return subprocess.CompletedProcess(cmd, 16, stdout=b"", stderr=b"busy")
+            return real(cmd, **kw)
+
+        monkeypatch.setattr(cr.subprocess, "run", run)
+        assert cr.read_macos_app(Path("x.dmg")).plist == _plist()
+        err = capsys.readouterr().err
+        assert "warning: hdiutil detach of" in err and str(tmp_path / "mnt") in err
+
+    def test_a_failing_detach_does_not_hide_the_result(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ):
+        self._fake(monkeypatch, tmp_path)
+        real = cr.subprocess.run
+
+        def run(cmd, **kw):
+            if cmd[0] == "hdiutil":
+                raise OSError("detach broke")
+            return real(cmd, **kw)
+
+        monkeypatch.setattr(cr.subprocess, "run", run)
+        monkeypatch.setattr(cr.os, "rmdir", lambda _p: (_ for _ in ()).throw(OSError("busy")))
+        assert cr.read_macos_app(Path("x.dmg")).plist == _plist()
+
+    def test_a_timeout_is_a_named_refusal(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        calls = self._fake(monkeypatch, tmp_path)
+        real = cr.subprocess.run
+
+        def run(cmd, **kw):
+            if cmd[0] == "spctl":
+                raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+            return real(cmd, **kw)
+
+        monkeypatch.setattr(cr.subprocess, "run", run)
+        assert any(
+            "spctl timed out" in p
+            for p in cr.check_artifact(cr.PLATFORMS[0], Path("x.dmg"), {"macos": cr.read_macos_app})
+        )
+        assert calls[-1][:2] == ["hdiutil", "detach"]
+
+    def test_detaches_when_a_tool_cannot_run(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+        calls = self._fake(monkeypatch, tmp_path, fail_in_codesign=True)
+        with pytest.raises(cr.CollectError, match="codesign"):
+            cr.read_macos_app(Path("x.dmg"))
+        assert calls[-1][:2] == ["hdiutil", "detach"]
 
 
 class TestPlist:
@@ -183,7 +456,7 @@ def _fake_download(skip: str | None = None, extra_apk: bool = False, split: bool
 
 def _readers(**overrides):
     readers = {
-        "macos": lambda _p: _plist(),
+        "macos": lambda _p: _macos_app(),
         "android": lambda _p: _badging(),
         "linux-x86_64": lambda _p: ([f"{PACKAGE_NAME}.desktop"], _METAINFO),
         "windows-x64": lambda _p: _exe(),
@@ -227,7 +500,7 @@ class TestCollect:
         assert not out.exists()
 
     def test_upstream_bundle_id_fails_naming_macos(self, tmp_path: Path):
-        readers = _readers(macos=lambda _p: _plist(bundle_id=UPSTREAM))
+        readers = _readers(macos=lambda _p: _macos_app(plist=_plist(bundle_id=UPSTREAM)))
         with pytest.raises(cr.CollectError, match="macos"):
             cr.collect(VERSION, ["1"], tmp_path / "out", download=_fake_download(), readers=readers)
 
@@ -490,7 +763,7 @@ class TestReadersNeedTheirTools:
             cr, "_run", lambda cmd: pytest.fail(f"hdiutil must not run off macOS: {cmd}")
         )
         with pytest.raises(cr.CollectError, match="hdiutil"):
-            cr.read_macos_plist(Path("x.dmg"))
+            cr.read_macos_app(Path("x.dmg"))
 
     def test_a_missing_tool_is_a_failed_check_naming_the_platform(self, tmp_path: Path):
         def reader(_p):

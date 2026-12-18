@@ -71,7 +71,7 @@ tools/
 ├── verify_plugin_out_of_tree.py # Build, test and lint a plugin against the packaged SDK
 ├── pyproject.toml, uv.lock  # Locked Python tooling groups
 ├── analyzers/               # analyze.py backends and QGC-specific analyzers
-├── beta/                    # Beta branch generator and release collector (BetaSpec, make_beta_branch.py, collect_release.py)
+├── beta/                    # Beta branch generator and release collector (BetaSpec, make_beta_branch.py, collect_release.py; the collector also refuses a macOS app that is unsigned, un-notarized or un-stapled)
 ├── ci/                      # GitHub Actions entrypoints, grouped by CI concern
 ├── coding-style/            # Code style examples
 ├── common/                  # Shared Python utilities
