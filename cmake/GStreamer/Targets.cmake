@@ -14,6 +14,24 @@ include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/Layout.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/PkgConfig.cmake")
 
+# _qgc_gst_drop_sdk_rpath(<target> <libraries_var>)
+# Removes the -Wl,-rpath, flags from the list in <libraries_var> and from <target>'s INTERFACE_LINK_OPTIONS. The macOS
+# SDK's gstreamer-1.0.pc bakes in an rpath to the SDK. A raw link flag comes ahead of every rpath CMake writes, which
+# would put the SDK's libraries ahead of Qt's (src/VideoManager/GStreamer/CMakeLists.txt).
+function(_qgc_gst_drop_sdk_rpath target libraries_var)
+    set(_list ${${libraries_var}})
+    list(FILTER _list EXCLUDE REGEX "^-Wl,-rpath,")
+    set(${libraries_var}
+        "${_list}"
+        PARENT_SCOPE
+    )
+    get_target_property(_options ${target} INTERFACE_LINK_OPTIONS)
+    if(_options)
+        list(FILTER _options EXCLUDE REGEX "^-Wl,-rpath,")
+        set_property(TARGET ${target} PROPERTY INTERFACE_LINK_OPTIONS "${_options}")
+    endif()
+endfunction()
+
 # _qgc_gst_pkg_target(<name> <module> [REQUIRED|QUIET])
 # Creates GStreamer::<name>, linking PkgConfig::PC_GStreamer_<name> from pkg-config <module>, when the module is found
 # in the SDK. Beside a Linux GStreamer_ROOT_DIR pkg-config also finds the system's modules: one of those is another
@@ -57,14 +75,7 @@ function(_qgc_gst_pkg_target name module)
         if(APPLE)
             # The macOS SDK's gstreamer-gl-1.0.pc names gstvulkan-1.0, which that SDK does not ship.
             list(FILTER _libraries EXCLUDE REGEX "^gstvulkan(-1\\.0)?$")
-            # Its gstreamer-1.0.pc also bakes in an rpath to the SDK. A raw link flag comes ahead of every rpath CMake
-            # writes, which would put the SDK's libraries ahead of Qt's (src/VideoManager/GStreamer/CMakeLists.txt).
-            list(FILTER _libraries EXCLUDE REGEX "^-Wl,-rpath,")
-            get_target_property(_options ${_imported} INTERFACE_LINK_OPTIONS)
-            if(_options)
-                list(FILTER _options EXCLUDE REGEX "^-Wl,-rpath,")
-                set_property(TARGET ${_imported} PROPERTY INTERFACE_LINK_OPTIONS "${_options}")
-            endif()
+            _qgc_gst_drop_sdk_rpath(${_imported} _libraries)
         elseif(ANDROID)
             # The SDK is static; whatever it needs from outside comes from the NDK, whose linker picks the variant
             # (libc.so, not the libc.a find_library may resolve).
