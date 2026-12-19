@@ -215,5 +215,6 @@ private:
     QHash<QString, QString> _mappedBinaries;         // Plugin binary path -> file fingerprint when first mapped
 
     friend class MavlinkLogTest;
+    friend class PluginCatalogManagerTest;
     friend class QGCPluginManagerTest;
 };

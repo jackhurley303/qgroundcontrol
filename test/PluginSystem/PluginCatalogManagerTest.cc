@@ -110,7 +110,7 @@ void PluginCatalogManagerTest::cleanup()
     TempDirectoryTest::cleanup();
 }
 
-QByteArray PluginCatalogManagerTest::_packageBytes(const QString& id, const QString& version, const QString& tier)
+QJsonObject PluginCatalogManagerTest::_manifestJson(const QString& id, const QString& version, const QString& tier)
 {
     QJsonObject json;
     json[QStringLiteral("id")] = id;
@@ -126,7 +126,12 @@ QByteArray PluginCatalogManagerTest::_packageBytes(const QString& id, const QStr
     hostVersion[QStringLiteral("min")] = QStringLiteral("5.0");
     json[QStringLiteral("hostVersion")] = hostVersion;
     json[QStringLiteral("contributes")] = QJsonObject();
-    return storedZipArchive({{QStringLiteral("qgcplugin.json"), QJsonDocument(json).toJson()}});
+    return json;
+}
+
+QByteArray PluginCatalogManagerTest::_packageBytes(const QString& id, const QString& version, const QString& tier)
+{
+    return storedZipArchive({{QStringLiteral("qgcplugin.json"), QJsonDocument(_manifestJson(id, version, tier)).toJson()}});
 }
 
 QString PluginCatalogManagerTest::_sha256Hex(const QByteArray& bytes)
@@ -134,9 +139,7 @@ QString PluginCatalogManagerTest::_sha256Hex(const QByteArray& bytes)
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-QJsonObject PluginCatalogManagerTest::_versionJson(const QString& version, const QString& packageKey,
-                                                   const QString& url, const QByteArray& packageBytes,
-                                                   const QString& tier)
+QJsonObject PluginCatalogManagerTest::_versionJson(const QString& version, const QString& packageKey, const QString& url, const QByteArray& packageBytes, const QString& tier)
 {
     QJsonObject package;
     package[QStringLiteral("url")] = url;
@@ -175,8 +178,7 @@ QJsonObject PluginCatalogManagerTest::_pluginJson(const QString& id, const QJson
 
 QStringList PluginCatalogManagerTest::_userPluginsEntries()
 {
-    return QDir(PluginInstaller::userPluginsDir())
-        .entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+    return QDir(PluginInstaller::userPluginsDir()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
 }
 
 QString PluginCatalogManagerTest::_writeFile(const QString& name, const QByteArray& bytes)
@@ -202,8 +204,7 @@ QString PluginCatalogManagerTest::_setCatalog(const QJsonArray& plugins, const Q
 bool PluginCatalogManagerTest::_fetch(PluginCatalogManager& catalog)
 {
     catalog.fetch();
-    return QTest::qWaitFor([&catalog]() { return catalog.fetchState() != PluginCatalogManager::FetchState::Fetching; },
-                           TestTimeout::mediumMs());
+    return QTest::qWaitFor([&catalog]() { return catalog.fetchState() != PluginCatalogManager::FetchState::Fetching; }, TestTimeout::mediumMs());
 }
 
 QString PluginCatalogManagerTest::_startInstall(PluginCatalogManager& catalog, const QString& id)
@@ -214,8 +215,7 @@ QString PluginCatalogManagerTest::_startInstall(PluginCatalogManager& catalog, c
     return catalog._installDir->path();
 }
 
-void PluginCatalogManagerTest::_verifyRefused(const QSignalSpy& spy, const QString& id, const QString& errorPattern,
-                                              const QString& stagingDir, const QStringList& pluginsBefore)
+void PluginCatalogManagerTest::_verifyRefused(const QSignalSpy& spy, const QString& id, const QString& errorPattern, const QString& stagingDir, const QStringList& pluginsBefore)
 {
     QCOMPARE(spy.count(), 1);
     const QList<QVariant> args = spy.first();
@@ -239,8 +239,7 @@ void PluginCatalogManagerTest::_emptyUrlTurnsCatalogOff_test()
 {
     const QByteArray zip = _packageBytes(QStringLiteral("org.test.catalog.off"), QStringLiteral("1.0.0"));
     const QString zipPath = _writeFile(QStringLiteral("off.qgcplugin"), zip);
-    (void) _setCatalog({_pluginJson(QStringLiteral("org.test.catalog.off"),
-                                    {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})});
+    (void) _setCatalog({_pluginJson(QStringLiteral("org.test.catalog.off"), {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})});
 
     QGCPluginManager pluginManager;
     PluginCatalogManager catalog(&pluginManager);
@@ -274,8 +273,7 @@ void PluginCatalogManagerTest::_fetchListsEntries_test()
     // Not a hostVersion range: a build with no tag has no host version and skips that check
     QJsonObject incompatible = _versionJson(QStringLiteral("3.0.0"), QStringLiteral("any"), zipPath, zip);
     incompatible[QStringLiteral("qmlApiVersion")] = QGCPluginQmlApiLevel + 1;
-    (void) _setCatalog(
-        {_pluginJson(id, {_versionJson(QStringLiteral("2.0.0"), QStringLiteral("any"), zipPath, zip), incompatible})});
+    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("2.0.0"), QStringLiteral("any"), zipPath, zip), incompatible})});
 
     QGCPluginManager pluginManager;
     PluginCatalogManager catalog(&pluginManager);
@@ -304,8 +302,7 @@ void PluginCatalogManagerTest::_unreachableUrlChangesNothing_test_data()
 
     QTest::newRow("missing local file") << QStringLiteral("missing/index.json") << QStringLiteral("Download error");
     // Port 1 on loopback refuses at once; nothing leaves the machine.
-    QTest::newRow("refused https") << QStringLiteral("https://127.0.0.1:1/index.json")
-                                   << QStringLiteral("Download error");
+    QTest::newRow("refused https") << QStringLiteral("https://127.0.0.1:1/index.json") << QStringLiteral("Download error");
 }
 
 void PluginCatalogManagerTest::_unreachableUrlChangesNothing_test()
@@ -346,8 +343,7 @@ void PluginCatalogManagerTest::_newerSchemaListsNothing_test()
     const QString id = QStringLiteral("org.test.catalog.schema");
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
     const QString zipPath = _writeFile(QStringLiteral("schema.qgcplugin"), zip);
-    const QJsonArray plugins = {
-        _pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})};
+    const QJsonArray plugins = {_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})};
     (void) _setCatalog(plugins);
 
     QGCPluginManager pluginManager;
@@ -371,13 +367,9 @@ void PluginCatalogManagerTest::_urlChangedDuringFetchFetchesAgain_test()
     const QString secondId = QStringLiteral("org.test.catalog.second");
     const QByteArray zip = _packageBytes(firstId, QStringLiteral("1.0.0"));
     const QString zipPath = _writeFile(QStringLiteral("first.qgcplugin"), zip);
-    (void) _setCatalog(
-        {_pluginJson(secondId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})},
-        QStringLiteral("second.json"));
+    (void) _setCatalog({_pluginJson(secondId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})}, QStringLiteral("second.json"));
     const QString secondUrl = catalogUrlFact()->rawValue().toString();
-    (void) _setCatalog(
-        {_pluginJson(firstId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})},
-        QStringLiteral("first.json"));
+    (void) _setCatalog({_pluginJson(firstId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})}, QStringLiteral("first.json"));
 
     QGCPluginManager pluginManager;
     PluginCatalogManager catalog(&pluginManager);
@@ -424,14 +416,113 @@ void PluginCatalogManagerTest::_sourcePolicy_test()
     QCOMPARE(PluginCatalogManager::_isAllowedSource(location, allowLocal), allowed);
 }
 
+void PluginCatalogManagerTest::_indexTextIsOneLine_test()
+{
+    const QString id = QStringLiteral("org.test.catalog.text");
+    const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
+    const QString zipPath = _writeFile(QStringLiteral("text.qgcplugin"), zip);
+    QJsonObject version = markVerified(_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip), QStringLiteral("any"));
+    version[QStringLiteral("released")] = QStringLiteral("2026-10-01\r\nlater");
+    version[QStringLiteral("notes")] = QStringLiteral("note 1\nnote 2");
+    QJsonObject packages = version.value(QStringLiteral("packages")).toObject();
+    QJsonObject package = packages.value(QStringLiteral("any")).toObject();
+    QJsonObject mark = package.value(QStringLiteral("verified")).toObject();
+    mark[QStringLiteral("reviewer")] = QStringLiteral("main\ntainer");
+    package[QStringLiteral("verified")] = mark;
+    packages[QStringLiteral("any")] = package;
+    version[QStringLiteral("packages")] = packages;
+
+    QJsonObject plugin = _pluginJson(id, {version});
+    plugin[QStringLiteral("name")] = QStringLiteral("Evil\nName");
+    plugin[QStringLiteral("author")] = QStringLiteral("<b>Mallory</b>\nVerified: maintainer reviewed this version.");
+    plugin[QStringLiteral("summary")] = QStringLiteral("one\r\ntwo");
+    plugin[QStringLiteral("license")] = QStringLiteral("MIT Apache");
+    plugin[QStringLiteral("homepage")] = QStringLiteral("https://example.com/\nhome");
+    plugin[QStringLiteral("repository")] = QStringLiteral("https://example.com/ repo");
+    plugin[QStringLiteral("description")] = QStringLiteral("line 1\nline 2");
+    (void) _setCatalog({plugin});
+
+    QGCPluginManager pluginManager;
+    PluginCatalogManager catalog(&pluginManager);
+    QVERIFY(_fetch(catalog));
+    const QVariantMap entry = entryFor(catalog, id);
+    QVERIFY(!entry.isEmpty());
+
+    // A line break in a one-line field becomes a space; markup is left for the label to show as text
+    QCOMPARE(entry.value(QStringLiteral("name")).toString(), QStringLiteral("Evil Name"));
+    QCOMPARE(entry.value(QStringLiteral("author")).toString(), QStringLiteral("<b>Mallory</b> Verified: maintainer reviewed this version."));
+    QCOMPARE(entry.value(QStringLiteral("summary")).toString(), QStringLiteral("one two"));
+    QCOMPARE(entry.value(QStringLiteral("license")).toString(), QStringLiteral("MIT Apache"));
+    QCOMPARE(entry.value(QStringLiteral("homepage")).toString(), QStringLiteral("https://example.com/ home"));
+    QCOMPARE(entry.value(QStringLiteral("repository")).toString(), QStringLiteral("https://example.com/ repo"));
+    QCOMPARE(entry.value(QStringLiteral("verifiedBy")).toString(), QStringLiteral("main tainer"));
+    QCOMPARE(entry.value(QStringLiteral("released")).toString(), QStringLiteral("2026-10-01 later"));
+
+    // Multi-line fields keep their lines
+    QCOMPARE(entry.value(QStringLiteral("description")).toString(), QStringLiteral("line 1\nline 2"));
+    QCOMPARE(entry.value(QStringLiteral("notes")).toString(), QStringLiteral("note 1\nnote 2"));
+}
+
+void PluginCatalogManagerTest::_imagePolicy_test_data()
+{
+    QTest::addColumn<QString>("location");
+    QTest::addColumn<QString>("fromLocalIndex");
+    QTest::addColumn<QString>("fromRemoteIndex");
+
+    const QString https = QStringLiteral("https://example.com/icon.png");
+    const QString path = QDir::temp().filePath(QStringLiteral("icon.png"));
+    const QString fileUrl = QUrl::fromLocalFile(path).toString();
+    const QString shareUrl = QStringLiteral("file://host/share/icon.png");
+
+    QTest::newRow("https") << https << https << https;
+    QTest::newRow("http") << QStringLiteral("http://example.com/icon.png") << QString() << QString();
+    QTest::newRow("absolute path") << path << fileUrl << QString();
+    QTest::newRow("file url") << fileUrl << fileUrl << QString();
+    QTest::newRow("file url with host") << shareUrl << shareUrl << QString();
+    QTest::newRow("relative path") << QStringLiteral("icon.png") << QString() << QString();
+}
+
+void PluginCatalogManagerTest::_imagePolicy_test()
+{
+    QFETCH(QString, location);
+    QFETCH(QString, fromLocalIndex);
+    QFETCH(QString, fromRemoteIndex);
+
+    const QString id = QStringLiteral("org.test.catalog.images");
+    const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
+    const QString zipPath = _writeFile(QStringLiteral("images.qgcplugin"), zip);
+    QJsonObject plugin = _pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)});
+    plugin[QStringLiteral("icon")] = location;
+    plugin[QStringLiteral("screenshots")] = QJsonArray{location};
+    (void) _setCatalog({plugin});
+
+    QGCPluginManager pluginManager;
+    PluginCatalogManager catalog(&pluginManager);
+    QVERIFY(_fetch(catalog));
+
+    const auto verifyImages = [&catalog, &id](const QString& expected) {
+        const QVariantMap entry = entryFor(catalog, id);
+        QCOMPARE(entry.value(QStringLiteral("icon")).toString(), expected);
+        QCOMPARE(entry.value(QStringLiteral("screenshots")).toStringList(), expected.isEmpty() ? QStringList() : QStringList{expected});
+    };
+    verifyImages(fromLocalIndex);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+
+    // The same index read from the network: no https server here, so mark the read as remote
+    catalog._catalogIsLocal = false;
+    catalog._rebuildEntries();
+    verifyImages(fromRemoteIndex);
+}
+
 void PluginCatalogManagerTest::_goodPackageInstalls_test()
 {
     const QString id = QStringLiteral("org.test.catalog.good");
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.2.0"));
     const QString zipUrl = QUrl::fromLocalFile(_writeFile(QStringLiteral("good.qgcplugin"), zip)).toString();
     // The package sits under this build's own platform key, which is what install() asks for
-    const QString indexPath = _setCatalog(
-        {_pluginJson(id, {_versionJson(QStringLiteral("1.2.0"), QGCPluginLoader::platformKey(), zipUrl, zip)})});
+    const QString indexPath = _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("1.2.0"), QGCPluginLoader::platformKey(), zipUrl, zip)})});
     catalogUrlFact()->setRawValue(QUrl::fromLocalFile(indexPath).toString());
 
     QGCPluginManager pluginManager;
@@ -470,8 +561,7 @@ void PluginCatalogManagerTest::_hashMismatchRefused_test()
     // Same size, so only the hash can tell the bytes apart
     QByteArray other = zip;
     other[other.size() - 1] = static_cast<char>(other.at(other.size() - 1) ^ 0x01);
-    (void) _setCatalog(
-        {_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, other)})});
+    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, other)})});
 
     QGCPluginManager pluginManager;
     PluginCatalogManager catalog(&pluginManager);
@@ -492,8 +582,7 @@ void PluginCatalogManagerTest::_missingPackageRefused_test()
 {
     const QString id = QStringLiteral("org.test.catalog.missing");
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
-    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"),
-                                                      tempPath(QStringLiteral("gone.qgcplugin")), zip)})});
+    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), tempPath(QStringLiteral("gone.qgcplugin")), zip)})});
 
     QGCPluginManager pluginManager;
     PluginCatalogManager catalog(&pluginManager);
@@ -520,14 +609,10 @@ void PluginCatalogManagerTest::_manifestMismatchRefused_test_data()
     QTest::addColumn<QString>("errorPattern");
 
     const QString id = QStringLiteral("org.test.catalog.entry");
-    QTest::newRow("id") << QStringLiteral("org.test.catalog.other") << QStringLiteral("1.0.0") << QStringLiteral("qml")
-                        << QStringLiteral("declares id org.test.catalog.other");
-    QTest::newRow("version") << id << QStringLiteral("1.0.1") << QStringLiteral("qml")
-                             << QStringLiteral("declares version 1.0.1");
-    QTest::newRow("trailing zero version")
-        << id << QStringLiteral("1.0") << QStringLiteral("qml") << QStringLiteral("declares version 1.0,");
-    QTest::newRow("tier") << id << QStringLiteral("1.0.0") << QStringLiteral("sdk")
-                          << QStringLiteral("declares tier sdk");
+    QTest::newRow("id") << QStringLiteral("org.test.catalog.other") << QStringLiteral("1.0.0") << QStringLiteral("qml") << QStringLiteral("declares id org.test.catalog.other");
+    QTest::newRow("version") << id << QStringLiteral("1.0.1") << QStringLiteral("qml") << QStringLiteral("declares version 1.0.1");
+    QTest::newRow("trailing zero version") << id << QStringLiteral("1.0") << QStringLiteral("qml") << QStringLiteral("declares version 1.0,");
+    QTest::newRow("tier") << id << QStringLiteral("1.0.0") << QStringLiteral("sdk") << QStringLiteral("declares tier sdk");
 }
 
 void PluginCatalogManagerTest::_manifestMismatchRefused_test()
@@ -595,8 +680,8 @@ void PluginCatalogManagerTest::_updateIsStaged_test()
     const QByteArray v2 = _packageBytes(id, QStringLiteral("2.0.0"));
     const QString v1Path = _writeFile(QStringLiteral("update-v1.qgcplugin"), v1);
     const QString v2Path = _writeFile(QStringLiteral("update-v2.qgcplugin"), v2);
-    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), v1Path, v1),
-                                         _versionJson(QStringLiteral("2.0.0"), QStringLiteral("any"), v2Path, v2)})});
+    (void) _setCatalog(
+        {_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), v1Path, v1), _versionJson(QStringLiteral("2.0.0"), QStringLiteral("any"), v2Path, v2)})});
 
     QGCPluginManager pluginManager;
     QCOMPARE(pluginManager.installPlugin(v1Path), QString());
@@ -631,6 +716,71 @@ void PluginCatalogManagerTest::_updateIsStaged_test()
     QVERIFY(catalog.availableUpdates().isEmpty());
 }
 
+void PluginCatalogManagerTest::_bundledPluginNotUpdated_test()
+{
+    const QString id = QStringLiteral("org.test.catalog.bundled");
+    const QByteArray v2 = _packageBytes(id, QStringLiteral("2.0.0"));
+    const QString v2Path = _writeFile(QStringLiteral("bundled-v2.qgcplugin"), v2);
+    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("2.0.0"), QStringLiteral("any"), v2Path, v2)})});
+
+    // Version 1 as the application ships it: a package outside the user plugins folder
+    const QString bundledDir = tempPath(QStringLiteral("bundled"));
+    QVERIFY(QDir().mkpath(QDir(bundledDir).filePath(id)));
+    QFile manifest(QDir(bundledDir).filePath(id + QStringLiteral("/qgcplugin.json")));
+    QVERIFY(manifest.open(QIODevice::WriteOnly));
+    QVERIFY(manifest.write(QJsonDocument(_manifestJson(id, QStringLiteral("1.0.0"), QStringLiteral("qml"))).toJson()) > 0);
+    manifest.close();
+
+    QGCPluginManager pluginManager;
+    pluginManager._loadPluginsFrom({bundledDir});
+    QCOMPARE(knownPlugin(pluginManager, id).value(QStringLiteral("version")).toString(), QStringLiteral("1.0.0"));
+    QCOMPARE(knownPlugin(pluginManager, id).value(QStringLiteral("removable")).toBool(), false);
+
+    PluginCatalogManager catalog(&pluginManager);
+    QVERIFY(_fetch(catalog));
+    const QVariantMap entry = entryFor(catalog, id);
+    QCOMPARE(entry.value(QStringLiteral("installed")).toBool(), true);
+    QCOMPARE(entry.value(QStringLiteral("updateAvailable")).toBool(), false);
+    QVERIFY(catalog.availableUpdates().isEmpty());
+
+    QSignalSpy spy(&catalog, &PluginCatalogManager::installFinished);
+    const QString error = catalog.install(id);
+    QVERIFY2(error.contains(QStringLiteral("cannot update it")), qPrintable(error));
+    QCOMPARE(spy.count(), 0);
+    QVERIFY(_userPluginsEntries().isEmpty());
+}
+
+void PluginCatalogManagerTest::_installThatCannotRunFails_test()
+{
+    // The index offers a version that runs here; the package inside asks for a newer QML API
+    const QString id = QStringLiteral("org.test.catalog.cannotrun");
+    QJsonObject json = _manifestJson(id, QStringLiteral("1.0.0"), QStringLiteral("qml"));
+    json[QStringLiteral("qmlApiVersion")] = QGCPluginQmlApiLevel + 1;
+    const QByteArray zip = storedZipArchive({{QStringLiteral("qgcplugin.json"), QJsonDocument(json).toJson()}});
+    const QString zipPath = _writeFile(QStringLiteral("cannotrun.qgcplugin"), zip);
+    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})});
+
+    QGCPluginManager pluginManager;
+    PluginCatalogManager catalog(&pluginManager);
+    QVERIFY(_fetch(catalog));
+    QCOMPARE(entryFor(catalog, id).value(QStringLiteral("compatible")).toBool(), true);
+
+    expectLogMessage("PluginSystem.QGCPluginManager", QtWarningMsg, QRegularExpression(QStringLiteral("Not activating")));
+    expectLogMessage(kCatalogLog, QtWarningMsg, QRegularExpression(QStringLiteral("Install of .* failed")));
+    QSignalSpy spy(&catalog, &PluginCatalogManager::installFinished);
+    QVERIFY(!_startInstall(catalog, id).isEmpty());
+    QVERIFY_SIGNAL_WAIT(spy, TestTimeout::mediumMs());
+    verifyExpectedLogMessage();
+    verifyExpectedLogMessage();
+    QCOMPARE(spy.first().at(1).toBool(), false);
+    const QString error = spy.first().at(2).toString();
+    QVERIFY2(error.contains(QStringLiteral("cannot run")) && error.contains(QStringLiteral("Incompatible")), qPrintable(error));
+
+    // The package stays installed, as a manual install of it would, so the user can remove it
+    QCOMPARE(knownPlugin(pluginManager, id).value(QStringLiteral("state")).toString(), QStringLiteral("Incompatible"));
+    QVERIFY(QFileInfo::exists(QDir(PluginInstaller::userPluginsDir()).filePath(id)));
+}
+
 void PluginCatalogManagerTest::_installRefusedBeforeDownload_test_data()
 {
     QTest::addColumn<QString>("caseName");
@@ -650,9 +800,8 @@ void PluginCatalogManagerTest::_installRefusedBeforeDownload_test()
     const QString id = QStringLiteral("org.test.catalog.refused");
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
     const QString zipPath = _writeFile(QStringLiteral("refused.qgcplugin"), zip);
-    QJsonObject version = _versionJson(
-        QStringLiteral("1.0.0"), QStringLiteral("any"),
-        caseName == QStringLiteral("http") ? QStringLiteral("http://example.com/refused.qgcplugin") : zipPath, zip);
+    QJsonObject version =
+        _versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), caseName == QStringLiteral("http") ? QStringLiteral("http://example.com/refused.qgcplugin") : zipPath, zip);
     if (caseName == QStringLiteral("incompatible")) {
         version[QStringLiteral("qmlApiVersion")] = QGCPluginQmlApiLevel + 1;
     }
@@ -670,8 +819,7 @@ void PluginCatalogManagerTest::_installRefusedBeforeDownload_test()
     if (caseName == QStringLiteral("http")) {
         expectLogMessage(kCatalogLog, QtWarningMsg, QRegularExpression(QStringLiteral("Refusing package URL")));
     }
-    const QString error =
-        catalog.install(caseName == QStringLiteral("unknown") ? QStringLiteral("org.test.catalog.none") : id);
+    const QString error = catalog.install(caseName == QStringLiteral("unknown") ? QStringLiteral("org.test.catalog.none") : id);
     if (caseName == QStringLiteral("http")) {
         verifyExpectedLogMessage();
     }
@@ -694,9 +842,8 @@ void PluginCatalogManagerTest::_overlappingInstallRefused_test()
     const QByteArray secondZip = _packageBytes(secondId, QStringLiteral("1.0.0"));
     const QString firstPath = _writeFile(QStringLiteral("firstinstall.qgcplugin"), firstZip);
     const QString secondPath = _writeFile(QStringLiteral("secondinstall.qgcplugin"), secondZip);
-    (void) _setCatalog(
-        {_pluginJson(firstId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), firstPath, firstZip)}),
-         _pluginJson(secondId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), secondPath, secondZip)})});
+    (void) _setCatalog({_pluginJson(firstId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), firstPath, firstZip)}),
+                        _pluginJson(secondId, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), secondPath, secondZip)})});
 
     QGCPluginManager pluginManager;
     PluginCatalogManager catalog(&pluginManager);
@@ -734,9 +881,7 @@ void PluginCatalogManagerTest::_staleCacheNeverStandsInForNetwork_test()
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
     QJsonObject index;
     index[QStringLiteral("schemaVersion")] = 1;
-    index[QStringLiteral("plugins")] = QJsonArray{_pluginJson(
-        id,
-        {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), QStringLiteral("https://example.com/p"), zip)})};
+    index[QStringLiteral("plugins")] = QJsonArray{_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), QStringLiteral("https://example.com/p"), zip)})};
     const QByteArray indexBytes = QJsonDocument(index).toJson();
 
     // A copy of the index as an earlier fetch would have cached it, stamped now. Qt serves a
@@ -745,8 +890,7 @@ void PluginCatalogManagerTest::_staleCacheNeverStandsInForNetwork_test()
     // go to the network.
     {
         QNetworkDiskCache seed;
-        seed.setCacheDirectory(QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
-                                   .filePath(QStringLiteral("PluginCatalog")));
+        seed.setCacheDirectory(QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).filePath(QStringLiteral("PluginCatalog")));
         QNetworkCacheMetaData metaData;
         metaData.setUrl(QUrl(url));
         metaData.setSaveToDisk(true);
@@ -829,8 +973,7 @@ void PluginCatalogManagerTest::_invalidPackageRefused_test()
     // The hash matches, but the bytes are not a package: the installer's own archive
     // checks refuse it before anything is extracted
     const QString id = QStringLiteral("org.test.catalog.invalid");
-    const QByteArray zip =
-        storedZipArchive({{QStringLiteral("qml/View.qml"), QByteArrayLiteral("import QtQuick\nItem {}\n")}});
+    const QByteArray zip = storedZipArchive({{QStringLiteral("qml/View.qml"), QByteArrayLiteral("import QtQuick\nItem {}\n")}});
     const QString zipPath = _writeFile(QStringLiteral("invalid.qgcplugin"), zip);
     (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("1.0.0"), QStringLiteral("any"), zipPath, zip)})});
 
@@ -840,8 +983,7 @@ void PluginCatalogManagerTest::_invalidPackageRefused_test()
     const QStringList pluginsBefore = _userPluginsEntries();
 
     QSignalSpy spy(&catalog, &PluginCatalogManager::installFinished);
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("archive does not contain qgcplugin.json")));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression(QStringLiteral("archive does not contain qgcplugin.json")));
     expectLogMessage(kCatalogLog, QtWarningMsg, QRegularExpression(QStringLiteral("Install of .* failed")));
     const QString stagingDir = _startInstall(catalog, id);
     QVERIFY(!stagingDir.isEmpty());
@@ -849,25 +991,28 @@ void PluginCatalogManagerTest::_invalidPackageRefused_test()
     verifyExpectedLogMessage();
     verifyExpectedLogMessage();
 
-    _verifyRefused(spy, id, QStringLiteral("The package is invalid: archive does not contain qgcplugin.json"),
-                   stagingDir, pluginsBefore);
+    _verifyRefused(spy, id, QStringLiteral("The package is invalid: archive does not contain qgcplugin.json"), stagingDir, pluginsBefore);
 }
 
 void PluginCatalogManagerTest::_sourceAndVerifiedLabels_test_data()
 {
-    QTest::addColumn<bool>("openSource");
+    QTest::addColumn<QString>("repository");  // null: the entry names none
     QTest::addColumn<bool>("verified");
+    QTest::addColumn<bool>("openSource");
 
-    QTest::newRow("open, verified") << true << true;
-    QTest::newRow("open, not verified") << true << false;
-    QTest::newRow("closed, verified") << false << true;
-    QTest::newRow("closed, not verified") << false << false;
+    const QString url = QStringLiteral("https://example.com/fixture");
+    QTest::newRow("open, verified") << url << true << true;
+    QTest::newRow("open, not verified") << url << false << true;
+    QTest::newRow("closed, verified") << QString() << true << false;
+    QTest::newRow("closed, not verified") << QString() << false << false;
+    QTest::newRow("blank repository") << QStringLiteral(" \n ") << false << false;
 }
 
 void PluginCatalogManagerTest::_sourceAndVerifiedLabels_test()
 {
-    QFETCH(bool, openSource);
+    QFETCH(QString, repository);
     QFETCH(bool, verified);
+    QFETCH(bool, openSource);
 
     const QString id = QStringLiteral("org.test.catalog.labels");
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
@@ -878,8 +1023,10 @@ void PluginCatalogManagerTest::_sourceAndVerifiedLabels_test()
         version = markVerified(version, key);
     }
     QJsonObject plugin = _pluginJson(id, {version});
-    if (!openSource) {
+    if (repository.isNull()) {
         plugin.remove(QStringLiteral("repository"));
+    } else {
+        plugin[QStringLiteral("repository")] = repository;
     }
     (void) _setCatalog({plugin});
 
@@ -891,8 +1038,7 @@ void PluginCatalogManagerTest::_sourceAndVerifiedLabels_test()
     QCOMPARE(entry.value(QStringLiteral("openSource")).toBool(), openSource);
     QCOMPARE(entry.value(QStringLiteral("verified")).toBool(), verified);
     QCOMPARE(entry.value(QStringLiteral("verifiedBy")).toString(), verified ? QStringLiteral("maintainer") : QString());
-    QCOMPARE(entry.value(QStringLiteral("verifiedDate")).toString(),
-             verified ? QStringLiteral("2026-10-03") : QString());
+    QCOMPARE(entry.value(QStringLiteral("verifiedDate")).toString(), verified ? QStringLiteral("2026-10-03") : QString());
     QCOMPARE(entry.value(QStringLiteral("installedVerified")).toBool(), false);
 }
 
@@ -902,8 +1048,7 @@ void PluginCatalogManagerTest::_verifiedOnOtherPlatformNotShown_test()
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
     const QString zipPath = _writeFile(QStringLiteral("other.qgcplugin"), zip);
     const QString ownKey = QGCPluginLoader::platformKey();
-    const QString otherKey =
-        ownKey == QStringLiteral("macos-universal") ? QStringLiteral("windows-x64") : QStringLiteral("macos-universal");
+    const QString otherKey = ownKey == QStringLiteral("macos-universal") ? QStringLiteral("windows-x64") : QStringLiteral("macos-universal");
 
     // This platform's package is unmarked; another platform's package is marked
     QJsonObject version = _versionJson(QStringLiteral("1.0.0"), ownKey, zipPath, zip);
@@ -956,8 +1101,7 @@ void PluginCatalogManagerTest::_manualInstallNotVerified_test()
     const QByteArray zip = _packageBytes(id, QStringLiteral("1.0.0"));
     const QString zipPath = _writeFile(QStringLiteral("manual.qgcplugin"), zip);
     const QString key = QGCPluginLoader::platformKey();
-    (void) _setCatalog(
-        {_pluginJson(id, {markVerified(_versionJson(QStringLiteral("1.0.0"), key, zipPath, zip), key)})});
+    (void) _setCatalog({_pluginJson(id, {markVerified(_versionJson(QStringLiteral("1.0.0"), key, zipPath, zip), key)})});
 
     // The index marks exactly these bytes verified, but they did not come through the catalog
     QGCPluginManager pluginManager;

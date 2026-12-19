@@ -111,6 +111,7 @@ ColumnLayout {
         // Failed keeps the entries of the last good read, so this line sits above the old
         // cards rather than replacing them.
         visible:            PluginCatalogManager.fetchState === PluginCatalogManager.Failed
+        textFormat:         Text.PlainText  // the error can quote the index
         text:               PluginCatalogManager.fetchError
         wrapMode:           Text.Wrap
         color:              qgcPal.colorRed
@@ -125,6 +126,7 @@ ColumnLayout {
             objectName:         "pluginCatalogInstallingLabel"
             Layout.fillWidth:       true
             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 50
+            textFormat:         Text.PlainText
             text:               qsTr("Installing %1...").arg(root._nameFor(PluginCatalogManager.installingId))
             wrapMode:           Text.Wrap
         }
@@ -143,6 +145,7 @@ ColumnLayout {
         Layout.fillWidth:       true
         Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 50
         visible:            text !== "" && PluginCatalogManager.installingId === ""
+        textFormat:         Text.PlainText
         text:               root._resultText
         wrapMode:           Text.Wrap
         color:              root._resultIsError ? qgcPal.colorRed : qgcPal.colorGreen
@@ -157,11 +160,11 @@ ColumnLayout {
         id: consentDialogComponent
 
         // Accepting is the consent to run the plugin: it is what the file dialog is for a
-        // manual install, so the text names who made it and what kind of code it is.
+        // manual install, so the text names who made it and what kind of code it is. The name
+        // is in the body, not the title, because the title label shows rich text.
         QGCPopupDialog {
             id:         consentDialog
-            title:      consentDialog.entry.installed ? qsTr("Update %1?").arg(consentDialog.entry.name) :
-                                                        qsTr("Install %1?").arg(consentDialog.entry.name)
+            title:      consentDialog.entry.installed ? qsTr("Update plugin?") : qsTr("Install plugin?")
             buttons:    Dialog.Ok | Dialog.Cancel
 
             property var entry: ({})
@@ -178,6 +181,15 @@ ColumnLayout {
                 // Native code, no public source and no maintainer review: the case that needs
                 // the plainest warning.
                 readonly property bool _strongestWarning:   consentDialog.entry.tier === "sdk" && !consentDialog.entry.openSource && !consentDialog.entry.verified
+
+                QGCLabel {
+                    objectName:         "pluginCatalogConsentName"
+                    Layout.fillWidth:   true
+                    wrapMode:           Text.Wrap
+                    font.bold:          true
+                    textFormat:         Text.PlainText
+                    text:               consentDialog.entry.name
+                }
 
                 QGCLabel {
                     objectName:         "pluginCatalogConsentText"
@@ -213,12 +225,14 @@ ColumnLayout {
                 QGCLabel {
                     Layout.fillWidth:   true
                     wrapMode:           Text.Wrap
+                    textFormat:         Text.PlainText
                     text:               qsTr("Author: %1").arg(consentDialog.entry.author)
                 }
 
                 QGCLabel {
                     Layout.fillWidth:   true
                     wrapMode:           Text.Wrap
+                    textFormat:         Text.PlainText
                     text:               qsTr("Repository: %1").arg(consentDialog.entry.repository)
                     visible:            consentDialog.entry.repository !== ""
                 }

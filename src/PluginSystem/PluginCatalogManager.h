@@ -50,6 +50,8 @@ class PluginCatalogManager : public QObject
     QML_ELEMENT
     QML_SINGLETON
 
+    Q_PROPERTY(bool installSupported READ installSupported CONSTANT)
+
     Q_PROPERTY(FetchState fetchState READ fetchState NOTIFY fetchStateChanged)
     Q_PROPERTY(QString fetchError READ fetchError NOTIFY fetchStateChanged)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
@@ -75,6 +77,16 @@ public:
     static PluginCatalogManager* instance();
     static PluginCatalogManager* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
+    /// False where QGroundControl loads no plugin (iOS): the catalog can be browsed, not installed from.
+    static constexpr bool installSupported()
+    {
+#ifdef Q_OS_IOS
+        return false;
+#else
+        return true;
+#endif
+    }
+
     FetchState fetchState() const { return _fetchState; }
 
     QString fetchError() const { return _fetchError; }
@@ -85,7 +97,9 @@ public:
     /// installed, installedVersion, updateAvailable, updateStaged, openSource (the entry names
     /// a repository), verified, verifiedBy, verifiedDate (the offered version's package for
     /// this platform carries a maintainer's mark), installedVerified (the installed copy came
-    /// from a package the index marks verified).
+    /// from a package the index marks verified). The index is not trusted: its one-line text
+    /// fields hold no line breaks, and icon and screenshots hold only URLs the URL policy
+    /// accepts. Show its text as plain text.
     QVariantList entries() const { return _entries; }
 
     /// The entries with updateAvailable set, as maps with keys id, name, installedVersion,
@@ -107,7 +121,9 @@ public:
     Q_INVOKABLE void fetch();
 
     /// Install the newest version of pluginId that runs here, or stage it as an update when
-    /// an older version is installed. The user's request is the consent to run it.
+    /// an older version is installed from a package. The user's request is the consent to run
+    /// it. A package that installs but cannot run (incompatible or failed to load) stays
+    /// installed, and installFinished() reports it as a failure.
     /// @return Empty if a download started; installFinished() follows exactly once.
     ///         Otherwise why nothing started, and no signal follows.
     Q_INVOKABLE QString install(const QString& pluginId);
@@ -125,6 +141,9 @@ private:
     /// Where an index or package may be read from (see the class comment).
     static bool _isAllowedSource(const QString& location, bool allowLocal);
     static bool _isLocalSource(const QString& location);
+    /// An icon or screenshot location from the index as a URL Image can load, or empty when the
+    /// URL policy refuses it.
+    QString _imageUrl(const QString& location) const;
 
     QString _catalogUrl() const;
     void _setFetchState(FetchState state, const QString& error = QString());

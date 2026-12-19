@@ -47,17 +47,6 @@ QGCGroupBox {
         }
     }
 
-    // An index may name a local file by path, which Image cannot load without a scheme.
-    function _imageSource(location) {
-        if (location.startsWith("/")) {
-            return "file://" + location
-        }
-        if (/^[A-Za-z]:[\\/]/.test(location)) {
-            return "file:///" + location.replace(/\\/g, "/")
-        }
-        return location
-    }
-
     function _sizeText(bytes) {
         if (bytes < 1024) {
             return qsTr("%1 B").arg(bytes)
@@ -135,6 +124,14 @@ QGCGroupBox {
         Layout.fillWidth:   true
         wrapMode:           Text.Wrap
         font.italic:        true
+        visible:            !PluginCatalogManager.installSupported
+        text:               qsTr("This platform does not install plugins. You can browse the catalog.")
+    }
+
+    QGCLabel {
+        Layout.fillWidth:   true
+        wrapMode:           Text.Wrap
+        font.italic:        true
         visible:            PluginCatalogManager.fetchState === PluginCatalogManager.Fetching
         text:               qsTr("Reading the catalog...")
     }
@@ -165,7 +162,7 @@ QGCGroupBox {
                 Layout.preferredHeight: Layout.preferredWidth
                 Layout.alignment:       Qt.AlignTop
                 visible:                modelData.icon !== ""
-                source:                 modelData.icon !== "" ? root._imageSource(modelData.icon) : ""
+                source:                 modelData.icon
                 fillMode:               Image.PreserveAspectFit
                 asynchronous:           true
             }
@@ -176,6 +173,7 @@ QGCGroupBox {
 
                 QGCLabel {
                     Layout.fillWidth:   true
+                    textFormat:         Text.PlainText
                     text:               modelData.name
                     font.bold:          true
                     wrapMode:           Text.Wrap
@@ -183,6 +181,7 @@ QGCGroupBox {
 
                 QGCLabel {
                     Layout.fillWidth:   true
+                    textFormat:         Text.PlainText
                     text:               qsTr("%1 · %2").arg(modelData.author).arg(modelData.compatible ? modelData.tier + " · " + root._versionText(modelData) : qsTr("not compatible with this version"))
                     font.pointSize:     ScreenTools.smallFontPointSize
                     wrapMode:           Text.Wrap
@@ -210,6 +209,7 @@ QGCGroupBox {
 
                 QGCLabel {
                     Layout.fillWidth:   true
+                    textFormat:         Text.PlainText
                     text:               modelData.summary
                     wrapMode:           Text.Wrap
                     visible:            modelData.summary !== ""
@@ -225,7 +225,7 @@ QGCGroupBox {
             QGCButton {
                 objectName:     "pluginCatalogInstallButton_" + modelData.id
                 text:           modelData.installed ? qsTr("Update") : qsTr("Install")
-                visible:        modelData.compatible && (!modelData.installed || modelData.updateAvailable)
+                visible:        PluginCatalogManager.installSupported && modelData.compatible && (!modelData.installed || modelData.updateAvailable)
                 enabled:        root._idle
                 onClicked:      root.installer.requestInstall(modelData)
             }
@@ -252,6 +252,7 @@ QGCGroupBox {
 
             QGCLabel {
                 Layout.fillWidth:   true
+                textFormat:         Text.PlainText
                 text:               root._detail ? root._detail.name : ""
                 font.pointSize:     ScreenTools.mediumFontPointSize
                 font.bold:          true
@@ -261,7 +262,7 @@ QGCGroupBox {
             QGCButton {
                 objectName: "pluginCatalogDetailInstallButton"
                 text:       root._detail && root._detail.installed ? qsTr("Update") : qsTr("Install")
-                visible:    root._detail !== null && root._detail.compatible && (!root._detail.installed || root._detail.updateAvailable)
+                visible:    PluginCatalogManager.installSupported && root._detail !== null && root._detail.compatible && (!root._detail.installed || root._detail.updateAvailable)
                 enabled:    root._idle
                 onClicked:  root.installer.requestInstall(root._detail)
             }
@@ -270,6 +271,7 @@ QGCGroupBox {
         QGCLabel {
             Layout.fillWidth:   true
             wrapMode:           Text.Wrap
+            textFormat:         Text.PlainText
             text:               root._detail ? qsTr("%1 · %2").arg(root._detail.author).arg(root._detail.compatible ? root._detail.tier + " · " + root._versionText(root._detail) : qsTr("not compatible with this version")) : ""
         }
 
@@ -305,6 +307,7 @@ QGCGroupBox {
         QGCLabel {
             Layout.fillWidth:   true
             wrapMode:           Text.Wrap
+            textFormat:         Text.PlainText
             text:               root._detail ? root._detail.description : ""
             visible:            text !== ""
         }
@@ -314,6 +317,7 @@ QGCGroupBox {
             wrapMode:           Text.Wrap
             font.pointSize:     ScreenTools.smallFontPointSize
             visible:            root._detail !== null && root._detail.compatible
+            textFormat:         Text.PlainText
             text:               root._detail && root._detail.compatible ? qsTr("Version %1, released %2, %3").arg(root._detail.version).arg(root._detail.released).arg(root._sizeText(root._detail.size)) : ""
         }
 
@@ -322,6 +326,7 @@ QGCGroupBox {
             wrapMode:           Text.Wrap
             font.pointSize:     ScreenTools.smallFontPointSize
             visible:            text !== ""
+            textFormat:         Text.PlainText
             text:               root._detail && root._detail.license !== "" ? qsTr("License: %1").arg(root._detail.license) : ""
         }
 
@@ -330,6 +335,7 @@ QGCGroupBox {
             wrapMode:           Text.Wrap
             font.pointSize:     ScreenTools.smallFontPointSize
             visible:            text !== ""
+            textFormat:         Text.PlainText
             text:               root._detail && root._detail.homepage !== "" ? qsTr("Homepage: %1").arg(root._detail.homepage) : ""
         }
 
@@ -338,6 +344,7 @@ QGCGroupBox {
             wrapMode:           Text.Wrap
             font.pointSize:     ScreenTools.smallFontPointSize
             visible:            text !== ""
+            textFormat:         Text.PlainText
             text:               root._detail && root._detail.repository !== "" ? qsTr("Repository: %1").arg(root._detail.repository) : ""
         }
 
@@ -353,7 +360,7 @@ QGCGroupBox {
 
             delegate: Image {
                 height:         ListView.view.height
-                source:         root._imageSource(modelData)
+                source:         modelData
                 fillMode:       Image.PreserveAspectFit
                 asynchronous:   true
             }
@@ -371,6 +378,7 @@ QGCGroupBox {
             objectName:         "pluginCatalogDetailNotes"
             Layout.fillWidth:   true
             wrapMode:           Text.Wrap
+            textFormat:         Text.PlainText
             text:               root._detail && root._detail.compatible ? root._detail.notes : ""
             visible:            text !== ""
         }
