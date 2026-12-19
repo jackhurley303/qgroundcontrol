@@ -9,15 +9,17 @@
 
 #include "ReplaySeekApplier.h"
 
+#include <QtCore/QVariant>
+
 #include "FactSystem/ParameterManager.h"
 #include "MissionManager/GeoFenceManager.h"
 #include "MissionManager/MissionManager.h"
 #include "MissionManager/RallyPointManager.h"
 #include "QGCLoggingCategory.h"
+#include "QmlObjectListModel.h"
 #include "Vehicle/MultiVehicleManager.h"
 #include "Vehicle/Vehicle.h"
-
-#include <QtCore/QVariant>
+#include "Vehicle/VehicleLinkManager.h"
 
 QGC_LOGGING_CATEGORY(ReplaySeekApplierLog, "Comms.ReplaySeekApplier")
 
@@ -33,9 +35,23 @@ ReplaySeekApplier::ReplaySeekApplier(LogReplayLink* link)
                     this, &ReplaySeekApplier::_onSeekParamResolved);
 }
 
+Vehicle* ReplaySeekApplier::_replayVehicle() const
+{
+    // The vehicle this replay created, never a live vehicle which happens to be active
+    const QmlObjectListModel* const vehicles = MultiVehicleManager::instance()->vehicles();
+    for (int i = 0; i < vehicles->count(); i++) {
+        Vehicle* const vehicle = vehicles->value<Vehicle*>(i);
+        if (vehicle && vehicle->vehicleLinkManager()->containsLink(_link)) {
+            return vehicle;
+        }
+    }
+
+    return nullptr;
+}
+
 void ReplaySeekApplier::_onReplayMissionUploaded(int missionType, QList<mavlink_mission_item_int_t> rawItems)
 {
-    Vehicle* vehicle = MultiVehicleManager::instance()->activeVehicle();
+    Vehicle* vehicle = _replayVehicle();
     if (!vehicle) return;
 
     switch (static_cast<MAV_MISSION_TYPE>(missionType)) {
@@ -79,7 +95,7 @@ static bool _missionItemListsEqual(const QList<mavlink_mission_item_int_t>& a,
 
 void ReplaySeekApplier::_onSeekMissionResolved(QMap<int, QList<mavlink_mission_item_int_t>> resolvedByType)
 {
-    Vehicle* vehicle = MultiVehicleManager::instance()->activeVehicle();
+    Vehicle* vehicle = _replayVehicle();
     if (!vehicle) return;
     const quint32 sysId = vehicle->id();
     const bool hasPlanFile = !Vehicle::peekReplayPlanFile(sysId).isEmpty();
@@ -177,7 +193,7 @@ static QVariant _decodeParamValue(float rawValue, uint8_t paramType)
 
 void ReplaySeekApplier::_onSeekParamResolved(quint32 sysId, QList<ParamSeekValue> resolved)
 {
-    Vehicle* vehicle = MultiVehicleManager::instance()->activeVehicle();
+    Vehicle* vehicle = _replayVehicle();
     if (!vehicle || vehicle->id() != sysId) return;
 
     ParameterManager* pm = vehicle->parameterManager();

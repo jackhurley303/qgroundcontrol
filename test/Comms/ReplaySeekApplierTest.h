@@ -8,8 +8,8 @@
 class LogReplayLink;
 class Vehicle;
 
-/// Tests the applier against a live MockLink vehicle, and the whole seek path against a
-/// replay session which LinkManager starts from a synthetic log.
+/// Tests the applier and the seek path against a replay session which LinkManager starts
+/// from a synthetic log, and checks that a live MockLink vehicle takes none of it.
 class ReplaySeekApplierTest : public VehicleTestManualConnect
 {
     Q_OBJECT
@@ -19,17 +19,20 @@ private slots:
 
     void _missionUploadAppliesItems_test();
     void _seekMissionResolvedRestoresWithoutPlanFile_test();
-    void _seekParamResolvedSetsValue_test();
-    void _seekParamResetUsesTlogInitialWithoutParamsFile_test();
-    void _seekParamInventsNoFactOnLiveVehicle_test();
+    void _seekParamResolvedSetsAndResets_test();
     void _seekParamResolvedSkipsUnsupportedType_test();
     void _seekParamResolvedIgnoresOtherVehicle_test();
+    void _seekIgnoresLiveVehicle_test();
+    void _liveVehicleIgnoresReplaySeek_test();
     void _seekKeepsRebuiltFlightPath_test();
     void _replayItemsConvertAsDownload_test();
 
 private:
     /// Starts a replay of tlog with the stream deferred, and waits for its vehicle
     void _startReplay(const QByteArray& tlog);
+    /// Emits one parameter seek resolution on the replay link. value is the parameter's raw
+    /// bits, as the float field of PARAM_VALUE carries them.
+    void _resolveParam(quint32 sysId, const QString& paramId, int32_t value, uint8_t paramType, bool resetToInitial);
 
     QTemporaryDir _tempDir;
     QPointer<LogReplayLink> _replayLink;

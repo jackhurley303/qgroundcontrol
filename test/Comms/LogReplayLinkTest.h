@@ -35,6 +35,8 @@ private slots:
     void _testSeekRebuildsLastFlight();
     void _testMissionUploadAssembly_data();
     void _testMissionUploadAssembly();
+    void _testHostHoldLastsWholeSession();
+    void _testHighLatencyLogBootstraps();
     void _testTruncatedLogFails_data();
     void _testTruncatedLogFails();
 

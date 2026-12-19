@@ -249,15 +249,12 @@ void Vehicle::_commonInit(LinkInterface* link)
     connect(_missionManager, &MissionManager::sendComplete, _trajectoryPoints, &TrajectoryPoints::clear);
     connect(_missionManager, &MissionManager::newMissionItemsAvailable, _trajectoryPoints, &TrajectoryPoints::clear);
 
-    for (const SharedLinkInterfacePtr& linkPtr : LinkManager::instance()->links()) {
-        if (auto* logLink = qobject_cast<LogReplayLink*>(linkPtr.get())) {
-            connect(logLink, &LogReplayLink::seekStarted, _trajectoryPoints, &TrajectoryPoints::clear);
-            connect(logLink, &LogReplayLink::seekReplayComplete, this, &Vehicle::_onSeekReplayComplete);
-            connect(logLink, &LogReplayLink::playbackPaused, this, &Vehicle::_onReplayPlaybackPaused);
-            connect(logLink, &LogReplayLink::playbackStarted, this, &Vehicle::_onReplayPlaybackStarted);
-            connect(logLink, &LogReplayLink::playbackSpeedChanged, this, &Vehicle::_onReplayPlaybackSpeedChanged);
-            break;
-        }
+    if (auto* logLink = qobject_cast<LogReplayLink*>(link)) {
+        connect(logLink, &LogReplayLink::seekStarted, _trajectoryPoints, &TrajectoryPoints::clear);
+        connect(logLink, &LogReplayLink::seekReplayComplete, this, &Vehicle::_onSeekReplayComplete);
+        connect(logLink, &LogReplayLink::playbackPaused, this, &Vehicle::_onReplayPlaybackPaused);
+        connect(logLink, &LogReplayLink::playbackStarted, this, &Vehicle::_onReplayPlaybackStarted);
+        connect(logLink, &LogReplayLink::playbackSpeedChanged, this, &Vehicle::_onReplayPlaybackSpeedChanged);
     }
 
     _standardModes = new StandardModes(this, this);

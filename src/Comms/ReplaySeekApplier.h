@@ -16,6 +16,8 @@
 #include <QtCore/QObject>
 #include <QtCore/QSet>
 
+class Vehicle;
+
 /**
  * @brief Host-side consumer of a LogReplayLink's typed replay signals.
  *
@@ -35,6 +37,7 @@ public:
     explicit ReplaySeekApplier(LogReplayLink* link);
 
 private:
+    Vehicle* _replayVehicle() const;
     void _onReplayMissionUploaded(int missionType, QList<mavlink_mission_item_int_t> rawItems);
     void _onSeekMissionResolved(QMap<int, QList<mavlink_mission_item_int_t>> resolvedByType);
     void _onSeekParamResolved(quint32 sysId, QList<ParamSeekValue> resolved);

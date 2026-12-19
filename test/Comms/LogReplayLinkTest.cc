@@ -7,6 +7,7 @@
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 
+#include "LinkManager.h"
 #include "LogReplayLink.h"
 #include "MAVLinkLib.h"
 #include "SyntheticTlog.h"
@@ -711,6 +712,67 @@ void LogReplayLinkTest::_testMissionUploadAssembly()
     QCOMPARE(uploadSpy.first().at(0).toInt(), missionType);
     QCOMPARE(seqs(uploadSpy.first().at(1).value<QList<mavlink_mission_item_int_t>>()), expectedSeqs);
     QCOMPARE(seqs(resolved.value(missionType)), expectedSeqs);
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testHostHoldLastsWholeSession()
+{
+    // New connections and live telemetry logging stay held off from connect to disconnect.
+    // A pause must keep the hold, because a seek emits messages while paused.
+    const QString filename = _writeLogFile(SyntheticTlog::canonicalFlight());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    LinkManager* const linkManager = LinkManager::instance();
+    QVERIFY(!linkManager->connectionsSuspended());
+
+    worker.connectToLog();
+    QVERIFY(linkManager->connectionsSuspended());
+
+    worker.beginStream();
+    worker.pause();
+    QVERIFY(linkManager->connectionsSuspended());
+
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    uint32_t landed = 0;
+    _seekTo(worker, 50.0, timeSpy, landed);
+    QVERIFY(linkManager->connectionsSuspended());
+
+    worker.disconnectFromLog();
+    QVERIFY(!linkManager->connectionsSuspended());
+}
+
+void LogReplayLinkTest::_testHighLatencyLogBootstraps()
+{
+    // A log recorded over a high latency link carries no HEARTBEAT. Its HIGH_LATENCY2 creates
+    // the vehicle, so the bootstrap must stop there rather than play the whole log at once.
+    SyntheticTlog builder;
+    (void) builder.highLatency2(0, 10);
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy dataSpy(&worker, &LogReplayWorker::dataReceived);
+    QSignalSpy atEndSpy(&worker, &LogReplayWorker::playbackAtEnd);
+
+    worker.connectToLog();
+
+    QCOMPARE(dataSpy.count(), 1);
+    QCOMPARE(atEndSpy.count(), 0);
+    QVERIFY(LinkManager::instance()->connectionsSuspended());
 
     worker.disconnectFromLog();
 }

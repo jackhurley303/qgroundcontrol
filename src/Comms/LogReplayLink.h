@@ -149,13 +149,13 @@ private:
     quint64 _findLastTimestamp();
     quint64 _readNextMavlinkMessage(QByteArray& bytes);
     quint64 _readNextMavlinkMessage(QByteArray& bytes, mavlink_message_t& outMsg);
-    /// Reads up to and including the first autopilot HEARTBEAT, which bootstraps vehicle
-    /// creation without starting the full stream.
+    /// Reads up to and including the first autopilot HEARTBEAT, HIGH_LATENCY or HIGH_LATENCY2,
+    /// which bootstraps vehicle creation without starting the full stream.
     ///     @return true if that heartbeat was reached and playback can stream on from there
     bool _readUntilHeartbeat();
     /// true if msg comes from the autopilot of the vehicle the bootstrap created
     bool _isFromReplayVehicle(const mavlink_message_t& msg) const;
-    /// Holds off new connections and live telemetry logging for the duration of a replay
+    /// Holds off new connections and live telemetry logging from connect to disconnect
     void _setHostReplaySuspended(bool suspended);
     bool _loadLogFile();
     void _resetPlaybackToBeginning();

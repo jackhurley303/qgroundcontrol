@@ -43,6 +43,18 @@ SyntheticTlog& SyntheticTlog::_track(int fromSecs, int toSecs, bool armed)
     return *this;
 }
 
+SyntheticTlog& SyntheticTlog::highLatency2(int fromSecs, int toSecs)
+{
+    for (int secs = fromSecs; secs < toSecs; secs++) {
+        mavlink_message_t msg{};
+        (void) mavlink_msg_high_latency2_pack(kSysId, MAV_COMP_ID_AUTOPILOT1, &msg, static_cast<uint32_t>(secs * 1000), MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, 0, kTrackStartLat,
+                                              kTrackLon, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        _append(secs, msg);
+    }
+
+    return *this;
+}
+
 SyntheticTlog& SyntheticTlog::position(double atSecs, int32_t lat, int32_t lon, uint8_t sysId)
 {
     mavlink_message_t position{};

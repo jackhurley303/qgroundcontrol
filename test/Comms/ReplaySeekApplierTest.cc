@@ -14,7 +14,9 @@
 #include "MAVLinkLib.h"
 #include "MissionManager/MissionItem.h"
 #include "MissionManager/MissionManager.h"
+#include "MockLink.h"
 #include "MultiVehicleManager.h"
+#include "QmlObjectListModel.h"
 #include "ReplaySeekApplier.h"
 #include "SyntheticTlog.h"
 #include "Vehicle/TrajectoryPoints.h"
@@ -65,222 +67,158 @@ void ReplaySeekApplierTest::_startReplay(const QByteArray& tlog)
     QVERIFY(_replayVehicle);
 }
 
-void ReplaySeekApplierTest::_missionUploadAppliesItems_test()
+void ReplaySeekApplierTest::_resolveParam(quint32 sysId, const QString& paramId, int32_t value, uint8_t paramType, bool resetToInitial)
 {
-    _connectMockLink();
-    SharedLinkConfigurationPtr config =
-        std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
-    // Declaration order matters: applier is a QObject child of link, so link must
-    // outlive it here — reversing this order would double-delete applier on unwind.
-    LogReplayLink link(config);
-    ReplaySeekApplier applier(&link);
-
-    const QList<mavlink_mission_item_int_t> items{_makeWaypoint(0), _makeWaypoint(1)};
-    QSignalSpy availableSpy(vehicle()->missionManager(), &MissionManager::newMissionItemsAvailable);
-
-    QVERIFY(QMetaObject::invokeMethod(&link, "replayMissionUploaded", Q_ARG(int, MAV_MISSION_TYPE_MISSION),
-                                      Q_ARG(QList<mavlink_mission_item_int_t>, items)));
-
-    QCOMPARE(availableSpy.count(), 1);
-    QCOMPARE(vehicle()->missionManager()->missionItems().count(), items.count());
-}
-
-void ReplaySeekApplierTest::_seekMissionResolvedRestoresWithoutPlanFile_test()
-{
-    _connectMockLink();
-    SharedLinkConfigurationPtr config =
-        std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
-    // Declaration order matters: applier is a QObject child of link, so link must
-    // outlive it here — reversing this order would double-delete applier on unwind.
-    LogReplayLink link(config);
-    ReplaySeekApplier applier(&link);
-
-    // Seed a tlog-snapshot mission so the "restore to empty" branch has something to undo.
-    const QList<mavlink_mission_item_int_t> items{_makeWaypoint(0)};
-    QVERIFY(QMetaObject::invokeMethod(&link, "replayMissionUploaded", Q_ARG(int, MAV_MISSION_TYPE_MISSION),
-                                      Q_ARG(QList<mavlink_mission_item_int_t>, items)));
-    QCOMPARE(vehicle()->missionManager()->missionItems().count(), 1);
-
-    // No plan file registered for this vehicle (Vehicle::peekReplayPlanFile is empty by
-    // default), so a seek with no resolved mission-type entries restores to empty.
-    const MissionItemsByType resolvedByType;
-    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekMissionResolved", Q_ARG(MissionItemsByType, resolvedByType)));
-
-    QCOMPARE(vehicle()->missionManager()->missionItems().count(), 0);
-}
-
-void ReplaySeekApplierTest::_seekParamResolvedSetsValue_test()
-{
-    _connectMockLink();
-    SharedLinkConfigurationPtr config =
-        std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
-    // Declaration order matters: applier is a QObject child of link, so link must
-    // outlive it here — reversing this order would double-delete applier on unwind.
-    LogReplayLink link(config);
-    ReplaySeekApplier applier(&link);
-
-    QVERIFY(waitForParametersReady());
-    Fact* const fact =
-        vehicle()->parameterManager()->getParameter(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("BAT1_V_CHARGED"));
-    QVERIFY(fact);
-
-    mavlink_param_union_t pu;
-    pu.param_float = 12.5f;
-
-    ParamSeekValue seekValue;
-    seekValue.compId = MAV_COMP_ID_AUTOPILOT1;
-    seekValue.paramId = QStringLiteral("BAT1_V_CHARGED");
-    seekValue.rawValue = pu.param_float;
-    seekValue.paramType = MAV_PARAM_TYPE_REAL32;
-    seekValue.resetToInitial = false;
-
-    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id()),
-                                      Q_ARG(QList<ParamSeekValue>, {seekValue})));
-
-    QCOMPARE(fact->rawValue().toFloat(), 12.5f);
-}
-
-void ReplaySeekApplierTest::_seekParamResetUsesTlogInitialWithoutParamsFile_test()
-{
-    _connectMockLink();
-    SharedLinkConfigurationPtr config =
-        std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
-    // Declaration order matters: applier is a QObject child of link, so link must
-    // outlive it here — reversing this order would double-delete applier on unwind.
-    LogReplayLink link(config);
-    ReplaySeekApplier applier(&link);
-
-    QVERIFY(waitForParametersReady());
-    Fact* const fact =
-        vehicle()->parameterManager()->getParameter(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("BAT1_V_CHARGED"));
-    QVERIFY(fact);
-
-    mavlink_param_union_t drifted;
-    drifted.param_float = 12.5f;
-    ParamSeekValue seekValue;
-    seekValue.compId = MAV_COMP_ID_AUTOPILOT1;
-    seekValue.paramId = QStringLiteral("BAT1_V_CHARGED");
-    seekValue.rawValue = drifted.param_float;
-    seekValue.paramType = MAV_PARAM_TYPE_REAL32;
-    seekValue.resetToInitial = false;
-
-    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id()),
-                                      Q_ARG(QList<ParamSeekValue>, {seekValue})));
-    QCOMPARE(fact->rawValue().toFloat(), 12.5f);
-
-    // No params file is registered here, so the initial value can only come from the log
-    // itself — the first value it was seen to hold, carried on the reset.
-    mavlink_param_union_t initial;
-    initial.param_float = 4.25f;
-    seekValue.rawValue = initial.param_float;
-    seekValue.resetToInitial = true;
-
-    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id()),
-                                      Q_ARG(QList<ParamSeekValue>, {seekValue})));
-
-    QCOMPARE(fact->rawValue().toFloat(), 4.25f);
-}
-
-void ReplaySeekApplierTest::_seekParamInventsNoFactOnLiveVehicle_test()
-{
-    _connectMockLink();
-    SharedLinkConfigurationPtr config =
-        std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
-    // Declaration order matters: applier is a QObject child of link, so link must
-    // outlive it here — reversing this order would double-delete applier on unwind.
-    LogReplayLink link(config);
-    ReplaySeekApplier applier(&link);
-
-    QVERIFY(waitForParametersReady());
-    ParameterManager* const paramMgr = vehicle()->parameterManager();
-
-    // A resolution targets whichever vehicle matches the log's sysId, which does not prove
-    // that vehicle is the replay. This one is a live MockLink vehicle, so no parameter may
-    // be invented on it: a fabricated fact under the default component would satisfy one of
-    // _checkInitialLoadComplete's gates and report a real download finished early.
-    const QString paramId = QStringLiteral("REPLAY_UNSEEN_PARAM");
-    QVERIFY(!paramMgr->parameterExists(MAV_COMP_ID_AUTOPILOT1, paramId));
-
-    mavlink_param_union_t pu;
-    pu.param_int32 = 42;
+    mavlink_param_union_t paramUnion{};
+    paramUnion.param_int32 = value;
 
     ParamSeekValue seekValue;
     seekValue.compId = MAV_COMP_ID_AUTOPILOT1;
     seekValue.paramId = paramId;
-    seekValue.rawValue = pu.param_float;
-    seekValue.paramType = MAV_PARAM_TYPE_INT32;
-    seekValue.resetToInitial = false;
+    seekValue.rawValue = paramUnion.param_float;
+    seekValue.paramType = paramType;
+    seekValue.resetToInitial = resetToInitial;
 
-    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id()),
-                                      Q_ARG(QList<ParamSeekValue>, {seekValue})));
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekParamResolved", Q_ARG(quint32, sysId), Q_ARG(QList<ParamSeekValue>, {seekValue})));
+}
 
-    QVERIFY(!paramMgr->parameterExists(MAV_COMP_ID_AUTOPILOT1, paramId));
+void ReplaySeekApplierTest::_missionUploadAppliesItems_test()
+{
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+
+    const QList<mavlink_mission_item_int_t> items{_makeWaypoint(0), _makeWaypoint(1)};
+    QSignalSpy availableSpy(_replayVehicle->missionManager(), &MissionManager::newMissionItemsAvailable);
+
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replayMissionUploaded", Q_ARG(int, MAV_MISSION_TYPE_MISSION), Q_ARG(QList<mavlink_mission_item_int_t>, items)));
+
+    QCOMPARE(availableSpy.count(), 1);
+    QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), items.count());
+}
+
+void ReplaySeekApplierTest::_seekMissionResolvedRestoresWithoutPlanFile_test()
+{
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+
+    // Seed a tlog-snapshot mission so the "restore to empty" branch has something to undo.
+    const QList<mavlink_mission_item_int_t> items{_makeWaypoint(0)};
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replayMissionUploaded", Q_ARG(int, MAV_MISSION_TYPE_MISSION), Q_ARG(QList<mavlink_mission_item_int_t>, items)));
+    QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), 1);
+
+    // No plan file registered for this vehicle, so a seek with no resolved mission-type
+    // entries restores to empty.
+    const MissionItemsByType resolvedByType;
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekMissionResolved", Q_ARG(MissionItemsByType, resolvedByType)));
+
+    QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), 0);
+}
+
+void ReplaySeekApplierTest::_seekParamResolvedSetsAndResets_test()
+{
+    // An integer parameter travels as the raw bytes of the float field, so the value must be
+    // decoded through the union rather than converted.
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+    ParameterManager* const paramMgr = _replayVehicle->parameterManager();
+    const QString paramId = QStringLiteral("REPLAY_INT_PARAM");
+
+    _resolveParam(_replayVehicle->id(), paramId, 42, MAV_PARAM_TYPE_INT32, false /* resetToInitial */);
+    QVERIFY(paramMgr->parameterExists(MAV_COMP_ID_AUTOPILOT1, paramId));
+    Fact* const fact = paramMgr->getParameter(MAV_COMP_ID_AUTOPILOT1, paramId);
+    QCOMPARE(fact->rawValue().toInt(), 42);
+
+    // No params file is registered here, so the initial value can only come from the log
+    // itself: the first value it was seen to hold, carried on the reset.
+    _resolveParam(_replayVehicle->id(), paramId, 7, MAV_PARAM_TYPE_INT32, true /* resetToInitial */);
+    QCOMPARE(fact->rawValue().toInt(), 7);
 }
 
 void ReplaySeekApplierTest::_seekParamResolvedSkipsUnsupportedType_test()
 {
-    _connectMockLink();
-    SharedLinkConfigurationPtr config =
-        std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
-    // Declaration order matters: applier is a QObject child of link, so link must
-    // outlive it here — reversing this order would double-delete applier on unwind.
-    LogReplayLink link(config);
-    ReplaySeekApplier applier(&link);
-
-    QVERIFY(waitForParametersReady());
-    Fact* const fact =
-        vehicle()->parameterManager()->getParameter(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("BAT1_V_CHARGED"));
-    QVERIFY(fact);
-    const QVariant before = fact->rawValue();
-
     // The timeline records param_type verbatim, so a 64 bit type can reach here. The live
     // PARAM_VALUE path refuses those, and this path must agree - decoding one would read
     // the wrong half of the union and apply a garbage value.
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+    const QString paramId = QStringLiteral("REPLAY_REAL64_PARAM");
+
+    ignoreLogMessage("Comms.ReplaySeekApplier", QtWarningMsg, QRegularExpression(QStringLiteral("unsupported MAV_PARAM_TYPE")));
+    _resolveParam(_replayVehicle->id(), paramId, 1, MAV_PARAM_TYPE_REAL64, false /* resetToInitial */);
+
+    QVERIFY(!_replayVehicle->parameterManager()->parameterExists(MAV_COMP_ID_AUTOPILOT1, paramId));
+}
+
+void ReplaySeekApplierTest::_seekParamResolvedIgnoresOtherVehicle_test()
+{
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+    const QString paramId = QStringLiteral("REPLAY_OTHER_PARAM");
+
+    _resolveParam(_replayVehicle->id() + 1, paramId, 1, MAV_PARAM_TYPE_INT32, false /* resetToInitial */);
+
+    QVERIFY(!_replayVehicle->parameterManager()->parameterExists(MAV_COMP_ID_AUTOPILOT1, paramId));
+}
+
+void ReplaySeekApplierTest::_seekIgnoresLiveVehicle_test()
+{
+    // A live vehicle can be the active one while a replay runs. It shares nothing with the
+    // log, so neither mission items nor parameters may land on it.
+    _connectMockLink();
+    QVERIFY(waitForParametersReady());
+
+    SharedLinkConfigurationPtr config = std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
+    // Declaration order matters: applier is a QObject child of link, so link must
+    // outlive it here - reversing this order would double-delete applier on unwind.
+    LogReplayLink link(config);
+    ReplaySeekApplier applier(&link);
+
+    const qsizetype itemCountBefore = vehicle()->missionManager()->missionItems().count();
+    const QList<mavlink_mission_item_int_t> items{_makeWaypoint(0), _makeWaypoint(1)};
+    QVERIFY(QMetaObject::invokeMethod(&link, "replayMissionUploaded", Q_ARG(int, MAV_MISSION_TYPE_MISSION), Q_ARG(QList<mavlink_mission_item_int_t>, items)));
+    QCOMPARE(vehicle()->missionManager()->missionItems().count(), itemCountBefore);
+
+    Fact* const fact = vehicle()->parameterManager()->getParameter(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("BAT1_V_CHARGED"));
+    QVERIFY(fact);
+    const QVariant before = fact->rawValue();
+
     ParamSeekValue seekValue;
     seekValue.compId = MAV_COMP_ID_AUTOPILOT1;
     seekValue.paramId = QStringLiteral("BAT1_V_CHARGED");
-    seekValue.rawValue = 1.0f;
-    seekValue.paramType = MAV_PARAM_TYPE_REAL64;
-    seekValue.resetToInitial = false;
-
-    ignoreLogMessage("Comms.ReplaySeekApplier", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("unsupported MAV_PARAM_TYPE")));
+    seekValue.rawValue = 12.5f;
+    seekValue.paramType = MAV_PARAM_TYPE_REAL32;
     QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id()),
                                       Q_ARG(QList<ParamSeekValue>, {seekValue})));
 
     QCOMPARE(fact->rawValue(), before);
 }
 
-void ReplaySeekApplierTest::_seekParamResolvedIgnoresOtherVehicle_test()
+void ReplaySeekApplierTest::_liveVehicleIgnoresReplaySeek_test()
 {
-    _connectMockLink();
-    SharedLinkConfigurationPtr config =
-        std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
-    // Declaration order matters: applier is a QObject child of link, so link must
-    // outlive it here — reversing this order would double-delete applier on unwind.
-    LogReplayLink link(config);
-    ReplaySeekApplier applier(&link);
+    // A live vehicle which connects while a replay runs is a second vehicle. It must not take
+    // the replay's seek results, such as the rebuilt flight path, as its own.
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
 
-    QVERIFY(waitForParametersReady());
-    Fact* const fact =
-        vehicle()->parameterManager()->getParameter(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("BAT1_V_CHARGED"));
-    QVERIFY(fact);
-    const QVariant before = fact->rawValue();
+    MultiVehicleManager* const vehicleMgr = MultiVehicleManager::instance();
+    expectAppMessage(QRegularExpression(QStringLiteral("Connected to Vehicle")));
+    _mockLink = MockLink::startPX4MockLink();
+    QVERIFY(_mockLink);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleMgr->vehicles()->count() == 2, TestTimeout::mediumMs());
+    verifyExpectedLogMessage();
+    Vehicle* liveVehicle = vehicleMgr->vehicles()->value<Vehicle*>(0);
+    if (liveVehicle == _replayVehicle) {
+        liveVehicle = vehicleMgr->vehicles()->value<Vehicle*>(1);
+    }
+    QVERIFY(liveVehicle && (liveVehicle != _replayVehicle));
 
-    mavlink_param_union_t pu;
-    pu.param_float = 99.0f;
+    QSignalSpy completeSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->movePlayhead(40.0);
+    QVERIFY_SIGNAL_WAIT(completeSpy, TestTimeout::mediumMs());
 
-    ParamSeekValue seekValue;
-    seekValue.compId = MAV_COMP_ID_AUTOPILOT1;
-    seekValue.paramId = QStringLiteral("BAT1_V_CHARGED");
-    seekValue.rawValue = pu.param_float;
-    seekValue.paramType = MAV_PARAM_TYPE_REAL32;
-    seekValue.resetToInitial = false;
-
-    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id() + 1),
-                                      Q_ARG(QList<ParamSeekValue>, {seekValue})));
-
-    QCOMPARE(fact->rawValue(), before);
+    const auto trajectoryOf = [](const Vehicle* vehicle) { return vehicle->property("trajectoryPoints").value<TrajectoryPoints*>()->list(); };
+    QVERIFY(!trajectoryOf(_replayVehicle).isEmpty());
+    QVERIFY(trajectoryOf(liveVehicle).isEmpty());
 }
 
 void ReplaySeekApplierTest::_seekKeepsRebuiltFlightPath_test()

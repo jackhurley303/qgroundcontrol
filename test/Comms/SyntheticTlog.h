@@ -28,6 +28,8 @@ public:
     SyntheticTlog &flight(int fromSecs, int toSecs);
     /// The same as flight(), with the vehicle disarmed.
     SyntheticTlog& ground(int fromSecs, int toSecs);
+    /// HIGH_LATENCY2 alone at each whole second in [fromSecs, toSecs), as a satellite link records.
+    SyntheticTlog& highLatency2(int fromSecs, int toSecs);
     /// One GLOBAL_POSITION_INT, in degrees * 1e7, from the autopilot of system sysId.
     SyntheticTlog& position(double atSecs, int32_t lat, int32_t lon, uint8_t sysId = kSysId);
     /// cMessages HEARTBEATs all sharing one timestamp, as a real log carries whenever

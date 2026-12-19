@@ -131,14 +131,16 @@ void LogReplayWorker::connectToLog()
     _isConnected = true;
     emit connected();
 
-    // Suspend live logging and new connections for the whole session, bootstrap
-    // included - the reads below emit real MAVLink traffic which would otherwise
-    // be recorded to the telemetry log as if it were a live flight.
+    // Suspend live logging and new connections for the whole session, bootstrap and
+    // pauses included. Every read emits real MAVLink traffic, which would otherwise be
+    // recorded to the telemetry log as if it were a live flight. A seek emits it while
+    // paused, and the messages it queues reach the main thread after the seek returns,
+    // so a hold lifted at pause would let them through.
     _setHostReplaySuspended(true);
 
-    // Read messages until the first HEARTBEAT is emitted. This bootstraps
-    // vehicle creation on the main thread (params + plan init) without
-    // starting the full tlog stream.
+    // Read messages until the first message which creates the vehicle. This bootstraps
+    // vehicle creation on the main thread (params + plan init) without starting the
+    // full tlog stream.
     if (!_readUntilHeartbeat()) {
         // Empty or truncated log: release the hold so the app is not left
         // refusing new connections for a session which never starts.
@@ -187,8 +189,6 @@ bool LogReplayWorker::isPlaying() const
 
 void LogReplayWorker::play()
 {
-    _setHostReplaySuspended(true);
-
     if (_logFile.atEnd()) {
         _resetPlaybackToBeginning();
         _liveUploads = {};
@@ -205,8 +205,6 @@ void LogReplayWorker::play()
 
 void LogReplayWorker::pause()
 {
-    _setHostReplaySuspended(false);
-
     _readTickTimer->stop();
 
     emit playbackPaused();
@@ -225,8 +223,6 @@ void LogReplayWorker::_setHostReplaySuspended(bool suspended)
 
 void LogReplayWorker::beginStream()
 {
-    _setHostReplaySuspended(true);
-
     _playbackStartTimeMSecs = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     _playbackStartLogTimeUSecs = _logCurrentTimeUSecs;
     _readTickTimer->start(1);
@@ -252,7 +248,9 @@ bool LogReplayWorker::_readUntilHeartbeat()
 
         _logCurrentTimeUSecs = nextTimeUSecs;
 
-        if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT && msg.compid == MAV_COMP_ID_AUTOPILOT1) {
+        // The messages which make MultiVehicleManager create a vehicle
+        const bool createsVehicle = (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT) || (msg.msgid == MAVLINK_MSG_ID_HIGH_LATENCY) || (msg.msgid == MAVLINK_MSG_ID_HIGH_LATENCY2);
+        if (createsVehicle && (msg.compid == MAV_COMP_ID_AUTOPILOT1)) {
             _vehicleSysId = msg.sysid;
             return true;
         }
