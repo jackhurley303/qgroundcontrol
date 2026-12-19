@@ -499,7 +499,8 @@ add_subdirectory(src)
 # ----------------------------------------------------------------------------
 # Plugin Infrastructure Configuration
 # ----------------------------------------------------------------------------
-if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/plugins" AND EXISTS "${CMAKE_SOURCE_DIR}/plugins/CMakeLists.txt")
+# iOS cannot load a runtime plugin, so it builds none
+if(NOT IOS AND IS_DIRECTORY "${CMAKE_SOURCE_DIR}/plugins" AND EXISTS "${CMAKE_SOURCE_DIR}/plugins/CMakeLists.txt")
     add_subdirectory(plugins)
 endif()
 

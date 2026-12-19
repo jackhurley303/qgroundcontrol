@@ -547,6 +547,12 @@ PLUGIN_SDK = PRSpec(
                     "├── derive_pr_branch.py      # Derive upstream PR branches from mainline\n",
                     "",
                 ),
+                # tools/beta/ is the fork's beta release tooling and is not on this branch
+                (
+                    "├── beta/                    # Beta branch generator and release collector (BetaSpec, "
+                    "make_beta_branch.py, collect_release.py)\n",
+                    "",
+                ),
             ),
         ),
         (
@@ -615,28 +621,8 @@ PLUGIN_SDK = PRSpec(
             ),
         ),
         # Catalog-only lines in files this spec owns. PLUGIN_CATALOG takes the files back
-        # whole, so on that branch they return.
-        (
-            "src/PluginSystem/QGCPluginLoader.h",
-            (
-                (
-                    "\n    /// @brief This build's platform key: `macos-universal`, else `<os>-<arch>` (os windows, linux or\n"
-                    "    /// android; arch x64 or arm64): the bin/ subdirectory a package's binary sits in, and the plugin\n"
-                    "    /// catalog's package key\n"
-                    "    static QString platformKey();\n",
-                    "",
-                ),
-            ),
-        ),
-        (
-            "src/PluginSystem/QGCPluginLoader.cc",
-            (
-                (
-                    "QString QGCPluginLoader::platformKey()\n{\n    return platformBinarySubdir();\n}\n\n",
-                    "",
-                ),
-            ),
-        ),
+        # whole, so on that branch they return. QGCPluginLoader::platformKey() stays: this
+        # spec's PluginLoaderGateTest calls it.
         ("src/Settings/PluginSettings.h", (("    DEFINE_SETTINGFACT(catalogUrl)\n\n", ""),)),
         (
             "src/Settings/PluginSettings.cc",

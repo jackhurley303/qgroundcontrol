@@ -26,7 +26,15 @@ set(QGC_PLUGIN_API_PUBLIC_HEADERS
     CACHE INTERNAL "Public headers of the QGCPluginAPI SDK target"
 )
 
-qt_add_library(QGCPluginAPI SHARED
+# iOS loads no runtime plugin, and nothing embeds a shared library in the iOS app, so the
+# app links the API statically there.
+if(IOS)
+    set(_qgc_plugin_api_library_type STATIC)
+else()
+    set(_qgc_plugin_api_library_type SHARED)
+endif()
+
+qt_add_library(QGCPluginAPI ${_qgc_plugin_api_library_type}
     QGCAppService.cc
     QGCHostServices.cc
     QGCMissionService.cc

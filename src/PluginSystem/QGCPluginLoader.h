@@ -102,7 +102,6 @@ public:
     static QVersionNumber hostVersionFromDescribe(const QString& describe);
 
     /// @brief This build's platform key: `macos-universal`, else `<os>-<arch>` (os windows, linux or
-    /// android; arch x64 or arm64): the bin/ subdirectory a package's binary sits in, and the plugin
-    /// catalog's package key
+    /// android; arch x64 or arm64): the bin/ subdirectory a package's binary sits in
     static QString platformKey();
 };

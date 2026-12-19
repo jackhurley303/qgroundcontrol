@@ -111,7 +111,7 @@ endforeach()
 # per-dylib/framework signatures above don't carry entitlements.
 execute_process(
     COMMAND codesign --timestamp --options=runtime --force -s "$ENV{QGC_MACOS_SIGNING_IDENTITY}" --entitlements
-            "${CMAKE_SOURCE_DIR}/deploy/macos/qgroundcontrol-release.entitlements" "${QGC_STAGING_BUNDLE_PATH}" COMMAND_ERROR_IS_FATAL ANY
+            "${CMAKE_CURRENT_LIST_DIR}/../../deploy/macos/qgroundcontrol-release.entitlements" "${QGC_STAGING_BUNDLE_PATH}" COMMAND_ERROR_IS_FATAL ANY
 )
 
 execute_process(COMMAND codesign --verify --deep --strict --verbose=2 "${QGC_STAGING_BUNDLE_PATH}" COMMAND_ERROR_IS_FATAL ANY)
