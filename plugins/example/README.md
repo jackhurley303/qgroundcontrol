@@ -14,6 +14,7 @@ See [plugins/README.md](../README.md) for the tier model and the published QML v
 ## Building
 
 **The plugin builds automatically as part of QGC** when the `plugins/` directory exists.
+The build does not install it; see [Installation](#installation).
 
 From the QGC root directory:
 
@@ -45,15 +46,18 @@ The script automatically:
 
 ## Installation
 
-The build script automatically deploys to:
+A QGC build compiles the plugin but does not install it, so QGC does not load it until you
+copy it into your plugins folder. QGC then asks you to approve it before it runs.
+
+The build script copies it to:
 - **macOS**: `~/Library/Application Support/QGroundControl/QGroundControl Daily/plugins/`
 - **Linux**: `~/.local/share/QGroundControl/QGroundControl Daily/plugins/`
 - **Windows**: `%LOCALAPPDATA%\QGroundControl\QGroundControl Daily\plugins\`
 
 Or manually copy from:
-- `build/Debug/plugins/libExamplePlugin.dylib` (macOS)
-- `build/Debug/plugins/libExamplePlugin.so` (Linux)
-- `build\Debug\plugins\ExamplePlugin.dll` (Windows)
+- `build/Debug/plugin-modules/libExamplePlugin.dylib` (macOS)
+- `build/Debug/plugin-modules/libExamplePlugin.so` (Linux)
+- `build\Debug\plugin-modules\ExamplePlugin.dll` (Windows)
 
 ## What it does
 

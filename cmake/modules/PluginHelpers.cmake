@@ -79,14 +79,16 @@ function(qgc_add_plugin PLUGIN_NAME)
     configure_file(${PLUGIN_MANIFEST} "${CMAKE_CURRENT_BINARY_DIR}/qgcplugin.json" @ONLY)
     target_include_directories(${PLUGIN_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
-    # Enable Qt features
+    # Enable Qt features. The output folder is one the host never scans: on Linux and Windows,
+    # $<CONFIG>/plugins is the plugins folder beside the executable, which the host trusts, so
+    # every example and test plugin built there would load without approval.
     set_target_properties(${PLUGIN_NAME} PROPERTIES
         AUTOMOC ON
         AUTORCC ON
         CXX_STANDARD 20
         CXX_STANDARD_REQUIRED ON
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/plugins"
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/plugins"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/plugin-modules"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/plugin-modules"
     )
 
     # As qgc_configure_target() does: moc must not wait for the static libraries the plugin links

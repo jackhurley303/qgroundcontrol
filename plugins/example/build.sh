@@ -45,7 +45,7 @@ cmake --build "$BUILD_DIR" --config Debug --target ExamplePlugin -j$CPU_COUNT
 # Copy to plugin directory
 echo "Deploying plugin..."
 mkdir -p "$PLUGIN_DEST"
-cp "$BUILD_DIR/Debug/plugins/libExamplePlugin${PLUGIN_EXT}" "$PLUGIN_DEST/"
+cp "$BUILD_DIR/Debug/plugin-modules/libExamplePlugin${PLUGIN_EXT}" "$PLUGIN_DEST/"
 
 echo "✓ Plugin built and deployed successfully!"
 echo "  Plugin location: $PLUGIN_DEST/libExamplePlugin${PLUGIN_EXT}"

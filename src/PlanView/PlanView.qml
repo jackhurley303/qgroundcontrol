@@ -54,7 +54,8 @@ Item {
         var pluginId = panelItem.pluginId
         var loader   = panelRef.contentLoader
         _setPlanPanelExpanded(pluginId, "popped")
-        var win = _windowedPlanPluginPanel.createObject(_root)
+        // A child of the panel, so the window closes when a disabled plugin's panel is destroyed
+        var win = _windowedPlanPluginPanel.createObject(panelRef)
         win.panelTitle    = panelItem.name
         win.closeCallback = function() {
             loader.anchors.fill = undefined
@@ -508,6 +509,18 @@ Item {
                 expanded:             _planPanelExpanded[modelData.pluginId] === true
                 onMinimized:          _setPlanPanelExpanded(modelData.pluginId, false)
                 onPoppedOut:          _popOutPlanPanel(modelData, _thisPlanPanel)
+
+                // Read once: the model entry can be gone by the time the panel is destroyed
+                property string _pluginId
+
+                Component.onCompleted: _pluginId = modelData.pluginId
+                // Its pop-out window is destroyed with it and never runs closeCallback, so clear
+                // "popped" here. Otherwise the plugin's button stays hidden until a restart.
+                Component.onDestruction: {
+                    if (_planPanelExpanded[_pluginId] === "popped") {
+                        _setPlanPanelExpanded(_pluginId, false)
+                    }
+                }
             }
         }
 

@@ -189,7 +189,8 @@ Item {
         var pluginId = panelItem.pluginId
         var loader   = panelRef.contentLoader
         _setPanelExpanded(pluginId, "popped")   // hides floating panel AND dock row
-        var win = _windowedPluginPanel.createObject(_root)
+        // A child of the panel, so the window closes when a disabled plugin's panel is destroyed
+        var win = _windowedPluginPanel.createObject(panelRef)
         win.panelTitle    = panelItem.name
         win.closeCallback = function() {
             // Return the Loader to its original ColumnLayout in the floating panel.
@@ -257,6 +258,18 @@ Item {
             expanded:    _panelExpanded[modelData.pluginId] === true
             onMinimized: _setPanelExpanded(modelData.pluginId, false)
             onPoppedOut: _popOutPanel(modelData, _thisPanel)
+
+            // Read once: the model entry can be gone by the time the panel is destroyed
+            property string _pluginId
+
+            Component.onCompleted: _pluginId = modelData.pluginId
+            // Its pop-out window is destroyed with it and never runs closeCallback, so clear
+            // "popped" here. Otherwise the plugin's button stays hidden until a restart.
+            Component.onDestruction: {
+                if (_panelExpanded[_pluginId] === "popped") {
+                    _setPanelExpanded(_pluginId, false)
+                }
+            }
         }
     }
 

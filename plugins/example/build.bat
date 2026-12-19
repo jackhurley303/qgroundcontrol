@@ -25,7 +25,7 @@ if %ERRORLEVEL% neq 0 (
 REM Copy to plugin directory
 echo Deploying plugin...
 if not exist "%PLUGIN_DEST%" mkdir "%PLUGIN_DEST%"
-copy /y "%BUILD_DIR%\Debug\plugins\ExamplePlugin.dll" "%PLUGIN_DEST%\" > nul
+copy /y "%BUILD_DIR%\Debug\plugin-modules\ExamplePlugin.dll" "%PLUGIN_DEST%\" > nul
 
 echo.
 echo ✓ Plugin built and deployed successfully!

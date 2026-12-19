@@ -101,10 +101,12 @@ if(PROJECT_IS_TOP_LEVEL)
         )
     endif()
 else()
-    # In-tree arm (dev loop): QGC's plugin helper function configures the plugin,
-    # including its own POST_BUILD auto-deploy.
+    # In-tree arm: QGC's plugin helper function configures the plugin. NO_DEPLOY, because
+    # every QGC build includes this plugin and must not write it into the user's own plugins
+    # folder. build.sh and build.bat copy it there when you want it.
     qgc_add_plugin(ExamplePlugin
         TIER SDK
+        NO_DEPLOY
         MANIFEST qgcplugin.json.in
         SOURCES
             ExamplePlugin.h
