@@ -27,7 +27,7 @@ At first online vehicle connection, QGC runs a linear state machine to gather cr
 ### State order
 
 1. **Request AUTOPILOT_VERSION** (`RetryableRequestMessageState`)
-2. **Request Standard Modes** (`AsyncFunctionState`)
+2. **Request Standard Modes** (`AsyncFunctionState` with a skip predicate)
 3. **Request Component Information** (`AsyncFunctionState`)
 4. **Request Parameters** (`AsyncFunctionState` with a skip predicate)
 5. **Request Mission** (`AsyncFunctionState` with a skip predicate)
@@ -109,7 +109,7 @@ In unit tests, the machine is **not started** only for synthetic generic vehicle
 
 All real vehicle types still run initial connect during tests.
 
-## B) AUTOPILOT_VERSION request skipped
+## B) AUTOPILOT_VERSION and standard modes requests skipped
 
 State skip predicate returns true if:
 
@@ -118,6 +118,10 @@ State skip predicate returns true if:
 3. Primary link is log replay (`LinkInterface::isLogReplay()` true, e.g. `LogReplayLink`)
 
 When skipped, the state completes immediately and transitions to StandardModes.
+
+The StandardModes state has its own skip predicate. It returns true if no primary link exists or the primary link
+is log replay: a replayed log has no vehicle to answer the request. A high-latency link still runs the state, because
+its vehicle is live and its modes must be enumerated. When skipped, the state transitions to ComponentInfo.
 
 ## C) Parameter download skipped
 
@@ -211,6 +215,7 @@ This allows connect flow to continue even without that message.
 ## B) Standard modes captured
 
 QGC requests available standard modes one-by-one (`AVAILABLE_MODES`) and updates firmware plugin mode mapping.
+On a log replay link the request is skipped (section 4 B).
 
 Purpose:
 
@@ -278,7 +283,7 @@ It is skipped during unit tests in `FirmwarePlugin::checkIfIsLatestStable`.
 
 2. **Log replay link type**
    - `LinkInterface::isLogReplay()` true
-   - Same skip effect as high-latency.
+   - Same skip effect as high-latency, and also skips the standard modes request.
 
 3. **Firmware/version check option**
    - `QGCOptions::checkFirmwareVersion()` (virtual, custom-build overridable)
@@ -311,7 +316,7 @@ It is skipped during unit tests in `FirmwarePlugin::checkIfIsLatestStable`.
 | State | Skip trigger(s) | Outcome |
 | --- | --- | --- |
 | AUTOPILOT_VERSION | no primary link OR high-latency OR log replay | immediate complete/advance |
-| StandardModes | none explicit | advances when `StandardModes` reports completion |
+| StandardModes | no primary link OR log replay | skipped -> ComponentInfo; otherwise advances when `StandardModes` reports completion |
 | ComponentInfo | none explicit | advances when `ComponentInformationManager` reports completion |
 | Parameters | armed skip, for firmware other than PX4 | skipped -> Mission; otherwise advances when `ParameterManager` reports the parameters ready, the request failed, or the cache check of an armed PX4 vehicle failed |
 | Mission | armed skip OR high-latency OR log replay OR no primary link | skipped -> GeoFence |
@@ -338,7 +343,7 @@ Legend:
 | State | HL=0 LR=0 Armed=0 | HL=0 LR=0 Armed=1 | HL=1 LR=0 Armed=0 | HL=1 LR=0 Armed=1 | HL=0 LR=1 Armed=0 | HL=0 LR=1 Armed=1 | HL=1 LR=1 Armed=0 | HL=1 LR=1 Armed=1 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AUTOPILOT_VERSION | Run | Run | Skip | Skip | Skip | Skip | Skip | Skip |
-| StandardModes | Run | Run | Run | Run | Run | Run | Run | Run |
+| StandardModes | Run | Run | Run | Run | Skip | Skip | Skip | Skip |
 | ComponentInfo | Run | Run | Run | Run | Run | Run | Run | Run |
 | Parameters | Run | Cache | Run* | Cache | Run* | Cache | Run* | Cache |
 | Mission | Run | Skip | Skip | Skip | Skip | Skip | Skip | Skip |

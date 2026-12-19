@@ -25,6 +25,7 @@ from derive_pr_branch import (
     SPECS,
     PRSpec,
     _commit_in_groups,
+    commit_message,
 )
 
 
@@ -238,6 +239,55 @@ class TestSubjectsAreUpstreamReady:
     def test_declaring_both_is_rejected(self):
         with pytest.raises(AssertionError, match="exactly one"):
             dataclasses.replace(SPECS["plugin-sdk"], commit_subject="feat: both")
+
+
+class TestCommitBody:
+    """A single derived commit enters upstream history, so its body must explain the change."""
+
+    def test_every_single_commit_spec_has_a_body_within_72_columns(self):
+        for name, spec in SPECS.items():
+            if not spec.commit_subject:
+                continue
+            lines = commit_message(spec).splitlines()
+            assert lines[0] == spec.commit_subject and lines[1] == "" and lines[2], name
+            assert all(len(line) <= 72 for line in lines), name
+
+    def test_a_subject_without_a_body_is_rejected(self):
+        with pytest.raises(AssertionError, match="must set commit_body"):
+            dataclasses.replace(SPECS["gstreamer-rpath"], commit_body=())
+
+    def test_a_body_beside_commit_groups_is_rejected(self):
+        with pytest.raises(AssertionError, match="must set commit_body"):
+            dataclasses.replace(SPECS["plugin-sdk"], commit_body=("Explains nothing.",))
+
+    def test_an_empty_paragraph_is_rejected(self):
+        with pytest.raises(AssertionError, match="empty paragraph"):
+            dataclasses.replace(SPECS["gstreamer-rpath"], commit_body=("Text.", " "))
+
+    def test_a_forbidden_term_in_the_body_is_rejected(self):
+        with pytest.raises(AssertionError, match="must not reach upstream"):
+            dataclasses.replace(SPECS["gstreamer-rpath"], commit_body=("Needed by QDrive.",))
+
+    def test_paragraphs_wrap_and_bullets_stay_together(self):
+        spec = dataclasses.replace(
+            SPECS["gstreamer-rpath"],
+            commit_body=(
+                "word " * 20,
+                "Two fixes:",
+                "- First " + "fix " * 20,
+                "- Second fix.",
+            ),
+        )
+        assert commit_message(spec) == (
+            f"{spec.commit_subject}\n\n"
+            + "word " * 13
+            + "word\nword word word word word word\n\n"
+            + "Two fixes:\n\n"
+            + "- First "
+            + "fix " * 15
+            + "fix\n  fix fix fix fix\n"
+            + "- Second fix."
+        )
 
 
 class TestCommitGroups:
@@ -457,6 +507,7 @@ class TestSharedPaths:
             mainline_ref="mainline",
             include_paths=paths,
             commit_subject="fix: scratch",
+            commit_body=("Scratch.",),
             doc_rewrites=rewrites,
         )
 

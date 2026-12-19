@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import textwrap
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -90,6 +91,14 @@ class PRSpec:
     this harness produced would have failed .github/CONTRIBUTING.md's PR requirements the
     moment it was opened — invisible locally, because nothing on the fork checks it."""
 
+    commit_body: tuple[str, ...] = ()
+    """Paragraphs of the body under `commit_subject`, wrapped at 72 columns by `commit_message()`.
+
+    Required with `commit_subject`, because the commit enters upstream history as it is. Say
+    what the change does and why, in terms of the derived branch alone: the fork, this script
+    and fork-internal plans do not exist there. A paragraph that starts with "- " wraps as a
+    bullet."""
+
     commit_groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
     """Ordered (subject, paths) groups, each committed separately.
 
@@ -137,6 +146,21 @@ class PRSpec:
                 f"{self.branch!r} subject is {len(subject)} chars, over the "
                 f"{MAX_SUBJECT_LENGTH} cap: {subject!r}"
             )
+        assert bool(self.commit_subject) == bool(self.commit_body), (
+            f"{self.branch!r} must set commit_body with commit_subject and only then — a "
+            f"single commit needs a body that explains it, and commit_groups commit subjects only"
+        )
+        assert all(paragraph.strip() for paragraph in self.commit_body), (
+            f"{self.branch!r} commit_body has an empty paragraph"
+        )
+        body_terms = [
+            term
+            for term in self.forbidden_terms
+            if any(term.lower() in paragraph.lower() for paragraph in self.commit_body)
+        ]
+        assert not body_terms, (
+            f"{self.branch!r} commit_body names {body_terms}, which must not reach upstream"
+        )
         if self.commit_groups:
             grouped: list[str] = []
             for _subject, paths in self.commit_groups:
@@ -740,6 +764,25 @@ REPLAY_FIDELITY = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(Comms): rebuild replay state when seeking a log",
+    commit_body=(
+        "Seeking in a telemetry log replay moved only the read position. The vehicle kept the "
+        "parameters, the mission, fence and rally items, the flight path, and the flight time "
+        "and distance it had before the seek, so the screen showed a state the log never held "
+        "at that point.",
+        "LogReplayLink now builds a timeline of mission uploads and parameter changes from the "
+        "messages that playback and seek already read, so the timeline costs no extra file "
+        "reads. After a seek it reports the mission items of each mission type and the "
+        "parameter values at the seek point, and it rebuilds the flight path, flight time and "
+        "flight distance up to that point.",
+        "ReplaySeekApplier, which LinkManager creates with each replay link, applies those "
+        "results to the replayed vehicle. PlanManager loads the mission items without a MAVLink "
+        "transfer, and ParameterManager sets the parameters without sending anything. A "
+        "parameter whose first recorded change comes after the seek point goes back to the "
+        "value it held first.",
+        "While a replay runs, live telemetry logging and new connections are held off. The "
+        "replay slider seeks when the handle is released, not on every step of a drag. "
+        "LinkManager exposes the active replay link as activeLogReplayLink.",
+    ),
     include_paths=(
         "src/Comms/LogReplayLink.h",
         "src/Comms/LogReplayLink.cc",
@@ -777,6 +820,18 @@ GSTREAMER_RPATH = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(GStreamer): stop shadowing Qt's FFmpeg libraries",
+    commit_body=(
+        "On macOS the GStreamer SDK ships its own FFmpeg libraries under the same install names "
+        "that Qt's FFmpeg media plugin loads, such as @rpath/libavformat.NN.dylib. The "
+        "QGroundControl executable listed the SDK's lib folder ahead of Qt's in its rpath, so "
+        "the plugin resolved the SDK's copies. They lack symbols the plugin needs, for example "
+        "av_buffer_create, so the plugin failed to load. Qt then fell back to the AVFoundation "
+        "backend, which cannot demux Matroska.",
+        "The SDK's gstreamer-1.0.pc adds an rpath to the SDK as a raw -Wl,-rpath, link flag, "
+        "which the linker places ahead of every rpath that CMake writes. On macOS the GStreamer "
+        "targets now drop that flag, and the build rpath names Qt's lib folder first, then the "
+        "SDK's.",
+    ),
     # Independent of the other two specs — a stock-QGC defect fix (routing rule 1), sharing no
     # file with them, so it is a sibling of replay-fidelity rather than stacked on it. Both
     # paths are unmodified-upstream on mainline apart from this fix, which is what makes a
@@ -798,7 +853,16 @@ MEDIA_BACKEND = PRSpec(
     branch="upstream-pr-media-backend",
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
-    commit_subject="fix(Platform): use FFmpeg media backend with HW decode off",
+    commit_subject="fix(Platform): decode video in software on macOS and iOS",
+    commit_body=(
+        "Qt's FFmpeg media backend passes frames that VideoToolbox decodes through a CoreVideo "
+        "to Metal texture path, which crashes with a use-after-free. On macOS and iOS "
+        "QGroundControl now sets QT_FFMPEG_DECODING_HW_DEVICE_TYPES to an empty value before Qt "
+        "Multimedia starts, so the backend decodes in software at some CPU cost.",
+        "A value already set in the environment is kept, so hardware decoding can still be "
+        "turned on. The media backend itself is not set: FFmpeg is Qt's default on every "
+        "platform QGroundControl ships for.",
+    ),
     include_paths=("src/Utilities/Platform/Platform.cc",),
 )
 
@@ -807,9 +871,24 @@ INITIAL_CONNECT_SKIP = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(Vehicle): skip standard-modes request on replay links",
+    commit_body=(
+        "A log replay link has no vehicle to answer a request. The initial connect state "
+        "machine still ran RequestStandardModes on one, so StandardModes sent REQUEST_MESSAGE "
+        "for AVAILABLE_MODES into the replay. Only a recorded AVAILABLE_MODES message that "
+        "arrived in time could complete that request. Otherwise the connect sequence waited for "
+        "the request to fail.",
+        "The state now has a skip predicate, which is true when the vehicle has no primary link "
+        "or the primary link is a log replay. It does not use _shouldSkipForLinkType(), which "
+        "also covers high latency: a high-latency link has a live vehicle whose modes must "
+        "still be enumerated. An AVAILABLE_MODES_MONITOR message in the replayed log can still "
+        "start a request after the initial connect.",
+        "docs/en/initial-connect-state-machine-analysis.md now shows the skip in its state "
+        "list, its skip and options sections, its quick skip matrix and its run matrix.",
+    ),
     include_paths=(
         "src/Vehicle/InitialConnectStateMachine.h",
         "src/Vehicle/InitialConnectStateMachine.cc",
+        "docs/en/initial-connect-state-machine-analysis.md",
     ),
 )
 
@@ -818,6 +897,14 @@ MOCKLINK_BYTESSENT = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="feat(MockLink): emit bytesSent for parity with real links",
+    commit_body=(
+        "Every real link emits LinkInterface::bytesSent for the bytes it writes, and "
+        "LinkManager connects that signal to MAVLinkProtocol::logSentBytes, which writes them "
+        "to the telemetry log. MockLink did not emit it, so the telemetry log of a MockLink "
+        "session held only the messages the mock vehicle sent.",
+        "MockLink now emits bytesSent for the bytes QGroundControl writes to it, as the real "
+        "links do.",
+    ),
     include_paths=("src/Comms/MockLink/MockLink.cc",),
 )
 
@@ -831,6 +918,17 @@ FLYVIEW_TEST_POSITION = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="test(FlyView): wait until the vehicles are ready",
+    commit_body=(
+        "MapPositionTracker::firstVehiclePositionReceived() stays true after the vehicle of an "
+        "earlier test has gone. A test that waited only on it could run before its own vehicle "
+        "had a position, and then aimed the camera at a NaN coordinate. The camera kept that "
+        "NaN center, so the tests after it failed too.",
+        "_testLoiterRadiusEdit, _testZoomToMissionFromVehicle and _testOverlappingMarkersPicker "
+        "now also wait for a valid coordinate of their own vehicle. "
+        "_testVehicleMarkerLabelsWithSeveralVehicles waits until both of its vehicles complete "
+        "the initial connect: a vehicle removed while it still connects warns about the "
+        "metadata it did not get, and the test's log check then fails.",
+    ),
     include_paths=("test/QmlUITests/FlyViewGeoUITest.cc",),
 )
 
@@ -844,6 +942,15 @@ MAP_VISUAL_LOADER = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(PlanView): stop mission map visual loads in removed delegates",
+    commit_body=(
+        "GeoMapMissionItems.qml loads the map visual of each mission item with an asynchronous "
+        "Loader. A delegate removed while that load is pending keeps the Loader alive until "
+        "deleteLater, with an invalid context. When the load completes, the Loader warns "
+        '"Cannot create a component in an invalid context", and UI tests that fail on '
+        "unexpected warnings failed now and then.",
+        "The Loader now sets active to false in Component.onDestruction, so it ignores a load "
+        "that completes later. The loads stay asynchronous.",
+    ),
     include_paths=("src/GeoMap/GeoMapMissionItems.qml",),
 )
 
@@ -855,6 +962,23 @@ COMPRESSION_PATHS = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(Compression): handle non-English paths on Windows",
+    commit_body=(
+        "On Windows libarchive decodes a narrow path with the C locale or the code page, not as "
+        "UTF-8. QGroundControl gave libarchive the archive path, the output paths, symlink "
+        "targets and match patterns in narrow form. An archive therefore did not open from a "
+        "folder whose name the code page cannot represent, and did not unpack into one.",
+        "On Windows QGClibarchive now uses libarchive's wide-character functions for all four. "
+        "QGClibarchive::entryPathName() reads an entry name from its narrow form when that is "
+        "valid UTF-8, and from its wide form otherwise. A symlink is written with the target "
+        "that was checked for an escape from the output folder, not with libarchive's own "
+        "decoding of it.",
+        "On every platform, an entry with no readable name now fails the extraction with a "
+        "warning.",
+        "QGCCompressionTest adds tests for an archive in a folder with a non-ASCII name, for "
+        "non-ASCII entry names and symlink targets, and for entries that try to leave the "
+        "output folder. _testExtractArchiveToSymlinkedOutputPath now makes a real directory "
+        "symlink on Windows, where QFile::link() makes a .lnk shortcut.",
+    ),
     include_paths=(
         "src/Utilities/Compression/QGCArchiveFile.cc",
         "src/Utilities/Compression/QGClibarchive.cc",
@@ -873,6 +997,16 @@ FILE_HELPER_DRIVE_PATHS = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(FileHelper): treat Windows drive paths as local",
+    commit_body=(
+        'QUrl reads the "C:" of a Windows drive path such as C:/x as a one-letter URL scheme. '
+        "QGCFileHelper::isLocalPath() therefore returned false for a drive path, so "
+        "QGCArchiveModel refused a local archive on Windows. QGCFileHelper::toLocalPath() "
+        "changed C:/x to c:/x, because QUrl lowercases the scheme.",
+        "Both functions now treat a letter, a colon and a slash or backslash as a drive path, "
+        "which is local and passes through unchanged. A string such as c:foo, with no "
+        "separator, is still read as a URL. QGCFileHelperTest covers both functions with drive "
+        "paths.",
+    ),
     include_paths=(
         "src/Utilities/FileSystem/QGCFileHelper.cc",
         "src/Utilities/FileSystem/QGCFileHelper.h",
@@ -890,6 +1024,18 @@ CMAKE_TESTS_WINDOWS = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(CMake): make the CMake tests pass on Windows",
+    commit_body=(
+        "file(WRITE) writes in text mode on Windows, so each \\r\\n in the .cmd wrappers that "
+        "Helpers.cmake writes became \\r\\r\\n on disk. The file never matched the content to "
+        "write, so every configure rewrote the wrappers. The wrappers now use \\n, which Windows "
+        "writes as \\r\\n.",
+        "Coverage.cmake and Sanitizers.cmake support only GCC and Clang. The three contract "
+        "tests and the two expected-failure tests that run their fixtures now register only for "
+        "those compilers.",
+        "Git for Windows reads the path in a file:///C:/... URL as a POSIX path list. On a "
+        "Windows host test_git_sparse_checkout.cmake therefore redirects GitHub URLs to the "
+        "plain sandbox path.",
+    ),
     include_paths=(
         "cmake/Helpers.cmake",
         "cmake/tests/CMakeLists.txt",
@@ -908,6 +1054,22 @@ TEST_WINDOWS_EXPECTATIONS = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="test(Windows): correct five test expectations",
+    commit_body=(
+        "Five tests held expectations that are wrong on Windows:",
+        "- GeoTagControllerTest compared paths that differ only in the case of the drive "
+        "letter. It now upper-cases the drive letter on both sides.",
+        "- PlatformTest expected QT_ASSUME_STDERR_HAS_CONSOLE and QT_FORCE_STDERR_LOGGING, "
+        "which Platform::initialize() sets only on Unix other than Android. On other platforms "
+        "it now expects both unset.",
+        "- BluetoothWorkerTest ignores the warning that Qt's Windows Bluetooth backend logs for "
+        "a controller with a null remote address, which these tests connect.",
+        "- JsonResourceAuditTest parses every JSON resource once untranslated and once per "
+        "translation. That takes about 93 s in a Windows Debug build, over the 60 s Unit limit, "
+        "so the test gets the extended limit (180 s, 360 s with sanitizers) on every platform.",
+        "- UVCCameraControllerTest::_testStartWhileRecordingIsRefused records from a frame "
+        "input. Qt's FFmpeg backend can do that and its Windows Media Foundation backend "
+        "cannot, so on Windows the test skips when Qt's FFmpeg media plugin is not installed.",
+    ),
     include_paths=(
         "test/AnalyzeView/GeoTag/GeoTagControllerTest.cc",
         "test/Comms/Bluetooth/BluetoothWorkerTest.cc",
@@ -926,6 +1088,14 @@ SCROLL_INDICATOR_EMPTY = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(QmlControls): keep the scroll indicator finite on an empty flickable",
+    commit_body=(
+        "QGCFlickableScrollIndicator divides by the content height and width of its flickable. "
+        "With no content the result is infinite, and a Debug build of Qt then fails the assert "
+        '"value < maximalPlusOne" in its numeric conversion. A Windows test hit it.',
+        "The indicator now uses 0 for its position and length when the content size is not "
+        "above 0. QGCFlickableScrollIndicatorTest builds an empty QGCFlickable and checks that "
+        "the long side of each indicator is 0.",
+    ),
     include_paths=(
         "src/QmlControls/QGCFlickableScrollIndicator.qml",
         "test/QmlControls/QGCFlickableScrollIndicatorTest.cc",
@@ -943,6 +1113,15 @@ GSTREAMER_TEST_PATH = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(CMake): put the GStreamer SDK on the test PATH on Windows",
+    commit_body=(
+        "Windows finds DLLs through PATH. An installed QGroundControl has the GStreamer DLLs "
+        "beside it, but a build tree does not, so the GStreamer tests found them only when the "
+        "caller's PATH held the SDK. The SDK's libproxy GIO module also loads pxbackend, which "
+        "the SDK keeps in lib/libproxy. GStreamer logged the failed load, and the tests failed.",
+        "On Windows add_qgc_test now prepends the SDK's bin and lib/libproxy folders to PATH "
+        "through each test's ENVIRONMENT_MODIFICATION, before the modifications the test asks "
+        "for.",
+    ),
     include_paths=("cmake/QGCTest.cmake",),
 )
 
@@ -956,6 +1135,18 @@ GPS_TESTS_WINDOWS = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="test(GPS): correct three expectations on Windows",
+    commit_body=(
+        "Three GPS tests held expectations that are wrong in a Windows Debug build:",
+        "- MSVC's checked iterators allocate a proxy for each container, even an empty one. "
+        "Where _ITERATOR_DEBUG_LEVEL is above 0, "
+        "GPSProtocolRuntimeTest::_steadyStateDecodeDoesNotAllocate allows allocations of "
+        "exactly the proxy's size.",
+        "- A Debug build of Qt warns when setProperty() writes a read-only property, so "
+        "GPSReceiverSettingsTest writes through QMetaProperty.",
+        "- Closing a connection before its request arrives resets it, and Windows then drops "
+        "the response. NTRIPHttpSessionTest::_retireFromDeliveryDetachesOwner waits for the "
+        "request before the server writes its response and closes.",
+    ),
     include_paths=(
         "test/GPS/Core/Protocols/GPSProtocolRuntimeTest.cc",
         "test/GPS/NTRIP/HTTP/NTRIPHttpSessionTest.cc",
@@ -971,6 +1162,14 @@ LINK_AND_CACHE_TESTS_WINDOWS = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="test(Windows): fix the busy-port and cache file tests",
+    commit_body=(
+        "Windows reports a UDP port that another socket holds exclusively as access denied "
+        "(WSAEACCES), not as in use. LinkManagerTest now expects SocketAccessError on Windows "
+        "and AddressInUseError elsewhere.",
+        "Windows does not delete a file that is open. "
+        "ComponentInformationCacheTest::_basic_test now closes the file it read before it "
+        "removes the cache folder, which the next test uses again.",
+    ),
     include_paths=(
         "test/Comms/LinkManagerTest.cc",
         "test/Vehicle/ComponentInformation/ComponentInformationCacheTest.cc",
@@ -986,6 +1185,18 @@ UI_TESTS_ITEM_READY = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="test(QmlUITests): click only items that are ready and in view",
+    commit_body=(
+        "On a slow machine the Plan panel tests found map items that QML was still incubating. "
+        "Such an item reports itself visible before its bindings, position and handlers are "
+        "set, so a click on it did nothing. QmlUITestBase::waitForItemCreation() waits until "
+        "the engine's incubation controller has no object left to incubate, and the Plan panel "
+        "tests call it after they find an item.",
+        "Two clicks also depended on the window size. In a narrow window a fixed azimuth led "
+        "the fence click out of the polygon. The click point now lies halfway to the polygon's "
+        "south-west corner, and the test checks that the polygon contains it. In a short window "
+        "a settings button lay below the visible area, so TopLevelViewsTest scrolls it into "
+        "view first.",
+    ),
     include_paths=(
         "test/QmlUITests/QmlUITestBase.h",
         "test/QmlUITests/QmlUITestBase.cc",
@@ -1004,6 +1215,14 @@ UI_TEST_TIME_LIMITS = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="test(QmlUITests): fit slow UI tests into their time limits",
+    commit_body=(
+        "A Windows Debug build needs two to three times the time limit for some UI tests, so "
+        "more shards split them: TopLevelViewsTest into 2, FlyViewGeoUITest into 4 and "
+        "PlanPanelUITest into 15 instead of 3.",
+        "AppCloseWarningUITest keeps its 5 shards, and its limit goes from 120 s to 240 s "
+        "instead. One data-driven function takes most of its time, and a shard cannot split a "
+        "function.",
+    ),
     include_paths=("test/QmlUITests/CMakeLists.txt",),
     doc_rewrites=(
         (
@@ -1032,6 +1251,19 @@ GRAPH_COORDINATES = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(QmlControls): give QtGraphs charts only finite coordinates",
+    commit_body=(
+        "QtGraphs divides by the span of an axis. The PID tuning chart could set an axis whose "
+        "min equals its max, and so could the terrain chart in Plan View for a mission with no "
+        "length or a single altitude. The terrain profile could also start a line with a NaN "
+        "point, which QtGraphs takes as it is. Each gave QPainterPath a coordinate that is not "
+        "finite. A Debug build of Qt on Windows warns about it, and the UI tests then fail on "
+        "the warning.",
+        "PIDTuning.qml now gives each axis a span, and its zoom keeps at least 0.1 s on screen. "
+        "TerrainStatus.qml gives the altitude and distance axes a span when the mission has "
+        "none. TerrainProfile drops the points before the first finite one in each line. "
+        "MissionControllerTest::_testTerrainProfileSeries checks the series that TerrainProfile "
+        "builds.",
+    ),
     include_paths=(
         "src/PlanView/TerrainStatus.qml",
         "src/QmlControls/PIDTuning.qml",
@@ -1048,6 +1280,14 @@ VIDEO_RADAR_FINITE = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(FlyView): keep the video radar transforms finite",
+    commit_body=(
+        "ProximityRadarVideoView moves the label of each sensor by its distance. A sensor with "
+        "no reading reports NaN, so its hidden label got a NaN translation. The view also "
+        "scaled by 0/0 while the video had no size. A Debug build of Qt on Windows stops the "
+        "process on either.",
+        "A sensor with no reading now gets an offset of 0, and the scale is 1 until the view "
+        "has a size.",
+    ),
     include_paths=("src/FlyView/ProximityRadarVideoView.qml",),
 )
 
@@ -1058,6 +1298,12 @@ WAYPOINT_MARKER_REMOVAL = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="fix(GeoMap): guard a waypoint marker removed while it is created",
+    commit_body=(
+        "A plan download can remove a waypoint marker while QML is still creating it. The "
+        "marker's bindings then read qgcPal and dropShadow after they became null, and each "
+        "read logged a TypeError. The bindings now check for null, and use a transparent color "
+        "or a length and scale of 0.",
+    ),
     include_paths=("src/GeoMap/GeoMapWaypointItem.qml",),
 )
 
@@ -1077,6 +1323,19 @@ VEHICLE_PROFILES = PRSpec(
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="feat(VehicleProfile): add a vehicle library and Settings page",
+    commit_body=(
+        "QGroundControl knows only the vehicle that is connected. This adds a library of the "
+        "vehicles a user owns, kept as one .vehicle JSON file per vehicle in a new Vehicles "
+        "folder under the save path. A profile records the name, manufacturer, model, vehicle "
+        "type, weight, payload, flight time, registration and serial numbers, batteries, "
+        "sensors, flight controller, notes and an image.",
+        "VehicleProfile owns the file format: parsing, writing and the image import rule. The "
+        "file holds the image itself, and an image with a long edge over 2048 px is scaled "
+        "down. VehicleProfileManager loads every file in the folder, creates, saves and deletes "
+        "files, writes each save atomically, and reloads the list when a file changes outside "
+        "QGroundControl. It follows a change of the save path at runtime.",
+        "A new Vehicles page in Settings lists the vehicles and edits each one.",
+    ),
     include_paths=(
         "src/Settings/AppSettings.h",
         "src/Settings/AppSettings.cc",
@@ -1158,6 +1417,24 @@ PLUGIN_CATALOG = PRSpec(
     source_ref="upstream-pr-plugin-sdk",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="feat(PluginSystem): add a catalog for browsing and installing plugins",
+    commit_body=(
+        "Plugins could be installed only from a package file the user picked. This adds a "
+        "catalog: an index.json file that lists plugins, their versions and a package for each "
+        "platform, read from the address in the new catalogUrl setting. An empty address turns "
+        "the catalog off.",
+        "PluginCatalog parses the index (schema version 1) and ignores fields it does not know. "
+        "PluginCatalogManager reads the index, downloads a package to a temporary folder, and "
+        "checks it against the SHA-256 and size in the index. The package's qgcplugin.json must "
+        "declare the id, version and tier of the entry. Only then does the manager give the "
+        "package to QGCPluginManager, which installs a new plugin or stages the update of an "
+        "installed one.",
+        "An index or package URL must use https or be local. A remote index cannot name a local "
+        "package, so it cannot point the installer at a file on this machine.",
+        "The Plugins page in Settings gains Installed and Browse sections. Browse lists the "
+        "plugins in the catalog and installs or updates one after the user confirms. The "
+        "settings page generator gains a sections key, which a hand-written page uses to list "
+        "its sidebar sections.",
+    ),
     include_paths=(
         "src/PluginSystem/PluginCatalog.h",
         "src/PluginSystem/PluginCatalog.cc",
@@ -1279,6 +1556,26 @@ def _commit_in_groups(spec: PRSpec, repo_root: Path) -> None:
         _run(repo_root, "commit", "-m", "chore: drop fork-only paths")
 
 
+def commit_message(spec: PRSpec) -> str:
+    """The single-commit message: `commit_subject`, a blank line, then `commit_body` wrapped at 72.
+
+    Paragraphs are separated by a blank line, except consecutive bullets."""
+    message = spec.commit_subject
+    previous_bullet = False
+    for paragraph in spec.commit_body:
+        bullet = paragraph.startswith("- ")
+        message += "\n" if (bullet and previous_bullet) else "\n\n"
+        message += textwrap.fill(
+            " ".join(paragraph.split()),
+            width=72,
+            subsequent_indent="  " if bullet else "",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        previous_bullet = bullet
+    return message
+
+
 def derive(spec: PRSpec, repo_root: Path) -> None:
     starting_branch = run_git("symbolic-ref", "--short", "HEAD", cwd=repo_root).stdout.strip()
 
@@ -1332,16 +1629,7 @@ def derive(spec: PRSpec, repo_root: Path) -> None:
     if spec.commit_groups:
         _commit_in_groups(spec, repo_root)
     else:
-        # No reference to this script by name: it is fork-only tooling absent from every
-        # branch derive() produces, so a reviewer following the pointer finds nothing.
-        _run(
-            repo_root,
-            "commit",
-            "-m",
-            f"{spec.commit_subject}\n\n"
-            f"Regenerated wholesale from the fork mainline — do not hand-edit this branch; "
-            f"re-derive it instead.",
-        )
+        _run(repo_root, "commit", "-m", commit_message(spec))
     log_ok(
         f"'{spec.branch}' derived at {run_git('rev-parse', 'HEAD', cwd=repo_root).stdout.strip()}"
     )
