@@ -924,7 +924,7 @@ private:
     void _writeCsvLine();
     void _flightTimerStart();
     void _flightTimerStop();
-    void _onSeekFlightStatsReady(double flightTimeSecs, double flightDistanceMeters);
+    void _onSeekReplayComplete(const QList<QGeoCoordinate>& flightPath, double flightTimeSecs);
     void _onReplayPlaybackPaused();
     void _onReplayPlaybackStarted();
     void _onReplayPlaybackSpeedChanged(qreal speed);

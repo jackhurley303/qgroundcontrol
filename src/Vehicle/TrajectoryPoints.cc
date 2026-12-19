@@ -13,96 +13,83 @@ TrajectoryPoints::TrajectoryPoints(Vehicle* vehicle, QObject* parent)
 
 void TrajectoryPoints::_vehicleCoordinateChanged(QGeoCoordinate coordinate)
 {
-    // The goal of this algorithm is to limit the number of trajectory points whic represent the vehicle path.
-    // Fewer points means higher performance of map display.
-
-    if (_lastPoint.isValid()) {
-        const double horizontalDistance = _lastPoint.distanceTo(coordinate);
-        double altitudeDelta = coordinate.altitude() - _lastPoint.altitude();
-        if (!std::isfinite(altitudeDelta)) {
-            altitudeDelta = 0.0;
-        }
-        // Use 3D distance so purely vertical climbs/descents also generate trajectory points
-        const double distance = std::hypot(horizontalDistance, altitudeDelta);
-        if (distance > _distanceTolerance) {
-            //-- Update flight distance
-            _vehicle->updateFlightDistance(distance);
-            // Vehicle has moved far enough from previous point for an update.
-            // Unit direction of the new segment in local east/north/up coordinates.
-            double east = 0.0;
-            double north = 0.0;
-            if (horizontalDistance > 0.0) {
-                const double azimuthRad = qDegreesToRadians(_lastPoint.azimuthTo(coordinate));
-                east = std::sin(azimuthRad) * horizontalDistance / distance;
-                north = std::cos(azimuthRad) * horizontalDistance / distance;
-            }
-            const QVector3D newDirection(static_cast<float>(east), static_cast<float>(north), static_cast<float>(altitudeDelta / distance));
-            static const float colinearDotThreshold = static_cast<float>(std::cos(qDegreesToRadians(_directionTolerance)));
-            if (_lastDirection.isNull() || QVector3D::dotProduct(newDirection, _lastDirection) < colinearDotThreshold) {
-                // The new position IS NOT colinear with the last segment. Append the new position to the list.
-                _lastDirection = newDirection;
-                _lastPoint = coordinate;
-                _points.append(QVariant::fromValue(coordinate));
-                emit pointAdded(coordinate);
-            } else {
-                // The new position IS colinear with the last segment. Don't add a new point, just update
-                // the last point to be the new position.
-                _lastPoint = coordinate;
-                _points[_points.count() - 1] = QVariant::fromValue(coordinate);
-                emit updateLastPoint(coordinate);
-            }
-        }
-    } else {
-        // Add the very first trajectory point to the list
-        _lastPoint = coordinate;
-        _points.append(QVariant::fromValue(coordinate));
-        emit pointAdded(coordinate);
+    const double distance = _addPoint(coordinate, true /* notify */);
+    if (distance > 0.0) {
+        _vehicle->updateFlightDistance(distance);
     }
 }
 
-void TrajectoryPoints::bulkLoad(const QList<QGeoCoordinate>& coords)
+double TrajectoryPoints::_addPoint(const QGeoCoordinate& coordinate, bool notify)
+{
+    // The goal of this algorithm is to limit the number of trajectory points whic represent the vehicle path.
+    // Fewer points means higher performance of map display.
+
+    if (!_lastPoint.isValid()) {
+        // Add the very first trajectory point to the list
+        _lastPoint = coordinate;
+        _points.append(QVariant::fromValue(coordinate));
+        if (notify) {
+            emit pointAdded(coordinate);
+        }
+        return 0.0;
+    }
+
+    const double horizontalDistance = _lastPoint.distanceTo(coordinate);
+    double altitudeDelta = coordinate.altitude() - _lastPoint.altitude();
+    if (!std::isfinite(altitudeDelta)) {
+        altitudeDelta = 0.0;
+    }
+    // Use 3D distance so purely vertical climbs/descents also generate trajectory points
+    const double distance = std::hypot(horizontalDistance, altitudeDelta);
+    if (distance <= _distanceTolerance) {
+        return 0.0;
+    }
+
+    // Vehicle has moved far enough from previous point for an update.
+    // Unit direction of the new segment in local east/north/up coordinates.
+    double east = 0.0;
+    double north = 0.0;
+    if (horizontalDistance > 0.0) {
+        const double azimuthRad = qDegreesToRadians(_lastPoint.azimuthTo(coordinate));
+        east = std::sin(azimuthRad) * horizontalDistance / distance;
+        north = std::cos(azimuthRad) * horizontalDistance / distance;
+    }
+    const QVector3D newDirection(static_cast<float>(east), static_cast<float>(north), static_cast<float>(altitudeDelta / distance));
+    static const float colinearDotThreshold = static_cast<float>(std::cos(qDegreesToRadians(_directionTolerance)));
+    _lastPoint = coordinate;
+    if (_lastDirection.isNull() || QVector3D::dotProduct(newDirection, _lastDirection) < colinearDotThreshold) {
+        // The new position IS NOT colinear with the last segment. Append the new position to the list.
+        _lastDirection = newDirection;
+        _points.append(QVariant::fromValue(coordinate));
+        if (notify) {
+            emit pointAdded(coordinate);
+        }
+    } else {
+        // The new position IS colinear with the last segment. Don't add a new point, just update
+        // the last point to be the new position.
+        _points[_points.count() - 1] = QVariant::fromValue(coordinate);
+        if (notify) {
+            emit updateLastPoint(coordinate);
+        }
+    }
+
+    return distance;
+}
+
+double TrajectoryPoints::bulkLoad(const QList<QGeoCoordinate>& coords)
 {
     _points.clear();
     _lastPoint = QGeoCoordinate();
     _lastDirection = QVector3D();
 
+    double distance = 0.0;
     for (const QGeoCoordinate& coord : coords) {
-        if (_lastPoint.isValid()) {
-            // Same 3D thinning as _vehicleCoordinateChanged, without the flight distance update
-            const double horizontalDistance = _lastPoint.distanceTo(coord);
-            double altitudeDelta = coord.altitude() - _lastPoint.altitude();
-            if (!std::isfinite(altitudeDelta)) {
-                altitudeDelta = 0.0;
-            }
-            const double distance = std::hypot(horizontalDistance, altitudeDelta);
-            if (distance > _distanceTolerance) {
-                double east = 0.0;
-                double north = 0.0;
-                if (horizontalDistance > 0.0) {
-                    const double azimuthRad = qDegreesToRadians(_lastPoint.azimuthTo(coord));
-                    east = std::sin(azimuthRad) * horizontalDistance / distance;
-                    north = std::cos(azimuthRad) * horizontalDistance / distance;
-                }
-                const QVector3D newDirection(static_cast<float>(east), static_cast<float>(north),
-                                             static_cast<float>(altitudeDelta / distance));
-                static const float colinearDotThreshold =
-                    static_cast<float>(std::cos(qDegreesToRadians(_directionTolerance)));
-                if (_lastDirection.isNull() || QVector3D::dotProduct(newDirection, _lastDirection) < colinearDotThreshold) {
-                    _lastDirection = newDirection;
-                    _lastPoint = coord;
-                    _points.append(QVariant::fromValue(coord));
-                } else {
-                    _lastPoint = coord;
-                    _points[_points.count() - 1] = QVariant::fromValue(coord);
-                }
-            }
-        } else {
-            _lastPoint = coord;
-            _points.append(QVariant::fromValue(coord));
-        }
+        distance += _addPoint(coord, false /* notify */);
     }
 
     emit pointsBulkLoaded();
+
+    return distance;
 }
 
 void TrajectoryPoints::start(void)

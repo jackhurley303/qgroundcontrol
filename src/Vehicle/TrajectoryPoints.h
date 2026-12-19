@@ -20,10 +20,12 @@ public:
 
     void start(void);
     void stop(void);
+    /// Replaces the points with coords, thinned as live updates are.
+    ///     @return The flight distance the points cover, as live updates would have counted it
+    double bulkLoad(const QList<QGeoCoordinate>& coords);
 
 public slots:
     void clear(void);
-    void bulkLoad(const QList<QGeoCoordinate>& coords);
 
 signals:
     void pointAdded(QGeoCoordinate coordinate);
@@ -35,6 +37,10 @@ private slots:
     void _vehicleCoordinateChanged(QGeoCoordinate coordinate);
 
 private:
+    /// Adds coordinate to the path, or moves the last point when it continues the last segment.
+    ///     @return The distance moved, or 0 when it is within the tolerance and was not added
+    double _addPoint(const QGeoCoordinate& coordinate, bool notify);
+
     Vehicle* _vehicle;
     QVariantList _points;
     QGeoCoordinate _lastPoint;

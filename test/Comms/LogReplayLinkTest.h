@@ -32,6 +32,7 @@ private slots:
     void _testSeekToStartAndPastEnd();
     void _testRestartFromEndResolvesInitialValues();
     void _testSeekOntoRepeatedTimestamp();
+    void _testSeekRebuildsLastFlight();
     void _testTruncatedLogFails_data();
     void _testTruncatedLogFails();
 

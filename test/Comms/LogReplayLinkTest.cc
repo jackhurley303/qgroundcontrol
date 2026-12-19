@@ -3,6 +3,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QtEndian>
+#include <QtPositioning/QGeoCoordinate>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 
@@ -578,6 +579,63 @@ void LogReplayLinkTest::_testSeekOntoRepeatedTimestamp()
     QVERIFY(burstParam);
     QVERIFY(!burstParam->resetToInitial);
     QCOMPARE(burstParam->rawValue, 42.0f);
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testSeekRebuildsLastFlight()
+{
+    // A seek rebuilds the flight path and flight time the way live playback builds them:
+    // from the replayed vehicle's own positions, only while it is armed, and kept after it
+    // lands. A 0/0 position means no GPS, and another system's position is not this path.
+    SyntheticTlog builder;
+    (void) builder.ground(0, 5).flight(5, 15).ground(15, 25);
+    (void) builder.position(8.5, 0, 0);
+    (void) builder.position(9.5, 10000000, 10000000, SyntheticTlog::kSysId + 1);
+
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    QSignalSpy completeSpy(&worker, &LogReplayWorker::seekReplayComplete);
+
+    worker.connectToLog();
+
+    const auto flightPath = [&completeSpy]() { return completeSpy.last().at(0).value<QList<QGeoCoordinate>>(); };
+    const auto flightTimeSecs = [&completeSpy]() { return completeSpy.last().at(1).toDouble(); };
+    const double trackStartLat = SyntheticTlog::kTrackStartLat / 1e7;
+    const double armedLat = (SyntheticTlog::kTrackStartLat + (5 * SyntheticTlog::kTrackLatStepPerSec)) / 1e7;
+
+    uint32_t landed = 0;
+    _seekTo(worker, 10.0, timeSpy, landed);
+    QVERIFY(landed < 5);
+    QVERIFY(flightPath().isEmpty());
+    QCOMPARE(flightTimeSecs(), 0.0);
+
+    _seekTo(worker, 40.0, timeSpy, landed);
+    QVERIFY(landed > 5 && landed < 15);
+    QList<QGeoCoordinate> path = flightPath();
+    QVERIFY(!path.isEmpty());
+    QCOMPARE(path.first().latitude(), armedLat);
+    for (const QGeoCoordinate& coordinate : path) {
+        QVERIFY2(coordinate.latitude() > trackStartLat, qPrintable(coordinate.toString()));
+    }
+    QVERIFY(qAbs(flightTimeSecs() - (landed - 5)) <= 1.0);
+
+    // After landing, the path and time are those of the whole flight from t=5 to t=15.
+    _seekTo(worker, 95.0, timeSpy, landed);
+    QVERIFY(landed > 15);
+    path = flightPath();
+    QCOMPARE(path.count(), 10);
+    QCOMPARE(path.first().latitude(), armedLat);
+    QCOMPARE(flightTimeSecs(), 10.0);
 
     worker.disconnectFromLog();
 }

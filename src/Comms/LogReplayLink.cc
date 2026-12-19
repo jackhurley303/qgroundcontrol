@@ -254,11 +254,17 @@ bool LogReplayWorker::_readUntilHeartbeat()
         _logCurrentTimeUSecs = nextTimeUSecs;
 
         if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT && msg.compid == MAV_COMP_ID_AUTOPILOT1) {
+            _vehicleSysId = msg.sysid;
             return true;
         }
     }
 
     return false;
+}
+
+bool LogReplayWorker::_isFromReplayVehicle(const mavlink_message_t& msg) const
+{
+    return (msg.sysid == _vehicleSysId) && (msg.compid == MAV_COMP_ID_AUTOPILOT1);
 }
 
 void LogReplayWorker::setPlaybackSpeed(qreal playbackSpeed)
@@ -343,7 +349,6 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     }
     mavlink_reset_channel_status(_mavlinkChannel);
 
-    QList<QGeoCoordinate> coords;
     QByteArray lastHeartbeatBytes;
     QByteArray lastPositionBytes;
     QByteArray lastAttitudeBytes;
@@ -351,52 +356,62 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     QByteArray lastVfrHudBytes;
     QByteArray lastHomePositionBytes;
 
-    quint64 currentMsgTimeUSecs     = _logStartTimeUSecs;
-    quint64 lastArmedTransitionUSecs = 0;
-    bool    prevArmedState           = false;
-    bool    isArmedAtSeekPoint       = false;
-    QGeoCoordinate lastDistCoord;
-    double flightDistanceMeters   = 0.0;
-    static constexpr double kDistTolerance = 2.0;
+    // The flight path and flight time follow Vehicle's live rules: both restart when the
+    // vehicle arms and stop growing when it disarms, so after landing they describe the
+    // last flight.
+    QList<QGeoCoordinate> flightPath;
+    quint64 currentMsgTimeUSecs = _logStartTimeUSecs;
+    bool armed = false;
+    quint64 armedSinceUSecs = 0;
+    quint64 lastFlightUSecs = 0;
 
     while (!_logFile.atEnd()) {
         QByteArray bytes;
         mavlink_message_t msg{};
         const quint64 nextTimeUSecs = _readNextMavlinkMessage(bytes, msg);
         _recordTimelineEvent(msg, currentMsgTimeUSecs);
-        if (msg.msgid == MAVLINK_MSG_ID_GLOBAL_POSITION_INT) {
-            mavlink_global_position_int_t pos;
-            mavlink_msg_global_position_int_decode(&msg, &pos);
-            const QGeoCoordinate coord(pos.lat / 1e7, pos.lon / 1e7, pos.alt / 1000.0);
-            coords.append(coord);
-            if (lastDistCoord.isValid()) {
-                const double d = lastDistCoord.distanceTo(coord);
-                if (d > kDistTolerance) {
-                    flightDistanceMeters += d;
-                    lastDistCoord = coord;
+        if (_isFromReplayVehicle(msg)) {
+            switch (msg.msgid) {
+            case MAVLINK_MSG_ID_HEARTBEAT: {
+                mavlink_heartbeat_t heartbeat{};
+                mavlink_msg_heartbeat_decode(&msg, &heartbeat);
+                const bool nowArmed = (heartbeat.base_mode & MAV_MODE_FLAG_SAFETY_ARMED) != 0;
+                if (nowArmed && !armed) {
+                    armedSinceUSecs = currentMsgTimeUSecs;
+                    lastFlightUSecs = 0;
+                    flightPath.clear();
+                } else if (!nowArmed && armed) {
+                    lastFlightUSecs = currentMsgTimeUSecs - armedSinceUSecs;
                 }
-            } else {
-                lastDistCoord = coord;
+                armed = nowArmed;
+                lastHeartbeatBytes = bytes;
+                break;
             }
-            lastPositionBytes = bytes;
-        } else if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT && msg.compid == MAV_COMP_ID_AUTOPILOT1) {
-            mavlink_heartbeat_t hb;
-            mavlink_msg_heartbeat_decode(&msg, &hb);
-            const bool armed = (hb.base_mode & MAV_MODE_FLAG_SAFETY_ARMED) != 0;
-            if (armed && !prevArmedState) {
-                lastArmedTransitionUSecs = currentMsgTimeUSecs;
+            case MAVLINK_MSG_ID_GLOBAL_POSITION_INT: {
+                mavlink_global_position_int_t position{};
+                mavlink_msg_global_position_int_decode(&msg, &position);
+                // ArduPilot sends 0/0 when it has no position, as Vehicle::_handleGlobalPositionInt notes
+                if (armed && ((position.lat != 0) || (position.lon != 0))) {
+                    flightPath.append(QGeoCoordinate(position.lat / 1e7, position.lon / 1e7, position.alt / 1000.0));
+                }
+                lastPositionBytes = bytes;
+                break;
             }
-            prevArmedState     = armed;
-            isArmedAtSeekPoint = armed;
-            lastHeartbeatBytes = bytes;
-        } else if (msg.msgid == MAVLINK_MSG_ID_ATTITUDE) {
-            lastAttitudeBytes = bytes;
-        } else if (msg.msgid == MAVLINK_MSG_ID_MISSION_CURRENT) {
-            lastMissionCurrentBytes = bytes;
-        } else if (msg.msgid == MAVLINK_MSG_ID_VFR_HUD) {
-            lastVfrHudBytes = bytes;
-        } else if (msg.msgid == MAVLINK_MSG_ID_HOME_POSITION) {
-            lastHomePositionBytes = bytes;
+            case MAVLINK_MSG_ID_ATTITUDE:
+                lastAttitudeBytes = bytes;
+                break;
+            case MAVLINK_MSG_ID_MISSION_CURRENT:
+                lastMissionCurrentBytes = bytes;
+                break;
+            case MAVLINK_MSG_ID_VFR_HUD:
+                lastVfrHudBytes = bytes;
+                break;
+            case MAVLINK_MSG_ID_HOME_POSITION:
+                lastHomePositionBytes = bytes;
+                break;
+            default:
+                break;
+            }
         }
         currentMsgTimeUSecs = nextTimeUSecs;
         // Stop on position rather than on timestamp. Every frame decoded from one link read
@@ -409,11 +424,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
         }
     }
 
-    const double flightTimeSecs = (isArmedAtSeekPoint && lastArmedTransitionUSecs > 0)
-        ? static_cast<double>(targetTimeUSecs - lastArmedTransitionUSecs) / 1e6
-        : 0.0;
-
-    emit seekReplayComplete(coords);
+    const quint64 flightUSecs = armed ? (targetTimeUSecs - armedSinceUSecs) : lastFlightUSecs;
 
     if (!lastHeartbeatBytes.isEmpty()) {
         emit dataReceived(lastHeartbeatBytes);
@@ -430,7 +441,6 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     if (!lastPositionBytes.isEmpty()) {
         emit dataReceived(lastPositionBytes);
     }
-    emit seekFlightStatsReady(flightTimeSecs, flightDistanceMeters);
 
     QMap<int, QList<mavlink_mission_item_int_t>> resolved;
     for (auto it = _missionTimeline.constBegin(); it != _missionTimeline.constEnd(); ++it) {
@@ -478,6 +488,10 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     if (!lastMissionCurrentBytes.isEmpty()) {
         emit dataReceived(lastMissionCurrentBytes);
     }
+
+    // Last, because the vehicle clears its flight path when it arms and when its mission
+    // items are replaced, and the messages and mission state above can do both.
+    emit seekReplayComplete(flightPath, static_cast<double>(flightUSecs) / 1e6);
 
     mavlink_reset_channel_status(_mavlinkChannel);
     if (!_logFile.seek(targetFilePos)) {
@@ -915,8 +929,7 @@ LogReplayLink::LogReplayLink(SharedLinkConfigurationPtr& config, QObject* parent
     (void) connect(_worker, &LogReplayWorker::playbackPercentCompleteChanged, this, &LogReplayLink::playbackPercentCompleteChanged, Qt::QueuedConnection);
     (void) connect(_worker, &LogReplayWorker::currentLogTimeSecs, this, &LogReplayLink::currentLogTimeSecs, Qt::QueuedConnection);
     (void) connect(_worker, &LogReplayWorker::seekStarted, this, &LogReplayLink::seekStarted, Qt::QueuedConnection);
-    (void) connect(_worker, &LogReplayWorker::seekReplayComplete,    this, &LogReplayLink::seekReplayComplete,    Qt::QueuedConnection);
-    (void) connect(_worker, &LogReplayWorker::seekFlightStatsReady,  this, &LogReplayLink::seekFlightStatsReady,  Qt::QueuedConnection);
+    (void) connect(_worker, &LogReplayWorker::seekReplayComplete, this, &LogReplayLink::seekReplayComplete, Qt::QueuedConnection);
     (void) connect(_worker, &LogReplayWorker::playbackSpeedChanged, this, &LogReplayLink::playbackSpeedChanged, Qt::QueuedConnection);
     (void) connect(_worker, &LogReplayWorker::disconnected, this, &LogReplayLink::disconnected, Qt::QueuedConnection);
     (void) connect(_worker, &LogReplayWorker::replayMissionUploaded, this, &LogReplayLink::replayMissionUploaded, Qt::QueuedConnection);

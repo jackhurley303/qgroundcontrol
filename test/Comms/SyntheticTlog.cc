@@ -20,20 +20,34 @@ void SyntheticTlog::_append(double atSecs, const mavlink_message_t &msg)
 
 SyntheticTlog &SyntheticTlog::flight(int fromSecs, int toSecs)
 {
+    return _track(fromSecs, toSecs, true /* armed */);
+}
+
+SyntheticTlog& SyntheticTlog::ground(int fromSecs, int toSecs)
+{
+    return _track(fromSecs, toSecs, false /* armed */);
+}
+
+SyntheticTlog& SyntheticTlog::_track(int fromSecs, int toSecs, bool armed)
+{
     for (int secs = fromSecs; secs < toSecs; secs++) {
         mavlink_message_t heartbeat{};
-        (void) mavlink_msg_heartbeat_pack(kSysId, MAV_COMP_ID_AUTOPILOT1, &heartbeat, MAV_TYPE_QUADROTOR,
-                                          MAV_AUTOPILOT_PX4, MAV_MODE_FLAG_SAFETY_ARMED, 0, MAV_STATE_ACTIVE);
+        (void) mavlink_msg_heartbeat_pack(
+            kSysId, MAV_COMP_ID_AUTOPILOT1, &heartbeat, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, armed ? MAV_MODE_FLAG_SAFETY_ARMED : 0, 0, MAV_STATE_ACTIVE);
         _append(secs, heartbeat);
 
         // A track heading steadily north, so a seek has a non-degenerate trajectory to rebuild.
-        mavlink_message_t position{};
-        (void) mavlink_msg_global_position_int_pack(kSysId, MAV_COMP_ID_AUTOPILOT1, &position,
-                                                    static_cast<uint32_t>(secs * 1000),
-                                                    475000000 + (secs * 1000), 85000000, 100000, 50000,
-                                                    0, 0, 0, 0);
-        _append(secs, position);
+        (void) position(secs, kTrackStartLat + (secs * kTrackLatStepPerSec), kTrackLon);
     }
+
+    return *this;
+}
+
+SyntheticTlog& SyntheticTlog::position(double atSecs, int32_t lat, int32_t lon, uint8_t sysId)
+{
+    mavlink_message_t position{};
+    (void) mavlink_msg_global_position_int_pack(sysId, MAV_COMP_ID_AUTOPILOT1, &position, static_cast<uint32_t>(atSecs * 1000), lat, lon, 100000, 50000, 0, 0, 0, 0);
+    _append(atSecs, position);
 
     return *this;
 }

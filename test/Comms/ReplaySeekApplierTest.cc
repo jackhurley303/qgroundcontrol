@@ -1,14 +1,19 @@
 #include "ReplaySeekApplierTest.h"
 
+#include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtTest/QSignalSpy>
 
 #include "FactSystem/Fact.h"
 #include "FactSystem/ParameterManager.h"
+#include "LinkManager.h"
 #include "LogReplayLink.h"
 #include "MAVLinkLib.h"
 #include "MissionManager/MissionManager.h"
+#include "MultiVehicleManager.h"
 #include "ReplaySeekApplier.h"
+#include "SyntheticTlog.h"
+#include "Vehicle/TrajectoryPoints.h"
 #include "Vehicle/Vehicle.h"
 
 namespace {
@@ -25,8 +30,40 @@ mavlink_mission_item_int_t _makeWaypoint(int seq)
 
 }  // namespace
 
+void ReplaySeekApplierTest::cleanup()
+{
+    if (_replayLink) {
+        _replayLink->disconnect();
+        QTRY_VERIFY_WITH_TIMEOUT(!_replayVehicle, TestTimeout::mediumMs());
+    }
+
+    VehicleTestManualConnect::cleanup();
+}
+
+void ReplaySeekApplierTest::_startReplay(const QByteArray& tlog)
+{
+    QVERIFY(_tempDir.isValid());
+    const QString logFile = _tempDir.filePath(QStringLiteral("%1.tlog").arg(QTest::currentTestFunction()));
+    QFile file(logFile);
+    QVERIFY(file.open(QFile::WriteOnly));
+    QCOMPARE(file.write(tlog), static_cast<qint64>(tlog.size()));
+    file.close();
+
+    MultiVehicleManager* const vehicleMgr = MultiVehicleManager::instance();
+    QSignalSpy spyVehicle(vehicleMgr, &MultiVehicleManager::activeVehicleAvailableChanged);
+    // A replayed vehicle answers no component-information request, so the metadata fetch
+    // its creation kicks off always gives up. Incidental to these tests.
+    ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
+    _replayLink = LinkManager::instance()->startLogReplay(logFile, true /* deferStreamStart */);
+    QVERIFY(_replayLink);
+    QVERIFY_SIGNAL_WAIT(spyVehicle, TestTimeout::mediumMs());
+    _replayVehicle = vehicleMgr->activeVehicle();
+    QVERIFY(_replayVehicle);
+}
+
 void ReplaySeekApplierTest::_missionUploadAppliesItems_test()
 {
+    _connectMockLink();
     SharedLinkConfigurationPtr config =
         std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
     // Declaration order matters: applier is a QObject child of link, so link must
@@ -46,6 +83,7 @@ void ReplaySeekApplierTest::_missionUploadAppliesItems_test()
 
 void ReplaySeekApplierTest::_seekMissionResolvedRestoresWithoutPlanFile_test()
 {
+    _connectMockLink();
     SharedLinkConfigurationPtr config =
         std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
     // Declaration order matters: applier is a QObject child of link, so link must
@@ -69,6 +107,7 @@ void ReplaySeekApplierTest::_seekMissionResolvedRestoresWithoutPlanFile_test()
 
 void ReplaySeekApplierTest::_seekParamResolvedSetsValue_test()
 {
+    _connectMockLink();
     SharedLinkConfigurationPtr config =
         std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
     // Declaration order matters: applier is a QObject child of link, so link must
@@ -99,6 +138,7 @@ void ReplaySeekApplierTest::_seekParamResolvedSetsValue_test()
 
 void ReplaySeekApplierTest::_seekParamResetUsesTlogInitialWithoutParamsFile_test()
 {
+    _connectMockLink();
     SharedLinkConfigurationPtr config =
         std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
     // Declaration order matters: applier is a QObject child of link, so link must
@@ -139,6 +179,7 @@ void ReplaySeekApplierTest::_seekParamResetUsesTlogInitialWithoutParamsFile_test
 
 void ReplaySeekApplierTest::_seekParamInventsNoFactOnLiveVehicle_test()
 {
+    _connectMockLink();
     SharedLinkConfigurationPtr config =
         std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
     // Declaration order matters: applier is a QObject child of link, so link must
@@ -174,6 +215,7 @@ void ReplaySeekApplierTest::_seekParamInventsNoFactOnLiveVehicle_test()
 
 void ReplaySeekApplierTest::_seekParamResolvedSkipsUnsupportedType_test()
 {
+    _connectMockLink();
     SharedLinkConfigurationPtr config =
         std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
     // Declaration order matters: applier is a QObject child of link, so link must
@@ -207,6 +249,7 @@ void ReplaySeekApplierTest::_seekParamResolvedSkipsUnsupportedType_test()
 
 void ReplaySeekApplierTest::_seekParamResolvedIgnoresOtherVehicle_test()
 {
+    _connectMockLink();
     SharedLinkConfigurationPtr config =
         std::make_shared<LogReplayConfiguration>(QStringLiteral("ReplaySeekApplierTest"));
     // Declaration order matters: applier is a QObject child of link, so link must
@@ -234,6 +277,28 @@ void ReplaySeekApplierTest::_seekParamResolvedIgnoresOtherVehicle_test()
                                       Q_ARG(QList<ParamSeekValue>, {seekValue})));
 
     QCOMPARE(fact->rawValue(), before);
+}
+
+void ReplaySeekApplierTest::_seekKeepsRebuiltFlightPath_test()
+{
+    // A seek replaces the mission, which clears the vehicle's flight path. The rebuilt path
+    // and its flight time and distance must arrive after that, or the seek shows no path.
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+    QCOMPARE(LinkManager::instance()->activeLogReplayLink(), _replayLink.data());
+
+    QSignalSpy completeSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->movePlayhead(40.0);
+    QVERIFY_SIGNAL_WAIT(completeSpy, TestTimeout::mediumMs());
+
+    QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), 2);
+    const TrajectoryPoints* const trajectory = _replayVehicle->property("trajectoryPoints").value<TrajectoryPoints*>();
+    QVERIFY(trajectory);
+    QVERIFY(trajectory->list().count() > 0);
+    QVERIFY(_replayVehicle->flightDistance()->rawValue().toDouble() > 0.0);
+    const double flightTimeSecs = completeSpy.last().at(1).toDouble();
+    QVERIFY(flightTimeSecs > 0.0);
+    QCOMPARE(_replayVehicle->getFact(QStringLiteral("flightTime"))->rawValue().toDouble(), flightTimeSecs);
 }
 
 UT_REGISTER_TEST(ReplaySeekApplierTest, TestLabel::Integration, TestLabel::Vehicle)

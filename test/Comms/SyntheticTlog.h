@@ -23,8 +23,13 @@ public:
 
     explicit SyntheticTlog(quint64 baseTimeUSecs = kBaseTimeUSecs);
 
-    /// HEARTBEAT + GLOBAL_POSITION_INT at each whole second in [fromSecs, toSecs).
+    /// Armed HEARTBEAT + GLOBAL_POSITION_INT at each whole second in [fromSecs, toSecs), on a
+    /// track heading north from kTrackStartLat by kTrackLatStepPerSec each second.
     SyntheticTlog &flight(int fromSecs, int toSecs);
+    /// The same as flight(), with the vehicle disarmed.
+    SyntheticTlog& ground(int fromSecs, int toSecs);
+    /// One GLOBAL_POSITION_INT, in degrees * 1e7, from the autopilot of system sysId.
+    SyntheticTlog& position(double atSecs, int32_t lat, int32_t lon, uint8_t sysId = kSysId);
     /// cMessages HEARTBEATs all sharing one timestamp, as a real log carries whenever
     /// several frames arrive in a single link read - timestamps are stamped per read, at
     /// millisecond resolution, so runs of identical timestamps are the norm rather than an
@@ -53,8 +58,13 @@ public:
     static constexpr double kParamAChange2Secs = 20.5;
     static constexpr int kFlightDurationSecs = 30;
 
+    static constexpr int32_t kTrackStartLat = 475000000;
+    static constexpr int32_t kTrackLatStepPerSec = 1000;
+    static constexpr int32_t kTrackLon = 85000000;
+
 private:
     void _append(double atSecs, const mavlink_message_t &msg);
+    SyntheticTlog& _track(int fromSecs, int toSecs, bool armed);
 
     quint64 _baseTimeUSecs;
     QList<QPair<quint64, QByteArray>> _events;

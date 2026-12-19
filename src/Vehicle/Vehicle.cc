@@ -252,8 +252,7 @@ void Vehicle::_commonInit(LinkInterface* link)
     for (const SharedLinkInterfacePtr& linkPtr : LinkManager::instance()->links()) {
         if (auto* logLink = qobject_cast<LogReplayLink*>(linkPtr.get())) {
             connect(logLink, &LogReplayLink::seekStarted, _trajectoryPoints, &TrajectoryPoints::clear);
-            connect(logLink, &LogReplayLink::seekReplayComplete, _trajectoryPoints, &TrajectoryPoints::bulkLoad);
-            connect(logLink, &LogReplayLink::seekFlightStatsReady, this, &Vehicle::_onSeekFlightStatsReady);
+            connect(logLink, &LogReplayLink::seekReplayComplete, this, &Vehicle::_onSeekReplayComplete);
             connect(logLink, &LogReplayLink::playbackPaused, this, &Vehicle::_onReplayPlaybackPaused);
             connect(logLink, &LogReplayLink::playbackStarted, this, &Vehicle::_onReplayPlaybackStarted);
             connect(logLink, &LogReplayLink::playbackSpeedChanged, this, &Vehicle::_onReplayPlaybackSpeedChanged);
@@ -1673,13 +1672,13 @@ void Vehicle::_updateFlightTime()
     _flightTimeFact.setRawValue(_flightTimeOffset + (double) _flightTimer.elapsed() / 1000.0 * _replayPlaybackSpeed);
 }
 
-void Vehicle::_onSeekFlightStatsReady(double flightTimeSecs, double flightDistanceMeters)
+void Vehicle::_onSeekReplayComplete(const QList<QGeoCoordinate>& flightPath, double flightTimeSecs)
 {
+    _flightDistanceFact.setRawValue(_trajectoryPoints->bulkLoad(flightPath));
     _flightTimeOffset = flightTimeSecs;
     _flightTimer.restart();
     _flightTimeUpdater.stop();
     _flightTimeFact.setRawValue(flightTimeSecs);
-    _flightDistanceFact.setRawValue(flightDistanceMeters);
 }
 
 void Vehicle::_onReplayPlaybackPaused()

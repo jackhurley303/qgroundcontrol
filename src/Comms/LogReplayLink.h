@@ -115,8 +115,9 @@ signals:
     void playbackPercentCompleteChanged(qreal percentComplete);
     void currentLogTimeSecs(uint32_t secs);
     void seekStarted();
-    void seekReplayComplete(QList<QGeoCoordinate> coords);
-    void seekFlightStatsReady(double flightTimeSecs, double flightDistanceMeters);
+    /// Emitted last after a seek, with the flight path and flight time of the last armed
+    /// span up to the seek point. Both are empty if the vehicle never armed before it.
+    void seekReplayComplete(QList<QGeoCoordinate> flightPath, double flightTimeSecs);
     void playbackSpeedChanged(qreal speed);
     /// Emitted when the tlog contains a complete GCS→vehicle mission upload sequence
     /// (MISSION_COUNT + all MISSION_ITEM_INT from a non-autopilot compid). missionType is MAV_MISSION_TYPE.
@@ -152,6 +153,8 @@ private:
     /// creation without starting the full stream.
     ///     @return true if that heartbeat was reached and playback can stream on from there
     bool _readUntilHeartbeat();
+    /// true if msg comes from the autopilot of the vehicle the bootstrap created
+    bool _isFromReplayVehicle(const mavlink_message_t& msg) const;
     /// Holds off new connections and live telemetry logging for the duration of a replay
     void _setHostReplaySuspended(bool suspended);
     bool _loadLogFile();
@@ -182,6 +185,7 @@ private:
 
     std::atomic<bool> _isConnected{false};
     uint8_t _mavlinkChannel = 0;
+    uint8_t _vehicleSysId = 0;
 
     quint64 _logCurrentTimeUSecs = 0;
     quint64 _logStartTimeUSecs = 0;
@@ -249,8 +253,7 @@ signals:
     void playbackPercentCompleteChanged(qreal percentComplete);
     void currentLogTimeSecs(uint32_t secs);
     void seekStarted();
-    void seekReplayComplete(QList<QGeoCoordinate> coords);
-    void seekFlightStatsReady(double flightTimeSecs, double flightDistanceMeters);
+    void seekReplayComplete(QList<QGeoCoordinate> flightPath, double flightTimeSecs);
     void playbackSpeedChanged(qreal speed);
     void replayMissionUploaded(int missionType, QList<mavlink_mission_item_int_t> items);
     void replaySeekMissionResolved(QMap<int, QList<mavlink_mission_item_int_t>> resolvedByType);
