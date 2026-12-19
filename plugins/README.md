@@ -265,6 +265,11 @@ Remove for it afterwards. Build one with
 package's binary could otherwise be swapped without the loader re-checking it against the
 manifest that granted it trust.
 
+The Browse section of the same page installs packages from a plugin catalog: an `index.json`
+file, read from the address in the Catalog URL setting, that lists each plugin's versions and a
+package URL and SHA-256 for each platform. The index format and how to publish a plugin are in
+the [qgc-plugin-catalog README](https://github.com/jackhurley303/qgc-plugin-catalog#publish-a-plugin).
+
 For the dev loop you can skip packaging entirely: a package directory dropped into a
 search path is discovered exactly like a bare dylib. That is also the only way to iterate
 on a `qml`-tier plugin, which has no binary to deploy.

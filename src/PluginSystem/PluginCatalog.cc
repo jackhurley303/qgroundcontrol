@@ -32,9 +32,8 @@ const QString AnyPlatformKey = QStringLiteral("any");
 // The loader's platform keys (platformBinarySubdir() in QGCPluginLoader.cc) plus `any`.
 bool isKnownPackageKey(const QString& key)
 {
-    return key == AnyPlatformKey || key == QStringLiteral("macos-universal") || key == QStringLiteral("windows-x64") ||
-           key == QStringLiteral("linux-x64") || key == QStringLiteral("linux-arm64") ||
-           key == QStringLiteral("android-arm64");
+    return key == AnyPlatformKey || key == QStringLiteral("macos-universal") || key == QStringLiteral("windows-x64") || key == QStringLiteral("linux-x64") ||
+        key == QStringLiteral("linux-arm64") || key == QStringLiteral("android-arm64");
 }
 
 // QVersionNumber::fromString() silently drops a suffix ("1.0.0-beta" parses as 1.0.0), which
@@ -72,8 +71,7 @@ bool parsePackage(const QJsonValue& value, PluginCatalogPackage* packageOut, QSt
     }
     const QJsonObject obj = value.toObject();
 
-    if (!requireStringField(obj, "url", &packageOut->url, errorOut) ||
-        !requireStringField(obj, "sha256", &packageOut->sha256, errorOut)) {
+    if (!requireStringField(obj, "url", &packageOut->url, errorOut) || !requireStringField(obj, "sha256", &packageOut->sha256, errorOut)) {
         return false;
     }
     if (!isSha256Hex(packageOut->sha256)) {
@@ -102,8 +100,7 @@ bool parsePackage(const QJsonValue& value, PluginCatalogPackage* packageOut, QSt
     return true;
 }
 
-bool parseVersion(const QJsonObject& json, const PluginCatalogEntry& entry, PluginCatalogVersion* versionOut,
-                  QString* errorOut)
+bool parseVersion(const QJsonObject& json, const PluginCatalogEntry& entry, PluginCatalogVersion* versionOut, QString* errorOut)
 {
     QString error;
 
@@ -198,8 +195,7 @@ bool parseVersion(const QJsonObject& json, const PluginCatalogEntry& entry, Plug
 
 bool parseEntry(const QJsonObject& json, PluginCatalogEntry* entryOut, QString* errorOut)
 {
-    if (!requireStringField(json, "id", &entryOut->id, errorOut) ||
-        !requireStringField(json, "name", &entryOut->name, errorOut) ||
+    if (!requireStringField(json, "id", &entryOut->id, errorOut) || !requireStringField(json, "name", &entryOut->name, errorOut) ||
         !requireStringField(json, "author", &entryOut->author, errorOut)) {
         return false;
     }
@@ -235,8 +231,7 @@ bool parseEntry(const QJsonObject& json, PluginCatalogEntry* entryOut, QString* 
             return false;
         }
         if (seen.contains(version.manifest.version)) {
-            *errorOut =
-                QStringLiteral("versions[%1]: duplicate version '%2'").arg(i).arg(version.manifest.version.toString());
+            *errorOut = QStringLiteral("versions[%1]: duplicate version '%2'").arg(i).arg(version.manifest.version.toString());
             return false;
         }
         seen.insert(version.manifest.version);
@@ -247,8 +242,7 @@ bool parseEntry(const QJsonObject& json, PluginCatalogEntry* entryOut, QString* 
 
 }  // namespace
 
-std::optional<PluginCatalogOffer> PluginCatalogEntry::newestCompatible(const HostInfo& host,
-                                                                       const QString& platformKey) const
+std::optional<PluginCatalogOffer> PluginCatalogEntry::newestCompatible(const HostInfo& host, const QString& platformKey) const
 {
     std::optional<PluginCatalogOffer> best = std::nullopt;
     for (const PluginCatalogVersion& version : versions) {
@@ -276,8 +270,7 @@ const PluginCatalogPackage* PluginCatalogVersion::packageFor(const QString& plat
     return package == packages.constEnd() ? nullptr : &package.value();
 }
 
-std::optional<PluginCatalogOffer> PluginCatalogEntry::updateFor(const HostInfo& host, const QString& platformKey,
-                                                                const QVersionNumber& installed) const
+std::optional<PluginCatalogOffer> PluginCatalogEntry::updateFor(const HostInfo& host, const QString& platformKey, const QVersionNumber& installed) const
 {
     const std::optional<PluginCatalogOffer> offer = newestCompatible(host, platformKey);
     if (offer && QVersionNumber::compare(offer->version.manifest.version, installed) > 0) {
@@ -304,9 +297,7 @@ PluginCatalog PluginCatalog::fromJson(const QJsonObject& json, QString* errorOut
         PluginCatalog newer;
         newer.schemaVersion = static_cast<int>(std::min(schema, static_cast<double>(std::numeric_limits<int>::max())));
         if (errorOut) {
-            *errorOut = QStringLiteral("catalog schemaVersion %1 is newer than the supported %2")
-                            .arg(newer.schemaVersion)
-                            .arg(SupportedSchemaVersion);
+            *errorOut = QStringLiteral("catalog schemaVersion %1 is newer than the supported %2").arg(newer.schemaVersion).arg(SupportedSchemaVersion);
         }
         return newer;
     }
@@ -346,8 +337,8 @@ PluginCatalog PluginCatalog::fromData(const QByteArray& data, QString* errorOut)
     if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
         if (errorOut) {
             *errorOut = parseError.error != QJsonParseError::NoError
-                            ? QStringLiteral("index is not valid JSON: %1").arg(parseError.errorString())
-                            : QStringLiteral("index is not a JSON object");
+                ? QStringLiteral("index is not valid JSON: %1").arg(parseError.errorString())
+                : QStringLiteral("index is not a JSON object");
         }
         return PluginCatalog();
     }

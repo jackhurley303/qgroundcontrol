@@ -168,6 +168,25 @@ A static utility backing the Plugins settings page's "Install plugin…"/"Remove
   read as data) and gates hits into `PluginState::NeedsApproval`; `approvePlugin(id)`
   strips the whole package tree (or the bare file) before activating.
 
+#### `PluginCatalog` and `PluginCatalogManager` — Plugin Catalog ([PluginCatalogManager.h](PluginCatalogManager.h))
+
+The Browse section of the Plugins settings page installs and updates plugins from a catalog: an
+`index.json` file at the address in the `catalogUrl` setting. An empty address turns the catalog
+off. The index format is in the
+[qgc-plugin-catalog README](https://github.com/jackhurley303/qgc-plugin-catalog#entry-format-schema-v1).
+
+- `PluginCatalog` parses the index (schema version 1). It ignores fields it does not know, and
+  drops packages for platform keys this build does not know.
+- `PluginCatalogManager` reads the index and offers, for each plugin, the newest version that runs
+  on this host. It downloads a package to a temporary folder and checks its SHA-256 and size
+  against the index. The package's `qgcplugin.json` must declare the entry's id, version and
+  tier. Then `QGCPluginManager::installPlugin()` installs it, or `stagePluginUpdate()` stages it
+  for the next start. Only a plugin installed from a package can be updated this way.
+- An index or package URL must use `https`, or be local. A remote index cannot name a local
+  package or image. The index is not trusted, so its one-line text fields lose their line breaks,
+  and the QML shows its text as plain text.
+- iOS loads no plugin, so there the catalog can be browsed but installs nothing.
+
 #### `QGCPlugin` — Runtime Plugin Base Class ([QGCPlugin.h](../PluginAPI/QGCPlugin.h))
 
 Base class for the loaded plugin instance itself. Code is only for behaviour:

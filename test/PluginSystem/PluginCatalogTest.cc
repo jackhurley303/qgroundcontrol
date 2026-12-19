@@ -187,8 +187,7 @@ void PluginCatalogTest::_authorFillsManifestVendor_test()
 void PluginCatalogTest::_schemaVersionNewerRefused_test()
 {
     QString error;
-    const PluginCatalog catalog = PluginCatalog::fromJson(
-        indexJson(QJsonArray{pluginJson(QStringLiteral("org.example.one"), QJsonArray{sdkVersionJson()})}, 2), &error);
+    const PluginCatalog catalog = PluginCatalog::fromJson(indexJson(QJsonArray{pluginJson(QStringLiteral("org.example.one"), QJsonArray{sdkVersionJson()})}, 2), &error);
     QVERIFY(!error.isEmpty());
     QVERIFY(error.contains(QStringLiteral("schemaVersion")));
     QVERIFY(catalog.needsNewerHost());
@@ -322,8 +321,7 @@ void PluginCatalogTest::_versionSuffixRefused_test()
 {
     // QVersionNumber::fromString("1.0.0-beta") yields 1.0.0, which would equal the final release.
     QString error;
-    QVERIFY(PluginCatalog::fromJson(singleVersionIndex(sdkVersionJson(QStringLiteral("1.0.0-beta"))), &error)
-                .plugins.isEmpty());
+    QVERIFY(PluginCatalog::fromJson(singleVersionIndex(sdkVersionJson(QStringLiteral("1.0.0-beta"))), &error).plugins.isEmpty());
     QVERIFY2(error.contains(QStringLiteral("1.0.0-beta")), qPrintable(error));
 }
 
@@ -347,8 +345,7 @@ void PluginCatalogTest::_anyPackageOnQmlTierAccepted_test()
     QVERIFY(catalog.plugins.at(0).versions.at(0).packages.contains(QStringLiteral("any")));
 
     // Any platform key resolves the `any` package.
-    const std::optional<PluginCatalogOffer> offer =
-        catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), WinKey);
+    const std::optional<PluginCatalogOffer> offer = catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), WinKey);
     QVERIFY(offer.has_value());
     QCOMPARE(offer->package.url, QStringLiteral("https://example.org/releases/1.0.0.qgcplugin"));
 }
@@ -442,8 +439,7 @@ void PluginCatalogTest::_linuxArm64PackageOffered_test()
     const PluginCatalogEntry& entry = catalog.plugins.at(0);
     QVERIFY(entry.versions.at(0).packages.contains(LinuxArmKey));
 
-    const std::optional<PluginCatalogOffer> offer =
-        entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), LinuxArmKey);
+    const std::optional<PluginCatalogOffer> offer = entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), LinuxArmKey);
     QVERIFY(offer.has_value());
     QVERIFY(offer->package.url.endsWith(QStringLiteral("linux-arm.qgcplugin")));
     QVERIFY(!entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), QStringLiteral("linux-x64")).has_value());
@@ -461,8 +457,7 @@ void PluginCatalogTest::_androidArm64PackageOffered_test()
     const PluginCatalogEntry& entry = catalog.plugins.at(0);
     QVERIFY(entry.versions.at(0).packages.contains(AndroidArmKey));
 
-    const std::optional<PluginCatalogOffer> offer =
-        entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), AndroidArmKey);
+    const std::optional<PluginCatalogOffer> offer = entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), AndroidArmKey);
     QVERIFY(offer.has_value());
     QVERIFY(offer->package.url.endsWith(QStringLiteral("android-arm.qgcplugin")));
     QVERIFY(!entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), LinuxArmKey).has_value());
@@ -479,8 +474,7 @@ void PluginCatalogTest::_newestCompatibleSkipsIncompatibleNewer_test()
     }));
     QCOMPARE(catalog.plugins.size(), 1);
 
-    const std::optional<PluginCatalogOffer> offer =
-        catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
+    const std::optional<PluginCatalogOffer> offer = catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
     QVERIFY(offer.has_value());
     QCOMPARE(offer->version.manifest.version, QVersionNumber(1, 5, 0));
 }
@@ -489,13 +483,11 @@ void PluginCatalogTest::_newestIsNumericNotLexical_test()
 {
     const PluginCatalog catalog = PluginCatalog::fromJson(indexJson(QJsonArray{
         pluginJson(QStringLiteral("org.example.one"),
-                   QJsonArray{sdkVersionJson(QStringLiteral("1.9.0")), sdkVersionJson(QStringLiteral("1.10.0")),
-                              sdkVersionJson(QStringLiteral("1.2.0"))}),
+                   QJsonArray{sdkVersionJson(QStringLiteral("1.9.0")), sdkVersionJson(QStringLiteral("1.10.0")), sdkVersionJson(QStringLiteral("1.2.0"))}),
     }));
     QCOMPARE(catalog.plugins.size(), 1);
 
-    const std::optional<PluginCatalogOffer> offer =
-        catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
+    const std::optional<PluginCatalogOffer> offer = catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
     QVERIFY(offer.has_value());
     QCOMPARE(offer->version.manifest.version, QVersionNumber(1, 10, 0));
 }
@@ -511,13 +503,11 @@ void PluginCatalogTest::_platformPackagePreferredOverAny_test()
     QCOMPARE(catalog.plugins.size(), 1);
     const PluginCatalogEntry& entry = catalog.plugins.at(0);
 
-    const std::optional<PluginCatalogOffer> mac =
-        entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
+    const std::optional<PluginCatalogOffer> mac = entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
     QVERIFY(mac.has_value());
     QVERIFY(mac->package.url.endsWith(QStringLiteral("mac-only.qgcplugin")));
 
-    const std::optional<PluginCatalogOffer> win =
-        entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), WinKey);
+    const std::optional<PluginCatalogOffer> win = entry.newestCompatible(hostWithVersion(QStringLiteral("5.1")), WinKey);
     QVERIFY(win.has_value());
     QVERIFY(win->package.url.endsWith(QStringLiteral("1.0.0.qgcplugin")));
 }
@@ -525,8 +515,7 @@ void PluginCatalogTest::_platformPackagePreferredOverAny_test()
 void PluginCatalogTest::_updateForComparesInstalled_test()
 {
     const PluginCatalog catalog = PluginCatalog::fromJson(indexJson(QJsonArray{
-        pluginJson(QStringLiteral("org.example.one"),
-                   QJsonArray{sdkVersionJson(QStringLiteral("1.0.0")), sdkVersionJson(QStringLiteral("1.2.0"))}),
+        pluginJson(QStringLiteral("org.example.one"), QJsonArray{sdkVersionJson(QStringLiteral("1.0.0")), sdkVersionJson(QStringLiteral("1.2.0"))}),
     }));
     QCOMPARE(catalog.plugins.size(), 1);
     const PluginCatalogEntry& entry = catalog.plugins.at(0);
@@ -588,8 +577,7 @@ void PluginCatalogTest::_hugeNumbersRefused_test()
 
 namespace {
 
-QJsonObject verifiedJson(const QString& reviewer = QStringLiteral("maintainer"),
-                         const QString& date = QStringLiteral("2026-10-03"),
+QJsonObject verifiedJson(const QString& reviewer = QStringLiteral("maintainer"), const QString& date = QStringLiteral("2026-10-03"),
                          const QString& method = QStringLiteral("maintainer-build"))
 {
     QJsonObject json;
@@ -624,10 +612,8 @@ void PluginCatalogTest::_verifiedParsed_test()
     // A well-formed mark parses, and an unknown method still counts
     for (const QString& method : {QStringLiteral("maintainer-build"), QStringLiteral("method-from-the-future")}) {
         QString error;
-        catalog = PluginCatalog::fromJson(
-            singleVersionIndex(versionWithVerified(
-                MacKey, verifiedJson(QStringLiteral("maintainer"), QStringLiteral("2026-10-03"), method))),
-            &error);
+        catalog =
+            PluginCatalog::fromJson(singleVersionIndex(versionWithVerified(MacKey, verifiedJson(QStringLiteral("maintainer"), QStringLiteral("2026-10-03"), method))), &error);
         QVERIFY2(error.isEmpty(), qPrintable(error));
         const auto verified = catalog.plugins.at(0).versions.at(0).packages.value(MacKey).verified;
         QVERIFY(verified.has_value());
@@ -647,8 +633,7 @@ void PluginCatalogTest::_malformedVerifiedReadsAsNotVerified_test_data()
     QTest::newRow("empty object") << QJsonValue(QJsonObject());
     QTest::newRow("empty reviewer") << QJsonValue(verifiedJson(QString()));
     QTest::newRow("empty date") << QJsonValue(verifiedJson(QStringLiteral("maintainer"), QString()));
-    QTest::newRow("empty method") << QJsonValue(
-        verifiedJson(QStringLiteral("maintainer"), QStringLiteral("2026-10-03"), QString()));
+    QTest::newRow("empty method") << QJsonValue(verifiedJson(QStringLiteral("maintainer"), QStringLiteral("2026-10-03"), QString()));
     QTest::newRow("non-string reviewer") << QJsonValue([] {
         QJsonObject json = verifiedJson();
         json[QStringLiteral("reviewer")] = 7;
@@ -667,12 +652,10 @@ void PluginCatalogTest::_malformedVerifiedReadsAsNotVerified_test()
 
     // The rest of the index still loads, and the package is still offered
     QString error;
-    const PluginCatalog catalog =
-        PluginCatalog::fromJson(singleVersionIndex(versionWithVerified(MacKey, verified)), &error);
+    const PluginCatalog catalog = PluginCatalog::fromJson(singleVersionIndex(versionWithVerified(MacKey, verified)), &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QCOMPARE(catalog.plugins.size(), 1);
-    const std::optional<PluginCatalogOffer> offer =
-        catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
+    const std::optional<PluginCatalogOffer> offer = catalog.plugins.at(0).newestCompatible(hostWithVersion(QStringLiteral("5.1")), MacKey);
     QVERIFY(offer.has_value());
     QVERIFY(!offer->package.verified.has_value());
 }
@@ -711,8 +694,7 @@ void PluginCatalogTest::_qtVersionAboveHostHidden_test()
 
     // The newer version needs a newer Qt, so the older one is offered
     QString error;
-    const PluginCatalog catalog = PluginCatalog::fromJson(
-        indexJson(QJsonArray{pluginJson(QStringLiteral("org.example.one"), QJsonArray{newerQt, sameQt})}), &error);
+    const PluginCatalog catalog = PluginCatalog::fromJson(indexJson(QJsonArray{pluginJson(QStringLiteral("org.example.one"), QJsonArray{newerQt, sameQt})}), &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QCOMPARE(catalog.plugins.at(0).versions.at(0).manifest.qtVersion, QVersionNumber(6, 13));
     const std::optional<PluginCatalogOffer> offer = catalog.plugins.at(0).newestCompatible(host, MacKey);
@@ -731,8 +713,7 @@ void PluginCatalogTest::_qtVersionAboveHostHidden_test()
 
 void PluginCatalogTest::_invalidQtVersionRefused_test()
 {
-    for (const QJsonValue& bad : {QJsonValue(QStringLiteral("6.12-beta")), QJsonValue(QStringLiteral("")),
-                                  QJsonValue(QStringLiteral("6")), QJsonValue(612)}) {
+    for (const QJsonValue& bad : {QJsonValue(QStringLiteral("6.12-beta")), QJsonValue(QStringLiteral("")), QJsonValue(QStringLiteral("6")), QJsonValue(612)}) {
         QJsonObject version = sdkVersionJson();
         version[QStringLiteral("qtVersion")] = bad;
         QString error;

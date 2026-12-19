@@ -49,7 +49,7 @@ struct PluginCatalogVersion
     PluginManifest manifest;
     QString released;
     QString notes;
-    /// Keyed by platform key (`macos-universal`, `windows-x64`, `linux-x64`, `linux-arm64`) or `any` (qml tier
+    /// Keyed by platform key (`macos-universal`, `windows-x64`, `linux-x64`, `linux-arm64`, `android-arm64`) or `any` (qml tier
     /// only). Keys this build does not know are dropped at parse time.
     QHash<QString, PluginCatalogPackage> packages;
 
@@ -84,8 +84,7 @@ struct PluginCatalogEntry
     std::optional<PluginCatalogOffer> newestCompatible(const HostInfo& host, const QString& platformKey) const;
 
     /// Like newestCompatible(), but only when that version is newer than `installed`.
-    std::optional<PluginCatalogOffer> updateFor(const HostInfo& host, const QString& platformKey,
-                                                const QVersionNumber& installed) const;
+    std::optional<PluginCatalogOffer> updateFor(const HostInfo& host, const QString& platformKey, const QVersionNumber& installed) const;
 };
 
 /// Value type for the plugin catalog's index.json (schema v1). Parsing is a pure data

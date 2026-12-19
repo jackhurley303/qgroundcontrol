@@ -194,6 +194,78 @@ _PLUGINS_PAGE_SECTIONS = (
 )
 
 
+# Fork-only lines in the two plugin READMEs, rewritten for upstream. PLUGIN_SDK takes both files
+# whole, and so does PLUGIN_CATALOG, which is stacked on it, so both specs apply these.
+_PLUGINS_README_REWRITES = (
+    (
+        "`plugins/example/` for a working `TIER SDK` plugin and `plugins/qdrive/` for `TIER\n"
+        "INTERNAL`.",
+        "`plugins/example/` for a working `TIER SDK` plugin. `TIER INTERNAL` grants full "
+        "access to QGC internals for a plugin that ships alongside a specific host build.",
+    ),
+    (
+        "normal CMake commands after the call — see\n"
+        "[`plugins/qdrive/CMakeLists.txt`](qdrive/CMakeLists.txt) for an example with extra Qt modules.",
+        "normal CMake commands after the call — see `plugins/example/CMakeLists.txt`.",
+    ),
+    (
+        "`plugins/example/CMakeLists.txt` and `plugins/qdrive/CMakeLists.txt`.",
+        "`plugins/example/CMakeLists.txt`.",
+    ),
+    (
+        "the tier every plugin in this tree uses (`example`, `qdrive`, and the test\n  fixture).",
+        "the tier every plugin in this tree uses (`example` and the test\n  fixture).",
+    ),
+    (
+        "plugin (out-of-tree QDrive included) can adopt it by adding its own manifest.",
+        "plugin, including one built entirely out-of-tree, can adopt it by adding its "
+        "own manifest.",
+    ),
+)
+_PLUGIN_SYSTEM_README_REWRITES = (
+    (
+        "- `example/` — minimal plugin with a tool menu item\n- `qdrive/` — full-featured plugin with AWS integration\n",
+        "- `example/` — minimal plugin with a tool menu item\n",
+    ),
+)
+
+# The catalog's text in docs and a header that PLUGIN_SDK takes whole. PLUGIN_SDK strips it;
+# PLUGIN_CATALOG takes the files back whole.
+_CATALOG_PLUGINS_README = (
+    "The Browse section of the same page installs packages from a plugin catalog: an `index.json`\n"
+    "file, read from the address in the Catalog URL setting, that lists each plugin's versions and a\n"
+    "package URL and SHA-256 for each platform. The index format and how to publish a plugin are in\n"
+    "the [qgc-plugin-catalog README](https://github.com/jackhurley303/qgc-plugin-catalog#publish-a-plugin).\n"
+    "\n"
+)
+_CATALOG_PLUGIN_SYSTEM_README = (
+    "#### `PluginCatalog` and `PluginCatalogManager` — Plugin Catalog ([PluginCatalogManager.h](PluginCatalogManager.h))\n"
+    "\n"
+    "The Browse section of the Plugins settings page installs and updates plugins from a catalog: an\n"
+    "`index.json` file at the address in the `catalogUrl` setting. An empty address turns the catalog\n"
+    "off. The index format is in the\n"
+    "[qgc-plugin-catalog README](https://github.com/jackhurley303/qgc-plugin-catalog#entry-format-schema-v1).\n"
+    "\n"
+    "- `PluginCatalog` parses the index (schema version 1). It ignores fields it does not know, and\n"
+    "  drops packages for platform keys this build does not know.\n"
+    "- `PluginCatalogManager` reads the index and offers, for each plugin, the newest version that runs\n"
+    "  on this host. It downloads a package to a temporary folder and checks its SHA-256 and size\n"
+    "  against the index. The package's `qgcplugin.json` must declare the entry's id, version and\n"
+    "  tier. Then `QGCPluginManager::installPlugin()` installs it, or `stagePluginUpdate()` stages it\n"
+    "  for the next start. Only a plugin installed from a package can be updated this way.\n"
+    "- An index or package URL must use `https`, or be local. A remote index cannot name a local\n"
+    "  package or image. The index is not trusted, so its one-line text fields lose their line breaks,\n"
+    "  and the QML shows its text as plain text.\n"
+    "- iOS loads no plugin, so there the catalog can be browsed but installs nothing.\n"
+    "\n"
+)
+_CATALOG_GUIDE_LINK = (
+    "\nTo install plugins from a plugin catalog, see [Plugin Catalog](plugin_catalog.md).\n"
+)
+_CATALOG_SUMMARY_LINE = "    - [Plugin Catalog](qgc-user-guide/settings_view/plugin_catalog.md)\n"
+_CATALOG_TEST_FRIEND = "    friend class PluginCatalogManagerTest;\n"
+
+
 PLUGIN_SDK = PRSpec(
     branch="upstream-pr-plugin-sdk",
     source_ref="upstream-pr-replay-fidelity",
@@ -569,44 +641,10 @@ PLUGIN_SDK = PRSpec(
                 ),
             ),
         ),
-        (
-            "plugins/README.md",
-            (
-                (
-                    "`plugins/example/` for a working `TIER SDK` plugin and `plugins/qdrive/` for `TIER\n"
-                    "INTERNAL`.",
-                    "`plugins/example/` for a working `TIER SDK` plugin. `TIER INTERNAL` grants full "
-                    "access to QGC internals for a plugin that ships alongside a specific host build.",
-                ),
-                (
-                    "normal CMake commands after the call — see\n"
-                    "[`plugins/qdrive/CMakeLists.txt`](qdrive/CMakeLists.txt) for an example with extra Qt modules.",
-                    "normal CMake commands after the call — see `plugins/example/CMakeLists.txt`.",
-                ),
-                (
-                    "`plugins/example/CMakeLists.txt` and `plugins/qdrive/CMakeLists.txt`.",
-                    "`plugins/example/CMakeLists.txt`.",
-                ),
-                (
-                    "the tier every plugin in this tree uses (`example`, `qdrive`, and the test\n"
-                    "  fixture).",
-                    "the tier every plugin in this tree uses (`example` and the test\n  fixture).",
-                ),
-                (
-                    "plugin (out-of-tree QDrive included) can adopt it by adding its own manifest.",
-                    "plugin, including one built entirely out-of-tree, can adopt it by adding its "
-                    "own manifest.",
-                ),
-            ),
-        ),
+        ("plugins/README.md", (*_PLUGINS_README_REWRITES, (_CATALOG_PLUGINS_README, ""))),
         (
             "src/PluginSystem/README.md",
-            (
-                (
-                    "- `example/` — minimal plugin with a tool menu item\n- `qdrive/` — full-featured plugin with AWS integration\n",
-                    "- `example/` — minimal plugin with a tool menu item\n",
-                ),
-            ),
+            (*_PLUGIN_SYSTEM_README_REWRITES, (_CATALOG_PLUGIN_SYSTEM_README, "")),
         ),
         (
             "src/MAVLink/CMakeLists.txt",
@@ -638,6 +676,9 @@ PLUGIN_SDK = PRSpec(
         # whole, so on that branch they return. QGCPluginLoader::platformKey() stays: this
         # spec's PluginLoaderGateTest calls it.
         ("src/Settings/PluginSettings.h", (("    DEFINE_SETTINGFACT(catalogUrl)\n\n", ""),)),
+        ("src/PluginSystem/QGCPluginManager.h", ((_CATALOG_TEST_FRIEND, ""),)),
+        ("docs/en/qgc-user-guide/settings_view/plugins.md", ((_CATALOG_GUIDE_LINK, ""),)),
+        ("docs/en/SUMMARY.md", ((_CATALOG_SUMMARY_LINE, ""),)),
         (
             "src/Settings/PluginSettings.cc",
             (("DECLARE_SETTINGSFACT(PluginSettings, catalogUrl)\n\n", ""),),
@@ -1461,6 +1502,7 @@ PLUGIN_CATALOG = PRSpec(
         # PLUGIN_SDK strips the catalog's lines from these; taking them whole restores them.
         "src/PluginSystem/QGCPluginLoader.h",
         "src/PluginSystem/QGCPluginLoader.cc",
+        "src/PluginSystem/QGCPluginManager.h",
         "src/Settings/PluginSettings.h",
         "src/Settings/PluginSettings.cc",
         "src/Settings/Plugin.SettingsGroup.json",
@@ -1480,6 +1522,14 @@ PLUGIN_CATALOG = PRSpec(
         "tools/generators/settings_qml/model.py",
         "tools/generators/settings_qml/README.md",
         "tools/tests/test_settings_qml_generator.py",
+        "docs/en/qgc-dev-guide/views/settings_generation.md",
+        # User and developer docs for the catalog. PLUGIN_SDK strips the catalog's lines from
+        # the four it also takes; taking them whole restores them.
+        "docs/en/qgc-user-guide/settings_view/plugin_catalog.md",
+        "docs/en/qgc-user-guide/settings_view/plugins.md",
+        "docs/en/SUMMARY.md",
+        "src/PluginSystem/README.md",
+        "plugins/README.md",
     ),
     # These are taken whole from mainline, where VEHICLE_PROFILES' page is also registered;
     # that page is not on this branch.
@@ -1498,6 +1548,9 @@ PLUGIN_CATALOG = PRSpec(
                 ),
             ),
         ),
+        # PLUGIN_SDK's upstream wording for the two READMEs, which this spec takes back whole.
+        ("plugins/README.md", _PLUGINS_README_REWRITES),
+        ("src/PluginSystem/README.md", _PLUGIN_SYSTEM_README_REWRITES),
     ),
     # The QML singleton and the setting it reads: whatever binds to either is catalog code
     # and must ship here.

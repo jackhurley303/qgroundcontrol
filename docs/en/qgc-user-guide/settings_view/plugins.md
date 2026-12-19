@@ -3,6 +3,8 @@
 A plugin adds features to _QGroundControl_, such as a panel in the Fly View or a page of its own. The **Plugins**
 page lists the installed plugins. Use it to install, enable, disable and remove them.
 
+To install plugins from a plugin catalog, see [Plugin Catalog](plugin_catalog.md).
+
 Plugins run on Windows, macOS, Linux and Android. On other platforms the page shows
 **This platform does not load plugins.**
 

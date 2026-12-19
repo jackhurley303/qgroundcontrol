@@ -48,7 +48,9 @@ The generated `SettingsPagesModel.qml` is built from `SettingsPages.json` and ea
 
 It includes:
 
-- `sections`: section names for expandable sidebar rows
+- `sections`: section names for expandable sidebar rows. A hand-written page lists its own in a `sections` key in
+  `SettingsPages.json`, as `{ "name", "keywords" }` objects, and reads `sectionFilter` (the clicked section's index,
+  or `-1`) to choose what to show
 - `searchTerms`: page/section/fact keyword tokens used by the search field in [src/QmlControls/AppSettings.qml](https://github.com/mavlink/qgroundcontrol/blob/master/src/QmlControls/AppSettings.qml)
 
 Search terms are derived from:

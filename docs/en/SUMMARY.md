@@ -81,6 +81,7 @@
   - [Telemetry](qgc-user-guide/settings_view/telemetry.md)
   - [Video](qgc-user-guide/settings_view/video.md)
   - [Plugins](qgc-user-guide/settings_view/plugins.md)
+    - [Plugin Catalog](qgc-user-guide/settings_view/plugin_catalog.md)
   - [Help](qgc-user-guide/settings_view/help.md)
 - [Analyze](qgc-user-guide/analyze_view/index.md)
   - [Log Viewer](qgc-user-guide/analyze_view/log_viewer.md)
