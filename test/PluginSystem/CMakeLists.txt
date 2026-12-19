@@ -72,10 +72,7 @@ if(TARGET ExamplePlugin)
     add_dependencies(${CMAKE_PROJECT_NAME} ExamplePlugin)
     target_compile_definitions(QGCUnitTests PRIVATE QGC_EXAMPLE_PLUGIN_PATH="$<TARGET_FILE:ExamplePlugin>")
 elseif(EXISTS "${CMAKE_SOURCE_DIR}/plugins/example/CMakeLists.txt")
-    message(
-        FATAL_ERROR "plugins/example exists but target ExamplePlugin was never defined; "
-                    "PluginTeardownTest cannot verify the plugin lifecycle contract without it"
-    )
+    message(FATAL_ERROR "plugins/example exists but target ExamplePlugin was never defined; " "PluginTeardownTest cannot verify the plugin lifecycle contract without it")
 endif()
 
 add_qgc_test(HostServicesTest LABELS Unit)

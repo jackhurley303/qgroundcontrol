@@ -75,5 +75,5 @@ public:
     /// packageDir (empty for non-package plugins — see the URL rule above). On failure
     /// returns default-constructed contributions and, if errorOut is non-null, a
     /// human-readable reason.
-    static PluginContributions fromManifest(const PluginManifest &manifest, const QString &packageDir, QString *errorOut = nullptr);
+    static PluginContributions fromManifest(const PluginManifest& manifest, const QString& packageDir, QString* errorOut = nullptr);
 };

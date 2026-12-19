@@ -33,9 +33,7 @@ install(
 # src/PluginAPI/CMakeLists.txt's own qt_add_library call, in that directory's
 # context); resolve them against src/PluginAPI/ here since install() runs in the
 # root CMakeLists.txt's directory context instead.
-list(TRANSFORM QGC_PLUGIN_API_PUBLIC_HEADERS PREPEND "${CMAKE_SOURCE_DIR}/src/PluginAPI/"
-                                                     OUTPUT_VARIABLE QGC_PLUGIN_API_PUBLIC_HEADER_PATHS
-)
+list(TRANSFORM QGC_PLUGIN_API_PUBLIC_HEADERS PREPEND "${CMAKE_SOURCE_DIR}/src/PluginAPI/" OUTPUT_VARIABLE QGC_PLUGIN_API_PUBLIC_HEADER_PATHS)
 install(
     FILES ${QGC_PLUGIN_API_PUBLIC_HEADER_PATHS}
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/QGCPluginAPI"
@@ -67,8 +65,7 @@ install(
 get_target_property(QGC_PLUGIN_UI_SDK_DIR QGCPluginUISDKModule QGC_PLUGIN_UI_SDK_DIR)
 get_target_property(QGC_PLUGIN_UI_QML_BODIES QGCPluginUISDKModule QGC_PLUGIN_UI_QML_BODIES)
 install(
-    FILES "${QGC_PLUGIN_UI_SDK_DIR}/qmldir" "${QGC_PLUGIN_UI_SDK_DIR}/QGroundControl.PluginUI.qmltypes"
-          ${QGC_PLUGIN_UI_QML_BODIES}
+    FILES "${QGC_PLUGIN_UI_SDK_DIR}/qmldir" "${QGC_PLUGIN_UI_SDK_DIR}/QGroundControl.PluginUI.qmltypes" ${QGC_PLUGIN_UI_QML_BODIES}
     DESTINATION "qml/QGroundControl/PluginUI"
     COMPONENT QGCPluginSDK
 )
@@ -146,8 +143,7 @@ write_basic_package_version_file(
 # callers, which is what keeps the marker on out-of-tree plugins, the primary
 # plugin form.
 install(
-    FILES "${CMAKE_BINARY_DIR}/QGCPluginAPIConfig.cmake" "${CMAKE_BINARY_DIR}/QGCPluginAPIConfigVersion.cmake"
-          "${CMAKE_SOURCE_DIR}/cmake/install/QGCPluginBuildMarker.cmake"
+    FILES "${CMAKE_BINARY_DIR}/QGCPluginAPIConfig.cmake" "${CMAKE_BINARY_DIR}/QGCPluginAPIConfigVersion.cmake" "${CMAKE_SOURCE_DIR}/cmake/install/QGCPluginBuildMarker.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/QGCPluginAPI"
     COMPONENT QGCPluginSDK
 )

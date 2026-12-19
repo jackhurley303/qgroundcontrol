@@ -9,19 +9,20 @@
 
 #pragma once
 
+#include <QtCore/QList>
+#include <QtCore/QLoggingCategory>
+#include <QtCore/QString>
+
 #include "PluginContributions.h"
 #include "PluginManifest.h"
-
-#include <QtCore/QLoggingCategory>
-#include <QtCore/QList>
-#include <QtCore/QString>
 
 class QGCPlugin;
 
 Q_DECLARE_LOGGING_CATEGORY(QGCPluginLoaderLog)
 
 /// @brief Lifecycle state of a discovered plugin
-enum class PluginState {
+enum class PluginState
+{
     Discovered,     ///< Manifest read and validated; code has not run
     Incompatible,   ///< Manifest valid but rejected for this host (see errorString)
     Disabled,       ///< Valid but disabled by settings; never activated
@@ -29,13 +30,14 @@ enum class PluginState {
     Failed,         ///< Metadata unreadable/invalid, or activation failed (see errorString)
     Quarantined,    ///< Skipped after a crash during a previous load attempt
     NeedsApproval,  ///< Discovered but requires explicit user consent before activation:
-                     ///< every user-dir plugin without a recorded consent digest, and any
-                     ///< plugin carrying com.apple.quarantine (D10/D15, U3.3)
+                    ///< every user-dir plugin without a recorded consent digest, and any
+                    ///< plugin carrying com.apple.quarantine (D10/D15, U3.3)
 };
 
 /// @brief Information about a discovered plugin
 /// The manifest and state are populated by inspection, before any plugin code runs.
-struct PluginLoadInfo {
+struct PluginLoadInfo
+{
     QGCPlugin* plugin = nullptr;        ///< Plugin instance, non-null only when state == Active and tier != Qml
     QString filePath;                   ///< Absolute path to the plugin binary (bare dylib, or a package's resolved binary); the package directory itself for a tier-qml package
     QString packageDir;                 ///< Absolute path to the package directory (one containing qgcplugin.json at its root); empty for bare dev-loop dylibs
@@ -44,13 +46,13 @@ struct PluginLoadInfo {
     PluginState state = PluginState::Failed;
     QString errorString;                ///< Reason for Incompatible/Failed states
     QString buildMarker;                ///< Per-build discriminator read from the mapped image after
-                                         ///< activation (qgcPluginBuildMarker, via QLibrary::resolve);
-                                         ///< empty until activated, or if the binary predates this symbol
+                                        ///< activation (qgcPluginBuildMarker, via QLibrary::resolve);
+                                        ///< empty until activated, or if the binary predates this symbol
     bool staleImage = false;            ///< The binary on disk changed after this process mapped it, so
-                                         ///< the executing code is the older build (set by the manager
-                                         ///< at activation; an in-place upgrade is the way in)
-    QString updateError;  ///< Why the update staged for this plugin was not applied at
-                          ///< startup (set by the manager); empty when none failed
+                                        ///< the executing code is the older build (set by the manager
+                                        ///< at activation; an in-place upgrade is the way in)
+    QString updateError;                ///< Why the update staged for this plugin was not applied at
+                                        ///< startup (set by the manager); empty when none failed
 };
 
 /// @brief Stateless inspect/activate mechanism for QGC plugin libraries

@@ -55,8 +55,7 @@ int copyFixtureWithQtMinor(const QString& dstPath, int minor)
     const qsizetype minorOffset = marker.size() + 2;
 
     int patched = 0;
-    for (qsizetype at = bytes.indexOf(marker); at >= 0 && at + minorOffset < bytes.size();
-         at = bytes.indexOf(marker, at + 1)) {
+    for (qsizetype at = bytes.indexOf(marker); at >= 0 && at + minorOffset < bytes.size(); at = bytes.indexOf(marker, at + 1)) {
         bytes[at + minorOffset] = static_cast<char>(minor);
         ++patched;
     }
@@ -118,7 +117,7 @@ QJsonObject internalPackageManifestJson()
     return json;
 }
 
-} // namespace
+}  // namespace
 
 // Package directory fixture: writes qgcplugin.json at <tempDir>/<subdirName>/, mirroring
 // D8's package layout. Returns the absolute package directory, or empty on failure.
@@ -264,8 +263,8 @@ void PluginLoaderGateTest::_inspectMissingFileFails_test()
 void PluginLoaderGateTest::_inspectQmlPackageActivatesWithoutBinary_test()
 {
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]  = QStringLiteral("QML Package");
-    toolMenu[QStringLiteral("source")] = QStringLiteral("qml/View.qml"); // package-relative
+    toolMenu[QStringLiteral("title")] = QStringLiteral("QML Package");
+    toolMenu[QStringLiteral("source")] = QStringLiteral("qml/View.qml");  // package-relative
     QJsonObject contributes;
     contributes[QStringLiteral("toolMenu")] = toolMenu;
 
@@ -276,13 +275,12 @@ void PluginLoaderGateTest::_inspectQmlPackageActivatesWithoutBinary_test()
     QCOMPARE(info.state, PluginState::Discovered);
     QCOMPARE(info.manifest.tier, PluginManifest::Tier::Qml);
     QCOMPARE(info.packageDir, packageDir);
-    QCOMPARE(info.contributions.toolMenuItem[QStringLiteral("source")].toString(),
-             QUrl::fromLocalFile(packageDir + QStringLiteral("/qml/View.qml")).toString());
+    QCOMPARE(info.contributions.toolMenuItem[QStringLiteral("source")].toString(), QUrl::fromLocalFile(packageDir + QStringLiteral("/qml/View.qml")).toString());
     QVERIFY(QUrl(info.contributions.toolMenuItem[QStringLiteral("source")].toString()).isLocalFile());
 
     QGCPluginLoader::activate(info);
     QCOMPARE(info.state, PluginState::Active);
-    QVERIFY(info.plugin == nullptr); // no binary at all — nothing to instantiate (D1)
+    QVERIFY(info.plugin == nullptr);  // no binary at all — nothing to instantiate (D1)
 }
 
 void PluginLoaderGateTest::_inspectSdkPackageLoadsBinary_test()
@@ -491,10 +489,7 @@ void PluginLoaderGateTest::_inspectRefusesNewerQtMinor_test()
     const QVersionNumber hostQt = QGCPluginLoader::hostInfo().qtVersion;
     QVERIFY(!hostQt.isNull());
     const int newerMinor = hostQt.minorVersion() + 1;
-    const QString expectedReason = QStringLiteral("built with Qt %1.%2; this QGroundControl runs Qt %1.%3")
-                                       .arg(hostQt.majorVersion())
-                                       .arg(newerMinor)
-                                       .arg(hostQt.minorVersion());
+    const QString expectedReason = QStringLiteral("built with Qt %1.%2; this QGroundControl runs Qt %1.%3").arg(hostQt.majorVersion()).arg(newerMinor).arg(hostQt.minorVersion());
 
     // Bare dev-loop file
     const QString barePath = pluginFilePath(tempDirPath(), QStringLiteral("NewerQtBare"));

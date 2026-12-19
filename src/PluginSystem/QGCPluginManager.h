@@ -39,18 +39,18 @@ class QGCPluginManager : public QObject
 {
     Q_OBJECT
     QML_UNCREATABLE("")
-    Q_PROPERTY(QVariantList         loadedPlugins    READ loadedPlugins    NOTIFY loadedPluginsChanged)
-    Q_PROPERTY(QVariantList         knownPlugins     READ knownPlugins     NOTIFY loadedPluginsChanged)
-    Q_PROPERTY(QVariantList         toolMenuItems    READ toolMenuItems    NOTIFY toolMenuItemsChanged)
-    Q_PROPERTY(QGCReplayExtension*  replayExtension  READ replayExtension  NOTIFY replayExtensionChanged)
-    Q_PROPERTY(QVariantList         flyViewPanelItems  READ flyViewPanelItems  NOTIFY flyViewPanelItemsChanged)
-    Q_PROPERTY(QVariantList         planViewPanelItems READ planViewPanelItems NOTIFY planViewPanelItemsChanged)
+    Q_PROPERTY(QVariantList loadedPlugins READ loadedPlugins NOTIFY loadedPluginsChanged)
+    Q_PROPERTY(QVariantList knownPlugins READ knownPlugins NOTIFY loadedPluginsChanged)
+    Q_PROPERTY(QVariantList toolMenuItems READ toolMenuItems NOTIFY toolMenuItemsChanged)
+    Q_PROPERTY(QGCReplayExtension* replayExtension READ replayExtension NOTIFY replayExtensionChanged)
+    Q_PROPERTY(QVariantList flyViewPanelItems READ flyViewPanelItems NOTIFY flyViewPanelItemsChanged)
+    Q_PROPERTY(QVariantList planViewPanelItems READ planViewPanelItems NOTIFY planViewPanelItemsChanged)
 
 public:
-    explicit QGCPluginManager(QObject *parent = nullptr);
+    explicit QGCPluginManager(QObject* parent = nullptr);
     ~QGCPluginManager() override;
 
-    static QGCPluginManager *instance();
+    static QGCPluginManager* instance();
     static void registerQmlTypes();
 
     /// Initialize the plugin manager and load plugins
@@ -62,7 +62,7 @@ public:
     /// the manager invalidates them at activation. Plugins loaded before the engine
     /// is built need nothing, so this may legitimately never be called (unit tests,
     /// headless runs).
-    void setQmlEngine(QQmlEngine *engine);
+    void setQmlEngine(QQmlEngine* engine);
 
     /// Tear down every active plugin and drop all records — application shutdown.
     /// Runs the same per-record teardown a user-initiated disable does, so the two
@@ -204,15 +204,15 @@ private:
     /// date/time. Empty when the record has no binary whose build could be named.
     QString _buildText(const PluginLoadInfo& record) const;
 
-    QVariantList _toolMenuItems;           // List of tool menu items (from plugins)
-    QVariantList _flyViewPanelItems;       // List of fly-view panel items (from plugins)
-    QVariantList _planViewPanelItems;      // List of plan-view panel items (from plugins)
-    PluginRecordStore _recordStore;        // Owns the record collection and all plugin persistence
-    QGCHostServicesImpl* _hostServices = nullptr; // Service registry handed to every plugin's init()
-    QGCReplayExtension* _replayExtension = nullptr; // First replay extension found across active plugins
-    QPointer<QQmlEngine> _qmlEngine;      // Application QML engine, null until it exists (see setQmlEngine)
-    bool _hasLoggingController = false;   // True if any active plugin claims telemetry-logging control
-    QHash<QString, QString> _mappedBinaries; // Plugin binary path -> file fingerprint when first mapped
+    QVariantList _toolMenuItems;                     // List of tool menu items (from plugins)
+    QVariantList _flyViewPanelItems;                 // List of fly-view panel items (from plugins)
+    QVariantList _planViewPanelItems;                // List of plan-view panel items (from plugins)
+    PluginRecordStore _recordStore;                  // Owns the record collection and all plugin persistence
+    QGCHostServicesImpl* _hostServices = nullptr;    // Service registry handed to every plugin's init()
+    QGCReplayExtension* _replayExtension = nullptr;  // First replay extension found across active plugins
+    QPointer<QQmlEngine> _qmlEngine;                 // Application QML engine, null until it exists (see setQmlEngine)
+    bool _hasLoggingController = false;              // True if any active plugin claims telemetry-logging control
+    QHash<QString, QString> _mappedBinaries;         // Plugin binary path -> file fingerprint when first mapped
 
     friend class MavlinkLogTest;
     friend class QGCPluginManagerTest;

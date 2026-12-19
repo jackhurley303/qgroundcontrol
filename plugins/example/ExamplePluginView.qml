@@ -6,25 +6,25 @@ import QGroundControl.PluginUI
 
 /// Example plugin view demonstrating custom tool UI
 Rectangle {
-    color: "#2c2c2c"
+    color: qgcPal.window
+
+    QGCPalette { id: qgcPal }
 
     ColumnLayout {
         anchors.fill:           parent
-        anchors.margins:        20
-        spacing:                10
+        anchors.margins:        ScreenTools.defaultFontPixelWidth * 2
+        spacing:                ScreenTools.defaultFontPixelHeight * 0.5
 
         QGCLabel {
-            text:               "Example Plugin"
-            font.pointSize:     24
+            text:               qsTr("Example Plugin")
+            font.pointSize:     ScreenTools.largeFontPointSize
             font.bold:          true
-            color:              "#ffffff"
             Layout.alignment:   Qt.AlignHCenter
         }
 
         QGCLabel {
-            text:               "This is an example plugin demonstrating the QGC plugin architecture."
+            text:               qsTr("This is an example plugin demonstrating the QGC plugin architecture.")
             wrapMode:           Text.WordWrap
-            color:              "#ffffff"
             Layout.fillWidth:   true
             Layout.alignment:   Qt.AlignHCenter
             horizontalAlignment: Text.AlignHCenter
@@ -33,37 +33,32 @@ Rectangle {
         Rectangle {
             Layout.fillWidth:       true
             Layout.preferredHeight: 1
-            color:                  "#555555"
+            color:                  qgcPal.borderSubtle
         }
 
         QGCLabel {
-            text:               "Plugin Information"
+            text:               qsTr("Plugin Information")
             font.bold:          true
-            color:              "#ffffff"
         }
 
         QGCLabel {
-            text:               "• Plugin loaded successfully"
-            color:              "#ffffff"
-            Layout.leftMargin:  40
+            text:               qsTr("• Plugin loaded successfully")
+            Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 4
         }
 
         QGCLabel {
-            text:               "• Plugin interface version: 1"
-            color:              "#ffffff"
-            Layout.leftMargin:  40
+            text:               qsTr("• Plugin interface version: 1")
+            Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 4
         }
 
         QGCLabel {
-            text:               "• Custom tool menu item added"
-            color:              "#ffffff"
-            Layout.leftMargin:  40
+            text:               qsTr("• Custom tool menu item added")
+            Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 4
         }
 
         QGCLabel {
-            text:               "• Resources initialized and loaded"
-            color:              "#ffffff"
-            Layout.leftMargin:  40
+            text:               qsTr("• Resources initialized and loaded")
+            Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 4
         }
 
         Item {

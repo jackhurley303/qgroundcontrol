@@ -14,9 +14,6 @@
 
 QGCHostServices::QGCHostServices(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCHostServices::~QGCHostServices()
-{
-}
+QGCHostServices::~QGCHostServices() {}

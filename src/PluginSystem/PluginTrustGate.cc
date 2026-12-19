@@ -8,13 +8,14 @@
  ****************************************************************************/
 
 #include "PluginTrustGate.h"
-#include "PluginInstaller.h"
-#include "PluginRecordStore.h"
 
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+
+#include "PluginInstaller.h"
+#include "PluginRecordStore.h"
 
 namespace {
 
@@ -23,7 +24,7 @@ QString packageManifestPath(const PluginLoadInfo& record)
     return QDir(record.packageDir).filePath(QStringLiteral("qgcplugin.json"));
 }
 
-} // namespace
+}  // namespace
 
 bool PluginTrustGate::isUserDirPlugin(const PluginLoadInfo& record)
 {
@@ -32,8 +33,7 @@ bool PluginTrustGate::isUserDirPlugin(const PluginLoadInfo& record)
         return false;
     }
     const QString container = record.packageDir.isEmpty() ? record.filePath : record.packageDir;
-    return !container.isEmpty()
-        && QFileInfo(container).dir().absolutePath() == QDir(userPluginsDir).absolutePath();
+    return !container.isEmpty() && QFileInfo(container).dir().absolutePath() == QDir(userPluginsDir).absolutePath();
 }
 
 QString PluginTrustGate::consentDigest(const PluginLoadInfo& record)
@@ -101,9 +101,7 @@ void PluginTrustGate::applyTrustGate(PluginLoadInfo& record, PluginRecordStore& 
         const QString digest = consentDigest(record);
         if (digest.isEmpty() || digest != approved) {
             record.state = PluginState::NeedsApproval;
-            record.errorString = approved.isEmpty()
-                ? QObject::tr("New plugin — approve to run")
-                : QObject::tr("Plugin changed since approval — approve again to run");
+            record.errorString = approved.isEmpty() ? QObject::tr("New plugin — approve to run") : QObject::tr("Plugin changed since approval — approve again to run");
         }
     }
 }

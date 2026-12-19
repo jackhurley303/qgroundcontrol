@@ -12,6 +12,8 @@
 // Out-of-line constructor/destructor anchor the vtable and metaobject in the
 // SDK library so qobject_cast works across the plugin boundary.
 
-QGCParameterDiffService::QGCParameterDiffService(QObject* parent) : QObject(parent) {}
+QGCParameterDiffService::QGCParameterDiffService(QObject* parent)
+    : QObject(parent)
+{}
 
 QGCParameterDiffService::~QGCParameterDiffService() {}

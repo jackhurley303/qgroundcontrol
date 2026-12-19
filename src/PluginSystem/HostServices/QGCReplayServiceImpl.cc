@@ -8,17 +8,17 @@
  ****************************************************************************/
 
 #include "QGCReplayServiceImpl.h"
-#include "QGCHostServicesImpl.h"
+
 #include "LinkManager.h"
 #include "LogReplayLink.h"
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
+#include "QGCHostServicesImpl.h"
 #include "Vehicle.h"
 
 QGCReplayServiceImpl::QGCReplayServiceImpl(QObject* parent)
     : QGCReplayService(parent)
-{
-}
+{}
 
 bool QGCReplayServiceImpl::startReplay(const QString& tlogPath)
 {
@@ -47,11 +47,10 @@ bool QGCReplayServiceImpl::startReplay(const QString& tlogPath)
     connect(link, &LogReplayLink::playbackPercentCompleteChanged, this, &QGCReplayService::playbackPercentCompleteChanged);
     connect(link, &LogReplayLink::currentLogTimeSecs, this, &QGCReplayService::logTimeChanged);
     connect(link, &LogReplayLink::logFileStats, this, &QGCReplayService::logDurationChanged);
-    connect(link, &LogReplayLink::communicationError, this,
-            [this](const QString& title, const QString& error) {
-                Q_UNUSED(title);
-                emit replayError(error);
-            });
+    connect(link, &LogReplayLink::communicationError, this, [this](const QString& title, const QString& error) {
+        Q_UNUSED(title);
+        emit replayError(error);
+    });
     // Host-side teardown (e.g. corrupt tlog): QPointer only nulls on link
     // destruction, so track disconnect explicitly to keep replayActive() honest
     connect(link, &LogReplayLink::disconnected, this, &QGCReplayServiceImpl::_onLinkDisconnected);
@@ -79,7 +78,7 @@ void QGCReplayServiceImpl::stopReplay()
 void QGCReplayServiceImpl::_onLinkDisconnected()
 {
     if (!_link) {
-        return; // already ended via stopReplay()
+        return;  // already ended via stopReplay()
     }
     LogReplayLink* link = _link;
     _link.clear();

@@ -1,10 +1,8 @@
-#!/usr/bin/env python3
 """Tests for check_plugin_ui_contract.py — the QML contract watchdog (out-of-tree-plugins.md U5)."""
 
 from __future__ import annotations
 
 import pytest
-
 from check_plugin_ui_contract import UNSTABLE_CPP_TYPES, _tier_by_name, diff_qmldir, diff_qmltypes
 from derive_plugin_ui_sdk import parse_qmldir
 
@@ -76,7 +74,9 @@ def test_frozen_type_removal_fails():
 
 
 def test_frozen_type_shape_change_fails():
-    current_text = QMLDIR.replace("QGCButton 1.0 QGCButton.qml", "QGCButton 1.0 QGCButtonRenamed.qml")
+    current_text = QMLDIR.replace(
+        "QGCButton 1.0 QGCButton.qml", "QGCButton 1.0 QGCButtonRenamed.qml"
+    )
     current = _qmldir(current_text)
 
     failures, _ = diff_qmldir(_qmldir(QMLDIR), QMLDIR, current, current_text)
@@ -173,7 +173,10 @@ def test_a_divider_section_whose_header_does_not_use_a_recognized_tier_word_rais
     # previous section's tier forward, because that would misclassify a
     # frozen-tier type as unstable and let a breaking change through as a
     # non-fatal report. It must raise instead of guessing.
-    text = QMLDIR + f"\n{_DIVIDER}\n# Newly published controls\n{_DIVIDER}\nQGCNewThing 1.0 QGCNewThing.qml\n"
+    text = (
+        QMLDIR
+        + f"\n{_DIVIDER}\n# Newly published controls\n{_DIVIDER}\nQGCNewThing 1.0 QGCNewThing.qml\n"
+    )
     qmldir = parse_qmldir(text)
 
     with pytest.raises(ValueError, match="does not start with"):

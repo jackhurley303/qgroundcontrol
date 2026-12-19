@@ -14,7 +14,7 @@
 #include "QGCPluginManager.h"
 #include "SettingsManager.h"
 
-QGCPluginUIGlobal::QGCPluginUIGlobal(QGroundControlQmlGlobal *target, QObject *parent)
+QGCPluginUIGlobal::QGCPluginUIGlobal(QGroundControlQmlGlobal* target, QObject* parent)
     : QObject(parent)
     , _target(target)
 {
@@ -22,23 +22,47 @@ QGCPluginUIGlobal::QGCPluginUIGlobal(QGroundControlQmlGlobal *target, QObject *p
     connect(_target, &QGroundControlQmlGlobal::flightMapZoomChanged, this, &QGCPluginUIGlobal::flightMapZoomChanged);
 }
 
-QGCPluginUIGlobal *QGCPluginUIGlobal::create(QQmlEngine *engine, QJSEngine *)
+QGCPluginUIGlobal* QGCPluginUIGlobal::create(QQmlEngine* engine, QJSEngine*)
 {
-    auto *target = engine->singletonInstance<QGroundControlQmlGlobal*>(QStringLiteral("QGC"), QStringLiteral("QGroundControl"));
+    auto* target = engine->singletonInstance<QGroundControlQmlGlobal*>(QStringLiteral("QGC"), QStringLiteral("QGroundControl"));
     return new QGCPluginUIGlobal(target);
 }
 
-QObject *QGCPluginUIGlobal::multiVehicleManager() const { return _target->multiVehicleManager(); }
-QObject *QGCPluginUIGlobal::corePlugin() const { return _target->corePlugin(); }
-QObject *QGCPluginUIGlobal::settingsManager() const { return _target->settingsManager(); }
-QObject *QGCPluginUIGlobal::pluginManager() const { return _target->pluginManager(); }
-QObject *QGCPluginUIGlobal::globalPalette() const { return _target->property("globalPalette").value<QObject*>(); }
-qreal    QGCPluginUIGlobal::zOrderTopMost() const { return _target->zOrderTopMost(); }
+QObject* QGCPluginUIGlobal::multiVehicleManager() const
+{
+    return _target->multiVehicleManager();
+}
+QObject* QGCPluginUIGlobal::corePlugin() const
+{
+    return _target->corePlugin();
+}
+QObject* QGCPluginUIGlobal::settingsManager() const
+{
+    return _target->settingsManager();
+}
+QObject* QGCPluginUIGlobal::pluginManager() const
+{
+    return _target->pluginManager();
+}
+QObject* QGCPluginUIGlobal::globalPalette() const
+{
+    return _target->property("globalPalette").value<QObject*>();
+}
+qreal QGCPluginUIGlobal::zOrderTopMost() const
+{
+    return _target->zOrderTopMost();
+}
 
-QGeoCoordinate QGCPluginUIGlobal::flightMapPosition() const { return QGroundControlQmlGlobal::flightMapPosition(); }
-double         QGCPluginUIGlobal::flightMapZoom() const { return QGroundControlQmlGlobal::flightMapZoom(); }
+QGeoCoordinate QGCPluginUIGlobal::flightMapPosition() const
+{
+    return QGroundControlQmlGlobal::flightMapPosition();
+}
+double QGCPluginUIGlobal::flightMapZoom() const
+{
+    return QGroundControlQmlGlobal::flightMapZoom();
+}
 
-void QGCPluginUIGlobal::setFlightMapPosition(const QGeoCoordinate &coordinate)
+void QGCPluginUIGlobal::setFlightMapPosition(const QGeoCoordinate& coordinate)
 {
     QGeoCoordinate mutableCoordinate = coordinate;
     _target->setFlightMapPosition(mutableCoordinate);
@@ -49,18 +73,12 @@ void QGCPluginUIGlobal::setFlightMapZoom(double zoom)
     _target->setFlightMapZoom(zoom);
 }
 
-void QGCPluginUIGlobal::showMessageDialog(
-    QObject *owner,
-    const QString &title,
-    const QString &text,
-    int buttons,
-    QJSValue acceptFunction,
-    QJSValue closeFunction)
+void QGCPluginUIGlobal::showMessageDialog(QObject* owner, const QString& title, const QString& text, int buttons, QJSValue acceptFunction, QJSValue closeFunction)
 {
     _target->showMessageDialog(owner, title, text, buttons, acceptFunction, closeFunction);
 }
 
-void QGCPluginUIGlobal::copyToClipboard(const QString &text)
+void QGCPluginUIGlobal::copyToClipboard(const QString& text)
 {
     QGroundControlQmlGlobal::copyToClipboard(text);
 }

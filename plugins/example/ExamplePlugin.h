@@ -1,12 +1,12 @@
 #pragma once
 
+#include <memory>
+
 #include <QGCPluginAPI/QGCPlugin.h>
 #include <QGCPluginAPI/QGCPluginInterface.h>
-
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QObject>
 #include <QtCore/QtPlugin>
-#include <memory>
 
 class QGCAppService;
 class QGCHostServices;

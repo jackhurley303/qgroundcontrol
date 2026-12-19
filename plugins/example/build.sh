@@ -40,7 +40,7 @@ touch "$SCRIPT_DIR/ExamplePluginView.qml"
 
 # Build the plugin
 cd "$QGC_ROOT"
-cmake --build "$BUILD_DIR" --config Debug --target ExamplePlugin -j$CPU_COUNT
+cmake --build "$BUILD_DIR" --config Debug --target ExamplePlugin -j"$CPU_COUNT"
 
 # Copy to plugin directory
 echo "Deploying plugin..."

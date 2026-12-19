@@ -8,6 +8,7 @@
  ****************************************************************************/
 
 #include "PluginManifest.h"
+
 #include "PluginJsonUtils.h"
 
 using PluginJson::requireStringField;
@@ -25,7 +26,7 @@ QString PluginManifest::tierToString(Tier tier)
     return QString();
 }
 
-bool PluginManifest::tierFromString(const QString &str, Tier *tierOut)
+bool PluginManifest::tierFromString(const QString& str, Tier* tierOut)
 {
     if (str == QStringLiteral("qml")) {
         *tierOut = Tier::Qml;
@@ -42,14 +43,13 @@ bool PluginManifest::tierFromString(const QString &str, Tier *tierOut)
     return false;
 }
 
-PluginManifest PluginManifest::fromJson(const QJsonObject &json, QString *errorOut)
+PluginManifest PluginManifest::fromJson(const QJsonObject& json, QString* errorOut)
 {
     QString error;
     PluginManifest manifest;
 
-    if (!requireStringField(json, "id", &manifest.id, &error)
-        || !requireStringField(json, "name", &manifest.name, &error)
-        || !requireStringField(json, "vendor", &manifest.vendor, &error)) {
+    if (!requireStringField(json, "id", &manifest.id, &error) || !requireStringField(json, "name", &manifest.name, &error) ||
+        !requireStringField(json, "vendor", &manifest.vendor, &error)) {
         if (errorOut) {
             *errorOut = error;
         }
@@ -172,7 +172,7 @@ PluginManifest PluginManifest::fromJson(const QJsonObject &json, QString *errorO
     return manifest;
 }
 
-PluginManifest PluginManifest::fromMetaData(const QJsonObject &envelope, const QString &expectedIid, QString *errorOut)
+PluginManifest PluginManifest::fromMetaData(const QJsonObject& envelope, const QString& expectedIid, QString* errorOut)
 {
     const QString iid = envelope.value(QStringLiteral("IID")).toString();
     if (iid != expectedIid) {
@@ -195,7 +195,7 @@ PluginManifest PluginManifest::fromMetaData(const QJsonObject &envelope, const Q
     return fromJson(metaDataValue.toObject(), errorOut);
 }
 
-bool PluginManifest::validateForHost(const HostInfo &host, QString *reasonOut) const
+bool PluginManifest::validateForHost(const HostInfo& host, QString* reasonOut) const
 {
     if (tier != Tier::Qml && apiVersion != host.apiVersion) {
         if (reasonOut) {
@@ -207,8 +207,7 @@ bool PluginManifest::validateForHost(const HostInfo &host, QString *reasonOut) c
     // Qt keeps binary compatibility across patch releases and within a major for older minors, so
     // only a different major or a newer minor would fail at load ("uses incompatible Qt library").
     if (tier != Tier::Qml && !qtVersion.isNull() && !host.qtVersion.isNull() &&
-        (qtVersion.majorVersion() != host.qtVersion.majorVersion() ||
-         qtVersion.minorVersion() > host.qtVersion.minorVersion())) {
+        (qtVersion.majorVersion() != host.qtVersion.majorVersion() || qtVersion.minorVersion() > host.qtVersion.minorVersion())) {
         if (reasonOut) {
             *reasonOut = QStringLiteral("built with Qt %1.%2; this QGroundControl runs Qt %3.%4")
                              .arg(qtVersion.majorVersion())
@@ -224,8 +223,7 @@ bool PluginManifest::validateForHost(const HostInfo &host, QString *reasonOut) c
 #else
     constexpr bool hostIsWindows = false;
 #endif
-    if (tier != Tier::Qml && debugBuild.has_value() &&
-        !debugBuildCompatible(host.debugBuild, *debugBuild, hostIsWindows)) {
+    if (tier != Tier::Qml && debugBuild.has_value() && !debugBuildCompatible(host.debugBuild, *debugBuild, hostIsWindows)) {
         if (reasonOut) {
             *reasonOut = *debugBuild ? QStringLiteral("a Debug build cannot load in this Release QGroundControl")
                                      : QStringLiteral("a Release build cannot load in this Debug QGroundControl");

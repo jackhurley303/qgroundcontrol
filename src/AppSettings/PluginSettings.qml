@@ -35,7 +35,7 @@ SettingsPage {
         id:             installDialog
         title:          qsTr("Select plugin package")
         selectFolder:   false
-        nameFilters:    ["QGC Plugin Packages (*.qgcplugin)"]
+        nameFilters:    [qsTr("QGC Plugin Packages (*.qgcplugin)")]
 
         onAcceptedForLoad: (file) => {
             const error = QGroundControl.pluginManager.installPlugin(file)
@@ -73,11 +73,10 @@ SettingsPage {
 
         QGCLabel {
             Layout.fillWidth:   true
-            text:               _isAndroid ?
+            // A disabled plugin stops, but its library stays loaded until QGroundControl exits
+            text:               _supportsRuntimeReload ?
                                 qsTr("Enable or disable plugins. Plugins load at run time: an installed plugin starts at once, and disabling a plugin stops it.") :
-                                _supportsRuntimeReload ?
-                                qsTr("Enable or disable plugins. Disabling a plugin will unload it from memory. Plugin code changes require rebuilding the application.") :
-                                qsTr("Enable or disable plugins. Toggle settings to control which plugins load at startup, but changing which plugins are included requires rebuilding the APK.")
+                                qsTr("This platform does not load plugins.")
             wrapMode:           Text.WordWrap
         }
 

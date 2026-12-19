@@ -61,16 +61,16 @@ bool typedFromMavType(int mavType, const QVariant& value, QVariant& typedValue)
     // is no guard either: it maps anything unrecognised to int32 with only a
     // log warning, so the check has to come first.
     switch (mavType) {
-        case MAV_PARAM_TYPE_UINT8:
-        case MAV_PARAM_TYPE_INT8:
-        case MAV_PARAM_TYPE_UINT16:
-        case MAV_PARAM_TYPE_INT16:
-        case MAV_PARAM_TYPE_UINT32:
-        case MAV_PARAM_TYPE_INT32:
-        case MAV_PARAM_TYPE_REAL32:
-            break;
-        default:
-            return false;
+    case MAV_PARAM_TYPE_UINT8:
+    case MAV_PARAM_TYPE_INT8:
+    case MAV_PARAM_TYPE_UINT16:
+    case MAV_PARAM_TYPE_INT16:
+    case MAV_PARAM_TYPE_UINT32:
+    case MAV_PARAM_TYPE_INT32:
+    case MAV_PARAM_TYPE_REAL32:
+        break;
+    default:
+        return false;
     }
 
     const FactMetaData metaData(ParameterManager::mavTypeToFactType(static_cast<MAV_PARAM_TYPE>(mavType)));
@@ -92,7 +92,9 @@ Vehicle* readyVehicle(int vehicleId)
 
 }  // namespace
 
-QGCParameterDiffServiceImpl::QGCParameterDiffServiceImpl(QObject* parent) : QGCParameterDiffService(parent) {}
+QGCParameterDiffServiceImpl::QGCParameterDiffServiceImpl(QObject* parent)
+    : QGCParameterDiffService(parent)
+{}
 
 QVariantMap QGCParameterDiffServiceImpl::diffParametersFromFile(int vehicleId, const QString& filePath)
 {
@@ -241,8 +243,7 @@ QVariantMap QGCParameterDiffServiceImpl::diffParametersFromFile(int vehicleId, c
     }
 
     if (parsedLineCount == 0) {
-        return errorResult(
-            tr("No valid parameters found in file. Check that the file is in QGC or Mission Planner format."));
+        return errorResult(tr("No valid parameters found in file. Check that the file is in QGC or Mission Planner format."));
     }
 
     result[QGCParameterDiffResult::entries] = entries;
@@ -288,17 +289,14 @@ int QGCParameterDiffServiceImpl::writeParameterDiff(int vehicleId, const QVarian
         if (parameterMgr->parameterExists(componentId, paramName)) {
             Fact* fact = parameterMgr->getParameter(componentId, paramName);
             if (fact->readOnly()) {
-                qCWarning(QGCHostServicesLog)
-                    << "Ignoring parameter diff entry for a read-only parameter:" << paramName;
+                qCWarning(QGCHostServicesLog) << "Ignoring parameter diff entry for a read-only parameter:" << paramName;
                 continue;
             }
 
             QVariant typedValue;
             QString conversionError;
-            if (!fact->metaData()->convertAndValidateRaw(rawValue, true /* convertOnly */, typedValue,
-                                                         conversionError)) {
-                qCWarning(QGCHostServicesLog)
-                    << "Ignoring parameter diff entry with an unusable value:" << paramName << conversionError;
+            if (!fact->metaData()->convertAndValidateRaw(rawValue, true /* convertOnly */, typedValue, conversionError)) {
+                qCWarning(QGCHostServicesLog) << "Ignoring parameter diff entry with an unusable value:" << paramName << conversionError;
                 continue;
             }
 
@@ -312,13 +310,10 @@ int QGCParameterDiffServiceImpl::writeParameterDiff(int vehicleId, const QVarian
             QVariant typedValue;
             const int mavType = entry.value(QGCParameterDiffEntry::mavType).toInt(&ok);
             if (!ok || !typedFromMavType(mavType, rawValue, typedValue)) {
-                qCWarning(QGCHostServicesLog)
-                    << "Ignoring off-vehicle parameter diff entry with no usable MAVLink type/value:" << paramName;
+                qCWarning(QGCHostServicesLog) << "Ignoring off-vehicle parameter diff entry with no usable MAVLink type/value:" << paramName;
                 continue;
             }
-            parameterMgr->_mavlinkParamSet(componentId, paramName,
-                                           ParameterManager::mavTypeToFactType(static_cast<MAV_PARAM_TYPE>(mavType)),
-                                           typedValue);
+            parameterMgr->_mavlinkParamSet(componentId, paramName, ParameterManager::mavTypeToFactType(static_cast<MAV_PARAM_TYPE>(mavType)), typedValue);
         }
 
         written++;

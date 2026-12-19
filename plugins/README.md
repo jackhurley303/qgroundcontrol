@@ -179,7 +179,7 @@ Services provided today (ids are append-only — a breaking change ships as a ne
 never as a change to an existing interface):
 
 | Id | SDK interface | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `qgc.replay/1` | `QGCReplayService` | Tlog flight-replay sessions: start/stop, playback control, param/plan sidecar registration |
 | `qgc.telemetryLogging/1` | `QGCTelemetryLoggingService` | Tlog recording control: start/stop, pending-log save/discard |
 | `qgc.vehicles/1` | `QGCVehicleService` | Connected vehicles as `QObject*` (meta-object surface): active vehicle, list, add/remove signals |
@@ -188,12 +188,14 @@ never as a change to an existing interface):
 | `qgc.parameterDiff/1` | `QGCParameterDiffService` | Diff a QGC- or Mission Planner-format parameter file against a vehicle, and write the accepted differences back |
 | `qgc.app/1` | `QGCAppService` | Host identity (app/org name, version) and storage paths (save root, telemetry directory) |
 
-3. **Real linkage** — `TIER SDK` links only the published `QGCPluginAPI` shared
+To finish the plugin:
+
+1. **Real linkage** — `TIER SDK` links only the published `QGCPluginAPI` shared
    library + Qt (`@rpath`), never the `QGroundControl` target itself; every symbol
    it needs resolves from that dylib, the same shape an out-of-tree author gets
    from the SDK zip (Stage 2, §7 of the macOS implementation plan). See
    `plugins/example/CMakeLists.txt` and `plugins/qdrive/CMakeLists.txt`.
-4. Build: `cmake --build build --target MyPlugin`. The plugin auto-deploys (via a
+2. Build: `cmake --build build --target MyPlugin`. Unless you pass `NO_DEPLOY`, the plugin auto-deploys (via a
    `POST_BUILD` copy step) to the platform's user plugins directory for local iteration.
 
 ## Plugin Discovery
@@ -201,18 +203,23 @@ never as a change to an existing interface):
 `QGCPluginLoader::defaultPluginPaths()` returns, per platform:
 
 **macOS**:
+
 - `QGroundControl.app/Contents/PlugIns/`
-- `<app bundle>/plugins/`
-- `~/Library/Application Support/QGroundControl/plugins/`
+- `QGroundControl.app/Contents/MacOS/plugins/`
+- `~/Library/Application Support/QGroundControl/QGroundControl/plugins/`
 
 **Linux**:
+
 - `<app dir>/plugins/`
 - `<app dir>/../lib/qgroundcontrol/plugins/`
-- `~/.local/share/QGroundControl/plugins/`
+- `~/.local/share/QGroundControl/QGroundControl/plugins/`
 
 **Windows**:
+
 - `<app dir>/plugins/`
-- `%APPDATA%/QGroundControl/plugins/`
+- `%APPDATA%/QGroundControl/QGroundControl/plugins/`
+
+A daily build uses `QGroundControl Daily` in place of the second `QGroundControl`.
 
 Every plugin file found in these directories is **inspected** (manifest read,
 validated) at startup; only valid **and** enabled ones are **activated**. A child
@@ -224,7 +231,7 @@ forms are discovered side by side in the same search paths.
 A package is a directory (or, once installed, a `.qgcplugin` zip's extracted contents)
 laid out like:
 
-```
+```text
 org.example.qgc.mypackage/
 ├── qgcplugin.json              # manifest — read directly, not via QPluginLoader metadata
 ├── qml/ …                      # tier qml content and/or panel QML
@@ -351,7 +358,7 @@ a user's machine where the author never sees it:
 python3 tools/pack_plugin.py path/to/org.example.myplugin
 
 # Or let it place a freshly built binary for you
-python3 tools/pack_plugin.py path/to/pkg --binary build/plugins/libMyPlugin.dylib
+python3 tools/pack_plugin.py path/to/pkg --binary build/Debug/plugin-modules/libMyPlugin.dylib
 
 python3 tools/pack_plugin.py path/to/pkg --dry-run   # list contents, write nothing
 ```
@@ -394,6 +401,7 @@ starting point above.
 ## Troubleshooting
 
 **Plugin not loading:**
+
 - Check logs: `qCDebug(QGCPluginLoaderLog)` / `qCDebug(QGCPluginManagerLog)`.
 - Look for "Validated `<name>` (`<tier>`, build `<hash>`) before load" — if it's missing,
   inspection rejected the manifest (check `errorString` in the log). `build` is empty for
@@ -402,10 +410,12 @@ starting point above.
   (`.dylib`/`.so`/`.dll`).
 
 **Plugin menu item / panel not visible:**
+
 - Application Settings → Plugins — confirm the plugin's status is "Active", not
   "Disabled"/"Incompatible"/"Failed".
 
 **Runtime crashes:**
+
 - Don't access `activeVehicle()` without a null-check.
 - Wait for `parametersReady` before accessing Facts.
 

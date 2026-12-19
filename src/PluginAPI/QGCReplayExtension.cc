@@ -14,9 +14,6 @@
 
 QGCReplayExtension::QGCReplayExtension(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCReplayExtension::~QGCReplayExtension()
-{
-}
+QGCReplayExtension::~QGCReplayExtension() {}

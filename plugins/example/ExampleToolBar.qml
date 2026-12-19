@@ -14,7 +14,7 @@ import QGroundControl.PluginUI
 
 /**
  * @brief Custom toolbar for the Example plugin
- * 
+ *
  * This demonstrates how plugins can provide their own toolbar UI.
  * The toolbar must provide:
  * - A property called 'toolTitle' to receive the tool name

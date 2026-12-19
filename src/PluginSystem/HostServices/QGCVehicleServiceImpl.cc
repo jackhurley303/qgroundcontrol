@@ -8,6 +8,7 @@
  ****************************************************************************/
 
 #include "QGCVehicleServiceImpl.h"
+
 #include "MultiVehicleManager.h"
 #include "QmlObjectListModel.h"
 #include "Vehicle.h"

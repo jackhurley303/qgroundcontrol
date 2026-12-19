@@ -1,8 +1,8 @@
 #pragma once
 
-#include "BaseClasses/TempDirectoryTest.h"
-
 #include <QtCore/QJsonObject>
+
+#include "BaseClasses/TempDirectoryTest.h"
 
 /// TempDirectoryTest: the consent-model tests (D10/D15) build real package
 /// directories on disk — under a test-scoped user plugins dir for the untrusted
@@ -63,8 +63,7 @@ private slots:
 private:
     // Writes a package directory <parentDir>/<id>/ with a valid manifest (tier "qml",
     // or "sdk" with a placeholder bin/ binary); returns the package dir path.
-    QString _writePackage(const QString& parentDir, const QString& id, const QString& tier,
-                          const QString& description = QStringLiteral("Manager fixture"));
+    QString _writePackage(const QString& parentDir, const QString& id, const QString& tier, const QString& description = QStringLiteral("Manager fixture"));
     // Writes a tier-qml .qgcplugin zip for id at version; returns the absolute zip path.
     QString _writePackageZip(const QString& id, const QString& version);
     // Writes a tier-qml package into the folder <parentDir>/<dirName>/ whose manifest

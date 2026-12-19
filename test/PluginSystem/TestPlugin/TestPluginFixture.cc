@@ -11,8 +11,7 @@
 
 TestPluginFixture::TestPluginFixture(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
 QGCPlugin* TestPluginFixture::createPlugin(QObject* parent)
 {
@@ -21,5 +20,4 @@ QGCPlugin* TestPluginFixture::createPlugin(QObject* parent)
 
 TestPluginFixtureRuntime::TestPluginFixtureRuntime(QObject* parent)
     : QGCPlugin(parent)
-{
-}
+{}

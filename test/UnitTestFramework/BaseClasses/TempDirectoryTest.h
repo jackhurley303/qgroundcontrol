@@ -1,9 +1,9 @@
 #pragma once
 
+#include <memory>
+
 #include <QtCore/QFile>
 #include <QtCore/QTemporaryDir>
-
-#include <memory>
 
 #include "UnitTest.h"
 
@@ -32,28 +32,19 @@ class TempDirectoryTest : public UnitTest
     Q_DISABLE_COPY_MOVE(TempDirectoryTest)
 
 public:
-    explicit TempDirectoryTest(QObject* parent = nullptr) : UnitTest(parent)
-    {
-    }
+    explicit TempDirectoryTest(QObject* parent = nullptr)
+        : UnitTest(parent)
+    {}
 
     /// Returns the path to the temporary directory
-    QString tempDirPath() const
-    {
-        return _tempDir ? _tempDir->path() : QString();
-    }
+    QString tempDirPath() const { return _tempDir ? _tempDir->path() : QString(); }
 
     /// Returns a path within the temporary directory
     /// @param relativePath Path relative to temp directory (e.g., "subdir/file.txt")
-    QString tempPath(const QString& relativePath) const
-    {
-        return _tempDir ? _tempDir->filePath(relativePath) : QString();
-    }
+    QString tempPath(const QString& relativePath) const { return _tempDir ? _tempDir->filePath(relativePath) : QString(); }
 
     /// Returns the QTemporaryDir instance
-    QTemporaryDir* tempDir() const
-    {
-        return _tempDir.get();
-    }
+    QTemporaryDir* tempDir() const { return _tempDir.get(); }
 
     /// Creates a subdirectory within the temp directory
     /// @param subdir Subdirectory name
@@ -74,8 +65,7 @@ public:
     /// @param targetPath Existing target path
     /// @param linkPath Symlink path to create
     /// @param skipReason Optional skip reason
-    void createSymlinkOrSkip(const QString& targetPath, const QString& linkPath,
-                             const QString& skipReason = QStringLiteral("Symlinks are not supported in this environment"))
+    void createSymlinkOrSkip(const QString& targetPath, const QString& linkPath, const QString& skipReason = QStringLiteral("Symlinks are not supported in this environment"))
     {
         (void) QFile::remove(linkPath);
         if (!QFile::link(targetPath, linkPath)) {
@@ -100,10 +90,7 @@ public:
     }
 
     /// Creates a file with string content
-    bool createFile(const QString& relativePath, const QString& content)
-    {
-        return createFile(relativePath, content.toUtf8());
-    }
+    bool createFile(const QString& relativePath, const QString& content) { return createFile(relativePath, content.toUtf8()); }
 
     /// Copies a Qt resource to the temp directory, returns filesystem path.
     /// @param resourcePath Path starting with ":/" (e.g., ":/unittest/data.json")
@@ -118,9 +105,7 @@ public:
         if (!res.open(QIODevice::ReadOnly)) {
             return {};
         }
-        const QString name = destName.isEmpty()
-                                 ? resourcePath.mid(resourcePath.lastIndexOf('/') + 1)
-                                 : destName;
+        const QString name = destName.isEmpty() ? resourcePath.mid(resourcePath.lastIndexOf('/') + 1) : destName;
         const QString dest = tempPath(name);
         QFile out(dest);
         if (!out.open(QIODevice::WriteOnly)) {

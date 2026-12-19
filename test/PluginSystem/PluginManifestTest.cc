@@ -51,7 +51,7 @@ HostInfo hostRunningQt(const QString& qtVersion)
     return host;
 }
 
-} // namespace
+}  // namespace
 
 void PluginManifestTest::_malformedJson_test()
 {
@@ -256,7 +256,7 @@ void PluginManifestTest::_qmlTierApiVersionOptionalAndUnchecked_test()
 
     HostInfo host;
     host.version = QVersionNumber::fromString(QStringLiteral("5.0"));
-    host.apiVersion = QGCPluginApiVersion + 1; // deliberately mismatched
+    host.apiVersion = QGCPluginApiVersion + 1;  // deliberately mismatched
     host.buildId = QStringLiteral("abc1234");
 
     QString reason;
@@ -310,7 +310,7 @@ void PluginManifestTest::_qmlApiVersionUndeclaredUnchecked_test()
     HostInfo host;
     host.version = QVersionNumber::fromString(QStringLiteral("5.0"));
     host.apiVersion = QGCPluginApiVersion;
-    host.qmlApiVersion = QGCPluginQmlApiLevel + 5; // deliberately different; must not matter
+    host.qmlApiVersion = QGCPluginQmlApiLevel + 5;  // deliberately different; must not matter
     host.buildId = QStringLiteral("abc1234");
 
     QString reason;
@@ -501,11 +501,12 @@ void PluginManifestTest::_qtVersionRule_test()
     if (!compatible) {
         const QVersionNumber plugin = QVersionNumber::fromString(pluginQt);
         const QVersionNumber host = QVersionNumber::fromString(hostQt);
-        QCOMPARE(reason, QStringLiteral("built with Qt %1.%2; this QGroundControl runs Qt %3.%4")
-                             .arg(plugin.majorVersion())
-                             .arg(plugin.minorVersion())
-                             .arg(host.majorVersion())
-                             .arg(host.minorVersion()));
+        QCOMPARE(reason,
+                 QStringLiteral("built with Qt %1.%2; this QGroundControl runs Qt %3.%4")
+                     .arg(plugin.majorVersion())
+                     .arg(plugin.minorVersion())
+                     .arg(host.majorVersion())
+                     .arg(host.minorVersion()));
     }
 }
 

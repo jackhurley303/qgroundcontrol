@@ -317,7 +317,8 @@ private:
     bool _ftpParamsLoaded = false;        ///< true: autopilot params came from param.pck
     QSet<int> _heartbeatComponentIds;     ///< Non-autopilot components heard via HEARTBEAT
 
-    static QMap<quint32, QString> _replayParamFileRegistry;  ///< sysId -> path, populated before tlog replay starts
+    /// sysId -> path, populated before tlog replay starts
+    static QMap<quint32, QString> _replayParamFileRegistry;
 
     /// Cached initial raw values from the params file, used by resetParamToReplayInitial().
     /// Key: (componentId, paramName). Populated in _loadReplayParamsFromFile().

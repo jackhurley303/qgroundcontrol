@@ -8,12 +8,13 @@
  ****************************************************************************/
 
 #include "PluginRecordStore.h"
+
+#include <QtCore/QSettings>
+
 #include "Fact.h"
 #include "PluginSettings.h"
 #include "QGCLoggingCategory.h"
 #include "SettingsManager.h"
-
-#include <QtCore/QSettings>
 
 QGC_LOGGING_CATEGORY(PluginRecordStoreLog, "PluginSystem.PluginRecordStore");
 
@@ -35,7 +36,7 @@ PluginSettings* recordStoreSettings()
     return SettingsManager::instance()->pluginSettings();
 }
 
-} // namespace
+}  // namespace
 
 PluginLoadInfo* PluginRecordStore::find(const QString& pluginId)
 {

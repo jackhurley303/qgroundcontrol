@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for verify_plugin_out_of_tree.py — the SDK's out-of-tree plugin gate.
 
 The gate this tool replaces was bash, and every trap it earned the hard way is a test case

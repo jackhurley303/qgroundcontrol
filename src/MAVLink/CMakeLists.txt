@@ -124,9 +124,9 @@ target_sources(
 # Export as CACHE INTERNAL so SDK-tier plugins (e.g. plugins/qdrive/CMakeLists.txt)
 # can consume these paths directly.  mavlink_BINARY_DIR is only in scope here
 # (CPMAddPackage PARENT_SCOPE doesn't reach the root directory).
+# cmake-lint: disable=C0103
 set(QGC_MAVLINK_INCLUDE_DIRS
-    ${mavlink_BINARY_DIR}/include/mavlink
-    ${mavlink_BINARY_DIR}/include/mavlink/${QGC_MAVLINK_DIALECT}
+    ${mavlink_BINARY_DIR}/include/mavlink ${mavlink_BINARY_DIR}/include/mavlink/${QGC_MAVLINK_DIALECT}
     CACHE INTERNAL "MAVLink generated-header include directories"
 )
 

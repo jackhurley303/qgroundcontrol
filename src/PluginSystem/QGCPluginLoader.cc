@@ -8,10 +8,6 @@
  ****************************************************************************/
 
 #include "QGCPluginLoader.h"
-#include "QGCPlugin.h"
-#include "QGCPluginInterface.h"
-#include "QGCLoggingCategory.h"
-#include "qgc_version.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
@@ -22,6 +18,11 @@
 #include <QtCore/QLibrary>
 #include <QtCore/QPluginLoader>
 #include <QtCore/QStandardPaths>
+
+#include "QGCLoggingCategory.h"
+#include "QGCPlugin.h"
+#include "QGCPluginInterface.h"
+#include "qgc_version.h"
 
 QGC_LOGGING_CATEGORY(QGCPluginLoaderLog, "PluginSystem.QGCPluginLoader")
 
@@ -123,8 +124,7 @@ QString noBinaryMessage(PluginManifest::Tier tier)
     const QString key = platformBinarySubdir();
     const QString tierName = PluginManifest::tierToString(tier);
 #if defined(Q_OS_MACOS)
-    return QStringLiteral("no %1 binary found under bin/%2 or bin/%3-*")
-        .arg(tierName, key, key.section(QLatin1Char('-'), 0, 0));
+    return QStringLiteral("no %1 binary found under bin/%2 or bin/%3-*").arg(tierName, key, key.section(QLatin1Char('-'), 0, 0));
 #else
     return QStringLiteral("no %1 binary found under bin/%2").arg(tierName, key);
 #endif
@@ -140,8 +140,7 @@ bool validateHostCompatibility(PluginLoadInfo& info)
 {
     const HostInfo host = QGCPluginLoader::hostInfo();
     if (host.version.isNull()) {
-        qCDebug(QGCPluginLoaderLog) << "Host version unknown in" << QGC_APP_VERSION_STR << "- not checking"
-                                    << info.manifest.id << "hostVersion range";
+        qCDebug(QGCPluginLoaderLog) << "Host version unknown in" << QGC_APP_VERSION_STR << "- not checking" << info.manifest.id << "hostVersion range";
     }
     QString reason;
     if (!info.manifest.validateForHost(host, &reason)) {
@@ -184,17 +183,14 @@ void markDiscovered(PluginLoadInfo& info)
 {
     info.state = PluginState::Discovered;
     if (info.packageDir.isEmpty()) {
-        qCDebug(QGCPluginLoaderLog) << "Validated" << info.manifest.name
-                                    << "(" << PluginManifest::tierToString(info.manifest.tier)
-                                    << ", build" << info.manifest.hostBuildId << ") before load";
+        qCDebug(QGCPluginLoaderLog) << "Validated" << info.manifest.name << "(" << PluginManifest::tierToString(info.manifest.tier) << ", build" << info.manifest.hostBuildId
+                                    << ") before load";
     } else {
-        qCDebug(QGCPluginLoaderLog) << "Validated package" << info.manifest.name
-                                    << "(" << PluginManifest::tierToString(info.manifest.tier)
-                                    << ") at" << info.packageDir;
+        qCDebug(QGCPluginLoaderLog) << "Validated package" << info.manifest.name << "(" << PluginManifest::tierToString(info.manifest.tier) << ") at" << info.packageDir;
     }
 }
 
-} // namespace
+}  // namespace
 
 QList<PluginLoadInfo> QGCPluginLoader::inspectDirectories(const QStringList& pluginDirs)
 {
@@ -339,9 +335,8 @@ PluginLoadInfo QGCPluginLoader::inspectPackage(const QString& packageDir)
         if (binaries.size() != 1) {
             info.state = PluginState::Failed;
             info.errorString = binaries.isEmpty()
-                                   ? noBinaryMessage(info.manifest.tier)
-                                   : QStringLiteral("multiple candidate binaries found (%1); expected exactly one")
-                                         .arg(binaries.join(QStringLiteral(", ")));
+                ? noBinaryMessage(info.manifest.tier)
+                : QStringLiteral("multiple candidate binaries found (%1); expected exactly one").arg(binaries.join(QStringLiteral(", ")));
             return info;
         }
         info.filePath = binaries.first();
@@ -366,8 +361,7 @@ PluginLoadInfo QGCPluginLoader::inspectPackage(const QString& packageDir)
         return info;
     }
 
-    if (info.manifest.tier == PluginManifest::Tier::Qml
-        && (info.contributions.providesReplayExtension || info.contributions.controlsTelemetryLogging)) {
+    if (info.manifest.tier == PluginManifest::Tier::Qml && (info.contributions.providesReplayExtension || info.contributions.controlsTelemetryLogging)) {
         info.state = PluginState::Failed;
         info.errorString = QStringLiteral("qml-tier package cannot declare 'replay' or 'telemetryLogging' (no binary to implement them)");
         return info;
@@ -471,7 +465,7 @@ QStringList QGCPluginLoader::defaultPluginPaths()
     // On macOS, look inside the app bundle
     if (appDirPath.contains(".app/")) {
         QDir appDir(appDirPath);
-        appDir.cdUp(); // Go from MacOS to Contents
+        appDir.cdUp();  // Go from MacOS to Contents
         paths << appDir.absolutePath() + "/PlugIns";
     }
     paths << appDirPath + "/plugins";
@@ -479,7 +473,7 @@ QStringList QGCPluginLoader::defaultPluginPaths()
     paths << appDirPath + "/plugins";
 #else
     paths << appDirPath + "/plugins";
-    paths << appDirPath + "/../lib/qgroundcontrol/plugins"; // Linux: /usr/lib/qgroundcontrol/plugins
+    paths << appDirPath + "/../lib/qgroundcontrol/plugins";  // Linux: /usr/lib/qgroundcontrol/plugins
 #endif
 
     // User data directory

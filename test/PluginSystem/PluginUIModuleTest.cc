@@ -24,12 +24,8 @@ constexpr const char* kRosterPath = ":/qml/QGroundControl/PluginUI/qmldir";
 /// component root and is covered by _cppSingletonIsSharedWithHost_test instead.
 /// A type published there but never registered fails here.
 const QStringList kCppTypes = {
-    QStringLiteral("QGCPalette"),
-    QStringLiteral("PlanMasterController"),
-    QStringLiteral("GeoMapItem"),
-    QStringLiteral("GeoMapCamera"),
-    QStringLiteral("GeoScene"),
-    QStringLiteral("SurfacePatchModel"),
+    QStringLiteral("QGCPalette"), QStringLiteral("PlanMasterController"), QStringLiteral("GeoMapItem"), QStringLiteral("GeoMapCamera"),
+    QStringLiteral("GeoScene"),   QStringLiteral("SurfacePatchModel"),
 };
 
 struct RosterEntry
@@ -61,9 +57,8 @@ QList<RosterEntry> readRoster(QString* errorOut)
             tokens.removeFirst();
         }
         static const QStringList directives = {
-            QStringLiteral("module"),   QStringLiteral("depends"), QStringLiteral("import"),
-            QStringLiteral("typeinfo"), QStringLiteral("prefer"),  QStringLiteral("internal"),
-            QStringLiteral("optional"),
+            QStringLiteral("module"), QStringLiteral("depends"),  QStringLiteral("import"),   QStringLiteral("typeinfo"),
+            QStringLiteral("prefer"), QStringLiteral("internal"), QStringLiteral("optional"),
         };
         if (!singleton && directives.contains(tokens.first())) {
             continue;
@@ -111,8 +106,7 @@ void PluginUIModuleTest::init()
     ignoreLogMessage("qt.qpa.fonts", QtWarningMsg, QRegularExpression(QStringLiteral("font family aliases")));
     // The offscreen platform on Windows uses the FreeType font database, which warns once
     // when the Qt install has no lib/fonts directory.
-    ignoreLogMessage("default", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("QFontDatabase: Cannot find font directory")));
+    ignoreLogMessage("default", QtWarningMsg, QRegularExpression(QStringLiteral("QFontDatabase: Cannot find font directory")));
 }
 
 QObject* PluginUIModuleTest::_create(const QByteArray& qml)
@@ -147,10 +141,8 @@ void PluginUIModuleTest::_compositeTypeIsSharedWithHost_test()
     )"));
     QVERIFY2(root, qPrintable(_lastError));
 
-    QVERIFY2(root->property("hostIsPublished").toBool(),
-             "a host QGCLabel is not an instance of the published QGCLabel — the module forked the type");
-    QVERIFY2(root->property("publishedIsHost").toBool(),
-             "a published QGCLabel is not an instance of the host QGCLabel — the module forked the type");
+    QVERIFY2(root->property("hostIsPublished").toBool(), "a host QGCLabel is not an instance of the published QGCLabel — the module forked the type");
+    QVERIFY2(root->property("publishedIsHost").toBool(), "a published QGCLabel is not an instance of the host QGCLabel — the module forked the type");
 }
 
 void PluginUIModuleTest::_singletonIsSharedWithHost_test()
@@ -168,8 +160,7 @@ void PluginUIModuleTest::_singletonIsSharedWithHost_test()
     )"));
     QVERIFY2(root, qPrintable(_lastError));
 
-    QVERIFY2(root->property("sameInstance").toBool(),
-             "QGroundControl.PluginUI.ScreenTools is a second singleton instance, not the host's");
+    QVERIFY2(root->property("sameInstance").toBool(), "QGroundControl.PluginUI.ScreenTools is a second singleton instance, not the host's");
 }
 
 void PluginUIModuleTest::_cppSingletonIsSharedWithHost_test()
@@ -189,8 +180,7 @@ void PluginUIModuleTest::_cppSingletonIsSharedWithHost_test()
     )"));
     QVERIFY2(root, qPrintable(_lastError));
 
-    QVERIFY2(root->property("sameInstance").toBool(),
-             "QGroundControl.PluginUI.QGCFileDialogController is a second instance, not the host's");
+    QVERIFY2(root->property("sameInstance").toBool(), "QGroundControl.PluginUI.QGCFileDialogController is a second instance, not the host's");
 }
 
 void PluginUIModuleTest::_facadeMembersResolve_test()
@@ -277,20 +267,20 @@ void PluginUIModuleTest::_facadeShowMessageDialogForwardsToHostGlobal_test()
     )"));
     QVERIFY2(root, qPrintable(_lastError));
 
-    QVERIFY2(root->property("requested").toBool(),
-             "QGroundControl.PluginUI's showMessageDialog did not reach the host singleton's signal");
+    QVERIFY2(root->property("requested").toBool(), "QGroundControl.PluginUI's showMessageDialog did not reach the host singleton's signal");
 }
 
 void PluginUIModuleTest::_cppTypesResolve_test()
 {
     for (const QString& name : kCppTypes) {
         QQmlComponent component(_engine);
-        component.setData(QStringLiteral("import QtQuick\n"
-                                         "import QGroundControl.PluginUI\n"
-                                         "%1 { }\n")
-                              .arg(name)
-                              .toUtf8(),
-                          QUrl());
+        component.setData(
+            QStringLiteral("import QtQuick\n"
+                           "import QGroundControl.PluginUI\n"
+                           "%1 { }\n")
+                .arg(name)
+                .toUtf8(),
+            QUrl());
         QVERIFY2(component.isReady(), qPrintable(QStringLiteral("%1: %2").arg(name, component.errorString())));
     }
 }
@@ -304,11 +294,9 @@ void PluginUIModuleTest::_everyRosterTypeResolves_test()
     // A mistyped relative path resolves to nothing and otherwise only surfaces when
     // someone else's plugin loads the panel that uses it.
     for (const RosterEntry& entry : roster) {
-        const QString qml =
-            entry.singleton
-                ? QStringLiteral("import QtQuick\nimport QGroundControl.PluginUI\nQtObject { property var t: %1 }\n")
-                      .arg(entry.name)
-                : QStringLiteral("import QtQuick\nimport QGroundControl.PluginUI\n%1 { }\n").arg(entry.name);
+        const QString qml = entry.singleton
+            ? QStringLiteral("import QtQuick\nimport QGroundControl.PluginUI\nQtObject { property var t: %1 }\n").arg(entry.name)
+            : QStringLiteral("import QtQuick\nimport QGroundControl.PluginUI\n%1 { }\n").arg(entry.name);
 
         QQmlComponent component(_engine);
         component.setData(qml.toUtf8(), QUrl());

@@ -10,15 +10,18 @@
 # where it would load (Active, default-enabled) in ordinary app runs.
 # ============================================================================
 
-qgc_add_plugin(TestPluginFixture
-    TIER SDK
+qgc_add_plugin(
+    TestPluginFixture
+    TIER
+    SDK
     NO_DEPLOY
-    MANIFEST qgcplugin.json.in
+    MANIFEST
+    qgcplugin.json.in
     SOURCES
-        TestPluginFixture.h
-        TestPluginFixture.cc
+    TestPluginFixture.h
+    TestPluginFixture.cc
     QRC_FILES
-        TestPluginFixture.qrc
+    TestPluginFixture.qrc
 )
 
 # A second build of the identical plugin sources/manifest — same id and version,
@@ -26,13 +29,16 @@ qgc_add_plugin(TestPluginFixture
 # PluginLoaderGateTest's proof that the marker reflects the mapped image, not the
 # file (plugin-enable-disable-correctness U1): two separate builds of "the same
 # plugin" must report two different markers.
-qgc_add_plugin(TestPluginFixtureV2
-    TIER SDK
+qgc_add_plugin(
+    TestPluginFixtureV2
+    TIER
+    SDK
     NO_DEPLOY
-    MANIFEST qgcplugin.json.in
+    MANIFEST
+    qgcplugin.json.in
     SOURCES
-        TestPluginFixture.h
-        TestPluginFixture.cc
+    TestPluginFixture.h
+    TestPluginFixture.cc
     QRC_FILES
-        TestPluginFixture.qrc
+    TestPluginFixture.qrc
 )

@@ -39,6 +39,7 @@ plugins\example\build.bat
 ```
 
 The script automatically:
+
 - Forces a rebuild by touching source files
 - Builds only the plugin target
 - Copies the plugin to the correct user directory
@@ -50,11 +51,13 @@ A QGC build compiles the plugin but does not install it, so QGC does not load it
 copy it into your plugins folder. QGC then asks you to approve it before it runs.
 
 The build script copies it to:
+
 - **macOS**: `~/Library/Application Support/QGroundControl/QGroundControl Daily/plugins/`
 - **Linux**: `~/.local/share/QGroundControl/QGroundControl Daily/plugins/`
-- **Windows**: `%LOCALAPPDATA%\QGroundControl\QGroundControl Daily\plugins\`
+- **Windows**: `%APPDATA%\QGroundControl\QGroundControl Daily\plugins\`
 
 Or manually copy from:
+
 - `build/Debug/plugin-modules/libExamplePlugin.dylib` (macOS)
 - `build/Debug/plugin-modules/libExamplePlugin.so` (Linux)
 - `build\Debug\plugin-modules\ExamplePlugin.dll` (Windows)
@@ -83,15 +86,17 @@ This plugin demonstrates the custom toolbar capability for plugins. Plugins can 
 ### Custom Toolbar Requirements
 
 Your custom toolbar QML must:
+
 1. Have a `property string toolTitle` to receive the tool name from MainWindow
 2. Have a `signal exitRequested()` that will be called when the user wants to exit
 
 Example toolbar structure:
+
 ```qml
 Rectangle {
     property string toolTitle: ""
     signal exitRequested()
-    
+
     // Your custom toolbar UI here
     // Call exitRequested() when user clicks back/exit button
 }

@@ -16,7 +16,9 @@ UT_REGISTER_TEST(ToolDrawerEscapeUITest, TestLabel::Integration)
 void ToolDrawerEscapeUITest::_testBrokenToolbarSourceLeavesExitPath()
 {
     startUI();
-    if (QTest::currentTestFailed()) return;
+    if (QTest::currentTestFailed()) {
+        return;
+    }
 
     QVERIFY2(findVisibleItem(_rootItem, QStringLiteral("toolbar_qgcLogo")), "Q logo button not found before opening drawer");
 
@@ -27,11 +29,8 @@ void ToolDrawerEscapeUITest::_testBrokenToolbarSourceLeavesExitPath()
     expectLogMessage("default", QtWarningMsg, QRegularExpression("ToolDrawerEscapeUITest_DoesNotExist\\.qml"));
 
     bool invoked = QMetaObject::invokeMethod(
-        _window, "showTool",
-        Q_ARG(QVariant, QStringLiteral("Broken Toolbar Test")),
-        Q_ARG(QVariant, QStringLiteral("qrc:/qml/QGroundControl/AnalyzeView/AnalyzeView.qml")),
-        Q_ARG(QVariant, QString()),
-        Q_ARG(QVariant, QStringLiteral("qrc:/qml/ToolDrawerEscapeUITest_DoesNotExist.qml")));
+        _window, "showTool", Q_ARG(QVariant, QStringLiteral("Broken Toolbar Test")), Q_ARG(QVariant, QStringLiteral("qrc:/qml/QGroundControl/AnalyzeView/AnalyzeView.qml")),
+        Q_ARG(QVariant, QString()), Q_ARG(QVariant, QStringLiteral("qrc:/qml/ToolDrawerEscapeUITest_DoesNotExist.qml")));
     QVERIFY2(invoked, "Failed to invoke showTool() on the MainWindow root object");
 
     QVERIFY2(findVisibleItem(_rootItem, QStringLiteral("mainView_toolDrawer")), "Tool drawer did not open");
@@ -42,7 +41,7 @@ void ToolDrawerEscapeUITest::_testBrokenToolbarSourceLeavesExitPath()
 
     // The default toolbar's QGC-logo button must reappear once the custom toolbar
     // fails to load — this is the fix under test.
-    QQuickItem *qgcLogo = findVisibleItem(_rootItem, QStringLiteral("toolbar_qgcLogo"));
+    QQuickItem* qgcLogo = findVisibleItem(_rootItem, QStringLiteral("toolbar_qgcLogo"));
     QVERIFY2(qgcLogo, "QGC-logo exit button did not reappear after custom toolbar failed to load");
 
     // Clicking the logo opens the view-select dropdown; select Fly to close the drawer.

@@ -9,9 +9,9 @@
 
 #pragma once
 
-#include <QtQmlIntegration/QtQmlIntegration>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QMap>
+#include <QtQmlIntegration/QtQmlIntegration>
 
 #include "SettingsGroup.h"
 

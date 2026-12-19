@@ -8,10 +8,6 @@
  ****************************************************************************/
 
 #include "PluginInstaller.h"
-#include "PluginManifest.h"
-#include "QGCCompression.h"
-#include "QGCLoggingCategory.h"
-#include "QGCPluginLoader.h"
 
 #include <QtCore/QDir>
 #include <QtCore/QDirIterator>
@@ -19,6 +15,11 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonParseError>
+
+#include "PluginManifest.h"
+#include "QGCCompression.h"
+#include "QGCLoggingCategory.h"
+#include "QGCPluginLoader.h"
 
 #if defined(Q_OS_MACOS)
 #include <sys/xattr.h>
@@ -103,14 +104,12 @@ bool findBundledRuntimeEntry(const QStringList& entryNames, QString* offendingNa
             // trivially re-cased entry (e.g. "qtcore.framework") must not slip past it.
             // A shared library name per platform: .dylib, .dll, or .so with an optional version
             // suffix (libQt6Core.so.6).
-            const bool isSharedLibrary = part.endsWith(QStringLiteral(".dylib"), Qt::CaseInsensitive)
-                || part.endsWith(QStringLiteral(".dll"), Qt::CaseInsensitive)
-                || part.endsWith(QStringLiteral(".so"), Qt::CaseInsensitive)
-                || part.contains(QStringLiteral(".so."), Qt::CaseInsensitive);
+            const bool isSharedLibrary = part.endsWith(QStringLiteral(".dylib"), Qt::CaseInsensitive) || part.endsWith(QStringLiteral(".dll"), Qt::CaseInsensitive) ||
+                part.endsWith(QStringLiteral(".so"), Qt::CaseInsensitive) || part.contains(QStringLiteral(".so."), Qt::CaseInsensitive);
             const QString baseName = part.startsWith(QStringLiteral("lib"), Qt::CaseInsensitive) ? part.mid(3) : part;
             const bool isPluginApiLibrary = baseName.startsWith(QStringLiteral("QGCPluginAPI"), Qt::CaseInsensitive) && isSharedLibrary;
-            const bool isQtRuntime = baseName.startsWith(QStringLiteral("Qt"), Qt::CaseInsensitive)
-                && (part.endsWith(QStringLiteral(".framework"), Qt::CaseInsensitive) || isSharedLibrary);
+            const bool isQtRuntime =
+                baseName.startsWith(QStringLiteral("Qt"), Qt::CaseInsensitive) && (part.endsWith(QStringLiteral(".framework"), Qt::CaseInsensitive) || isSharedLibrary);
             if (isPluginApiLibrary || isQtRuntime) {
                 if (offendingNameOut) {
                     *offendingNameOut = entryName;
@@ -149,8 +148,7 @@ bool findMissingEntry(const QStringList& entryNames, const QString& destDir, QSt
 // of "..", "." and the staging directories below.
 bool isSafePackageId(const QString& pluginId)
 {
-    return !pluginId.isEmpty() && !pluginId.startsWith(QLatin1Char('.')) && !pluginId.contains(QLatin1Char('/')) &&
-           !pluginId.contains(QLatin1Char('\\'));
+    return !pluginId.isEmpty() && !pluginId.startsWith(QLatin1Char('.')) && !pluginId.contains(QLatin1Char('/')) && !pluginId.contains(QLatin1Char('\\'));
 }
 
 // Every archive check installFromFile() and stageUpdate() share, run before anything is
@@ -174,8 +172,7 @@ PluginManifest readPackageManifest(const QString& zipPath, QStringList* entryNam
     // Magic bytes rather than detectFormatFromFile(), which consults QMimeDatabase first
     // and can only answer ambiguously for a container whose entries are stored uncompressed.
     QFile archiveFile(zipPath);
-    if (!archiveFile.open(QIODevice::ReadOnly) ||
-        QGCCompression::detectFormatFromData(archiveFile.read(kMagicBytesToRead)) != QGCCompression::Format::ZIP) {
+    if (!archiveFile.open(QIODevice::ReadOnly) || QGCCompression::detectFormatFromData(archiveFile.read(kMagicBytesToRead)) != QGCCompression::Format::ZIP) {
         *errorOut = QStringLiteral("'%1' is not a zip archive").arg(zipPath);
         qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << *errorOut;
         return PluginManifest();
@@ -205,23 +202,19 @@ PluginManifest readPackageManifest(const QString& zipPath, QStringList* entryNam
     // qgcplugin.json entries would mean validating one manifest and installing another.
     const qsizetype manifestCount = entryNames.count(QLatin1String(kManifestFileName));
     if (manifestCount == 0) {
-        *errorOut =
-            QStringLiteral("archive does not contain %1 at its root").arg(QString::fromLatin1(kManifestFileName));
+        *errorOut = QStringLiteral("archive does not contain %1 at its root").arg(QString::fromLatin1(kManifestFileName));
         qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << *errorOut;
         return PluginManifest();
     }
     if (manifestCount > 1) {
-        *errorOut = QStringLiteral("archive contains %1 copies of %2")
-                        .arg(manifestCount)
-                        .arg(QString::fromLatin1(kManifestFileName));
+        *errorOut = QStringLiteral("archive contains %1 copies of %2").arg(manifestCount).arg(QString::fromLatin1(kManifestFileName));
         qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << *errorOut;
         return PluginManifest();
     }
 
     // Reads qgcplugin.json's bytes straight out of the archive without extracting
     // anything else, so a malformed manifest is rejected before any file is written.
-    const QByteArray manifestBytes =
-        QGCCompression::extractFileData(zipPath, QString::fromLatin1(kManifestFileName), QGCCompression::Format::ZIP);
+    const QByteArray manifestBytes = QGCCompression::extractFileData(zipPath, QString::fromLatin1(kManifestFileName), QGCCompression::Format::ZIP);
     if (manifestBytes.isEmpty()) {
         *errorOut = QStringLiteral("could not read %1 from archive").arg(QString::fromLatin1(kManifestFileName));
         qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << *errorOut;
@@ -231,8 +224,7 @@ PluginManifest readPackageManifest(const QString& zipPath, QStringList* entryNam
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(manifestBytes, &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        *errorOut =
-            QStringLiteral("malformed %1: %2").arg(QString::fromLatin1(kManifestFileName), parseError.errorString());
+        *errorOut = QStringLiteral("malformed %1: %2").arg(QString::fromLatin1(kManifestFileName), parseError.errorString());
         qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << *errorOut;
         return PluginManifest();
     }
@@ -255,8 +247,7 @@ PluginManifest readPackageManifest(const QString& zipPath, QStringList* entryNam
     }
 
     if (manifest.tier == PluginManifest::Tier::HostPinned) {
-        *errorOut = QStringLiteral(
-            "tier internal cannot be packaged (dev-loop only); use tier sdk for a distributable binary plugin");
+        *errorOut = QStringLiteral("tier internal cannot be packaged (dev-loop only); use tier sdk for a distributable binary plugin");
         qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << *errorOut;
         return PluginManifest();
     }
@@ -331,8 +322,7 @@ QString previousPackageDir(const QString& pluginsDir, const QString& pluginId)
 // whole or not at all, so when this fails the old package is complete at one of the two paths:
 // at installedDir, or at previousDir if putting it back failed too. A delete in place could stop
 // partway, for example at a loaded DLL on Windows. newDirName names newDir in the error.
-bool movePackageIntoPlace(const QString& newDir, const QString& installedDir, const QString& previousDir,
-                          const QString& newDirName, QString* errorOut)
+bool movePackageIntoPlace(const QString& newDir, const QString& installedDir, const QString& previousDir, const QString& newDirName, QString* errorOut)
 {
     const bool replacing = QFileInfo::exists(installedDir);
     if (replacing) {
@@ -355,8 +345,7 @@ bool movePackageIntoPlace(const QString& newDir, const QString& installedDir, co
     if (!QDir().rename(newDir, installedDir)) {
         if (replacing && !QDir().rename(previousDir, installedDir)) {
             // finishInterruptedUpdates() retries the restore at the next start.
-            *errorOut = QStringLiteral("could not move %1 into place, and the previous version is at '%2'")
-                            .arg(newDirName, previousDir);
+            *errorOut = QStringLiteral("could not move %1 into place, and the previous version is at '%2'").arg(newDirName, previousDir);
             return false;
         }
         *errorOut = QStringLiteral("could not move %1 into place").arg(newDirName);
@@ -424,8 +413,7 @@ PluginInstallResult applyPendingUpdate(const QString& pluginsDir, const QString&
     // on Windows. The staged copy is still good, so it stays for the next start to try again.
     const auto failKeepingUpdate = [&](const QString& error) {
         result.errorString = error;
-        qCWarning(PluginInstallerLog) << "Update of" << pluginId << "not applied -" << error
-                                      << "- the staged update is kept for the next start";
+        qCWarning(PluginInstallerLog) << "Update of" << pluginId << "not applied -" << error << "- the staged update is kept for the next start";
         return result;
     };
 
@@ -438,8 +426,7 @@ PluginInstallResult applyPendingUpdate(const QString& pluginsDir, const QString&
     // tries again at the next one.
     if (!QFileInfo::exists(installedDir)) {
         if (QFileInfo::exists(previousDir)) {
-            return failKeepingUpdate(
-                QStringLiteral("the previous version could not be restored from '%1'").arg(previousDir));
+            return failKeepingUpdate(QStringLiteral("the previous version could not be restored from '%1'").arg(previousDir));
         }
         return fail(QStringLiteral("'%1' is not installed, so there is nothing to update").arg(pluginId));
     }
@@ -512,14 +499,12 @@ PluginInstallResult PluginInstaller::installFromFile(const QString& zipPath)
     // Extract beside the installed copy and swap only a complete package in, so a failed
     // reinstall leaves the old copy as it was.
     const QString destDir = QDir(pluginsDir).filePath(manifest.id);
-    const QString incomingDir =
-        QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kIncomingDirName), manifest.id));
+    const QString incomingDir = QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kIncomingDirName), manifest.id));
     if (!extractPackage(zipPath, entryNames, incomingDir, &result.errorString)) {
         return result;
     }
 
-    if (!movePackageIntoPlace(incomingDir, destDir, previousPackageDir(pluginsDir, manifest.id),
-                              QStringLiteral("the new package"), &result.errorString)) {
+    if (!movePackageIntoPlace(incomingDir, destDir, previousPackageDir(pluginsDir, manifest.id), QStringLiteral("the new package"), &result.errorString)) {
         qCWarning(PluginInstallerLog) << "Install of" << manifest.id << "failed -" << result.errorString;
         removeDirectory(incomingDir);
         return result;
@@ -622,8 +607,7 @@ PluginInstallResult PluginInstaller::removePackage(const QString& packageDir)
     // The path comes from a discovered record, so check it names one package and nothing
     // more: not the plugins directory, its parent, or a staging directory.
     const QFileInfo packageInfo(packageDir);
-    if (packageDir.isEmpty() || (packageInfo.dir().absolutePath() != QDir(pluginsDir).absolutePath()) ||
-        !isSafePackageId(packageInfo.fileName())) {
+    if (packageDir.isEmpty() || (packageInfo.dir().absolutePath() != QDir(pluginsDir).absolutePath()) || !isSafePackageId(packageInfo.fileName())) {
         result.errorString = QStringLiteral("'%1' is not a package in the user plugins directory").arg(packageDir);
         qCWarning(PluginInstallerLog) << result.errorString;
         return result;
@@ -675,7 +659,7 @@ bool stripQuarantineFromFile(const QString& filePath)
 {
     const QByteArray path = filePath.toUtf8();
     if (getxattr(path.constData(), kQuarantineAttrName, nullptr, 0, 0, 0) < 0) {
-        return true; // not quarantined
+        return true;  // not quarantined
     }
     if (removexattr(path.constData(), kQuarantineAttrName, 0) != 0) {
         qCWarning(PluginInstallerLog) << "Could not strip quarantine from" << filePath;
@@ -684,7 +668,7 @@ bool stripQuarantineFromFile(const QString& filePath)
     return true;
 }
 
-} // namespace
+}  // namespace
 
 bool PluginInstaller::stripQuarantine(const QString& path)
 {

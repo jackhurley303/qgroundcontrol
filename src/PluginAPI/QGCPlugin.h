@@ -46,7 +46,7 @@ class QGCPLUGINAPI_EXPORT QGCPlugin : public QObject
     Q_OBJECT
 
 public:
-    explicit QGCPlugin(QObject *parent = nullptr);
+    explicit QGCPlugin(QObject* parent = nullptr);
     ~QGCPlugin() override;
 
     /// Initialize the plugin

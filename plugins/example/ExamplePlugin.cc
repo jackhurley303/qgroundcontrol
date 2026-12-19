@@ -10,7 +10,8 @@
 Q_LOGGING_CATEGORY(ExamplePluginLog, "PluginSystem.ExamplePlugin", QtWarningMsg)
 
 // Initialize plugin resources
-void initializePluginResources() {
+void initializePluginResources()
+{
     Q_INIT_RESOURCE(ExamplePlugin);
 }
 
@@ -63,8 +64,7 @@ void ExampleRuntimePlugin::init(QGCHostServices* host)
     // Shape 2: a separate object owns the connection. It is outside this plugin's
     // QObject tree, so destroying the plugin does not destroy it; cleanup() must.
     _savePathWatcher = std::make_unique<QObject>();
-    connect(_appService, &QGCAppService::savePathsChanged, _savePathWatcher.get(),
-            []() { qCDebug(ExamplePluginLog) << "Save-path watcher notified"; });
+    connect(_appService, &QGCAppService::savePathsChanged, _savePathWatcher.get(), []() { qCDebug(ExamplePluginLog) << "Save-path watcher notified"; });
 }
 
 void ExampleRuntimePlugin::cleanup()
@@ -91,6 +91,5 @@ void ExampleRuntimePlugin::_logSavePaths(const char* reason) const
     if (!_appService) {
         return;
     }
-    qCDebug(ExamplePluginLog) << "Host save paths" << reason << "-" << _appService->savePath() << "/"
-                              << _appService->telemetrySavePath();
+    qCDebug(ExamplePluginLog) << "Host save paths" << reason << "-" << _appService->savePath() << "/" << _appService->telemetrySavePath();
 }

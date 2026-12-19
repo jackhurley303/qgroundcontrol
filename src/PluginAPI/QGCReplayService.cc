@@ -14,9 +14,6 @@
 
 QGCReplayService::QGCReplayService(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCReplayService::~QGCReplayService()
-{
-}
+QGCReplayService::~QGCReplayService() {}

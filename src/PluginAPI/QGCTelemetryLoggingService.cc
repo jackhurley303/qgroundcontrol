@@ -14,9 +14,6 @@
 
 QGCTelemetryLoggingService::QGCTelemetryLoggingService(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCTelemetryLoggingService::~QGCTelemetryLoggingService()
-{
-}
+QGCTelemetryLoggingService::~QGCTelemetryLoggingService() {}

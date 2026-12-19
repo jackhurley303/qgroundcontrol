@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for derive_plugin_ui_sdk.py — the QGroundControl.PluginUI SDK derivation."""
 
 from __future__ import annotations

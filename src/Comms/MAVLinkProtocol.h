@@ -143,7 +143,7 @@ private:
     QString _pendingLogPath;  ///< A completed log which is waiting for a save/discard decision
     QString _pendingLogName;
     int _autoCompletedLogCount = 0;
-    bool _manualStop = false;  ///< stopTlogLogging() is in progress
+    bool _manualStop = false;           ///< stopTlogLogging() is in progress
 
     bool _logSuspendError = false;      ///< Logging failed and stays off until the last vehicle is gone or a plugin starts a log
     bool _logStartErrorShown = false;

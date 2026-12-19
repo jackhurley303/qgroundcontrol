@@ -11,6 +11,8 @@ import QGroundControl.PluginUI
 ColumnLayout {
     spacing: ScreenTools.defaultFontPixelHeight * 0.5
 
+    QGCPalette { id: qgcPal }
+
     // -------------------------------------------------------------------------
     // Title
     // -------------------------------------------------------------------------
@@ -25,7 +27,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         height:           1
-        color:            Qt.rgba(1, 1, 1, 0.15)
+        color:            qgcPal.borderSubtle
     }
 
     // -------------------------------------------------------------------------

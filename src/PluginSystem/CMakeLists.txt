@@ -83,12 +83,19 @@ qt_add_resources(
 # .qmltypes. Keep the two in step: PluginUIModuleTest fails if a name listed here
 # does not resolve under the module's URI at runtime.
 # The GeoMap ones are unstable tier, as the map controls in the roster are.
-set(QGC_PLUGIN_UI_CPP_TYPES QGCPalette QGCFileDialogController PlanMasterController QGCPluginUIGlobal
-                            GeoMapItem GeoMapCamera GeoScene SurfacePatchModel)
+set(QGC_PLUGIN_UI_CPP_TYPES
+    QGCPalette
+    QGCFileDialogController
+    PlanMasterController
+    QGCPluginUIGlobal
+    GeoMapItem
+    GeoMapCamera
+    GeoScene
+    SurfacePatchModel
+)
 
 # Where those types are described: the app's own QML module, and the GeoMap module
-set(_qgc_plugin_ui_host_qmltypes "${CMAKE_BINARY_DIR}/qml/QGC/${CMAKE_PROJECT_NAME}.qmltypes"
-                                 "${CMAKE_BINARY_DIR}/qml/QGroundControl/GeoMap/GeoMapModule.qmltypes")
+set(_qgc_plugin_ui_host_qmltypes "${CMAKE_BINARY_DIR}/qml/QGC/${CMAKE_PROJECT_NAME}.qmltypes" "${CMAKE_BINARY_DIR}/qml/QGroundControl/GeoMap/GeoMapModule.qmltypes")
 
 set(_qgc_plugin_ui_sdk_dir "${CMAKE_BINARY_DIR}/plugin-sdk/qml/QGroundControl/PluginUI")
 
@@ -105,12 +112,10 @@ endforeach()
 # directory that produced it, and those are produced in other directories.
 add_custom_command(
     OUTPUT "${_qgc_plugin_ui_sdk_dir}/qmldir" "${_qgc_plugin_ui_sdk_dir}/QGroundControl.PluginUI.qmltypes"
-    COMMAND
-        ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" --qmldir "${QGC_PLUGIN_UI_ROSTER}"
-        --out-qmldir "${_qgc_plugin_ui_sdk_dir}/qmldir" --out-qmltypes
-        "${_qgc_plugin_ui_sdk_dir}/QGroundControl.PluginUI.qmltypes" ${_qgc_plugin_ui_cpp_args}
-    DEPENDS "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" "${QGC_PLUGIN_UI_ROSTER}"
-            ${_qgc_plugin_ui_host_qmltypes} ${CMAKE_PROJECT_NAME}_qmltyperegistration GeoMapModule_qmltyperegistration
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" --qmldir "${QGC_PLUGIN_UI_ROSTER}" --out-qmldir "${_qgc_plugin_ui_sdk_dir}/qmldir"
+            --out-qmltypes "${_qgc_plugin_ui_sdk_dir}/QGroundControl.PluginUI.qmltypes" ${_qgc_plugin_ui_cpp_args}
+    DEPENDS "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" "${QGC_PLUGIN_UI_ROSTER}" ${_qgc_plugin_ui_host_qmltypes} ${CMAKE_PROJECT_NAME}_qmltyperegistration
+            GeoMapModule_qmltyperegistration
     COMMENT "Deriving the packaged QGroundControl.PluginUI module"
     VERBATIM
 )
@@ -126,8 +131,7 @@ add_custom_target(
 # qml/ dir, where qt_add_qml_module materialises every module at the same relative
 # layout the resource tree uses — the roster's paths therefore work unchanged.
 execute_process(
-    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" --qmldir "${QGC_PLUGIN_UI_ROSTER}"
-            --print-sources
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/derive_plugin_ui_sdk.py" --qmldir "${QGC_PLUGIN_UI_ROSTER}" --print-sources
     OUTPUT_VARIABLE _qgc_plugin_ui_sources
     ERROR_VARIABLE _qgc_plugin_ui_error
     RESULT_VARIABLE _qgc_plugin_ui_result
@@ -140,9 +144,7 @@ endif()
 string(REPLACE "\n" ";" _qgc_plugin_ui_sources "${_qgc_plugin_ui_sources}")
 set(_qgc_plugin_ui_bodies "")
 foreach(qgc_plugin_ui_path IN LISTS _qgc_plugin_ui_sources)
-    cmake_path(
-        SET _qgc_plugin_ui_body NORMALIZE "${CMAKE_BINARY_DIR}/qml/QGroundControl/PluginUI/${qgc_plugin_ui_path}"
-    )
+    cmake_path(SET _qgc_plugin_ui_body NORMALIZE "${CMAKE_BINARY_DIR}/qml/QGroundControl/PluginUI/${qgc_plugin_ui_path}")
     list(APPEND _qgc_plugin_ui_bodies "${_qgc_plugin_ui_body}")
 endforeach()
 

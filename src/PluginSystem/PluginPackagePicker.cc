@@ -31,8 +31,7 @@ PluginPackagePicker::PluginPackagePicker(QObject* parent)
 
 QString PluginPackagePicker::stagingDir()
 {
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
-        .filePath(QStringLiteral("PluginPackageStaging"));
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).filePath(QStringLiteral("PluginPackageStaging"));
 }
 
 void PluginPackagePicker::pick()

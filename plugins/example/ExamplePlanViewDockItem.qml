@@ -10,11 +10,12 @@ import QGroundControl.PluginUI
 Item {
     anchors.fill: parent
 
+    QGCPalette { id: qgcPal }
+
     Text {
         anchors.centerIn: parent
-        text:             "Example"
-        color:            "white"
-        opacity:          0.9
+        text:             qsTr("Example")
+        color:            qgcPal.textPrimary
         font.pointSize:   ScreenTools.smallFontPointSize
     }
 }

@@ -43,52 +43,47 @@ class QGCPluginUIGlobal : public QObject
     QML_SINGLETON
 
 public:
-    explicit QGCPluginUIGlobal(QGroundControlQmlGlobal *target, QObject *parent = nullptr);
+    explicit QGCPluginUIGlobal(QGroundControlQmlGlobal* target, QObject* parent = nullptr);
 
     /// Locates the real QGroundControlQmlGlobal instance in the engine already
     /// running this QML and wraps it. Required by QML_SINGLETON in place of a
     /// default constructor; PluginUIModule.cc's registration under
     /// QGroundControl.PluginUI reuses this rather than duplicating the lookup.
-    static QGCPluginUIGlobal *create(QQmlEngine *engine, QJSEngine *);
+    static QGCPluginUIGlobal* create(QQmlEngine* engine, QJSEngine*);
 
-    Q_PROPERTY(QObject*        multiVehicleManager READ multiVehicleManager CONSTANT)
-    Q_PROPERTY(QObject*        corePlugin           READ corePlugin          CONSTANT)
-    Q_PROPERTY(QObject*        settingsManager      READ settingsManager     CONSTANT)
-    Q_PROPERTY(QObject*        pluginManager        READ pluginManager       CONSTANT)
-    Q_PROPERTY(QObject*        globalPalette        READ globalPalette       CONSTANT)
-    Q_PROPERTY(qreal           zOrderTopMost        READ zOrderTopMost       CONSTANT)
-    Q_PROPERTY(QGeoCoordinate  flightMapPosition    READ flightMapPosition   WRITE setFlightMapPosition  NOTIFY flightMapPositionChanged)
-    Q_PROPERTY(double          flightMapZoom        READ flightMapZoom       WRITE setFlightMapZoom      NOTIFY flightMapZoomChanged)
+    Q_PROPERTY(QObject* multiVehicleManager READ multiVehicleManager CONSTANT)
+    Q_PROPERTY(QObject* corePlugin READ corePlugin CONSTANT)
+    Q_PROPERTY(QObject* settingsManager READ settingsManager CONSTANT)
+    Q_PROPERTY(QObject* pluginManager READ pluginManager CONSTANT)
+    Q_PROPERTY(QObject* globalPalette READ globalPalette CONSTANT)
+    Q_PROPERTY(qreal zOrderTopMost READ zOrderTopMost CONSTANT)
+    Q_PROPERTY(QGeoCoordinate flightMapPosition READ flightMapPosition WRITE setFlightMapPosition NOTIFY flightMapPositionChanged)
+    Q_PROPERTY(double flightMapZoom READ flightMapZoom WRITE setFlightMapZoom NOTIFY flightMapZoomChanged)
 
-    QObject *multiVehicleManager() const;
-    QObject *corePlugin() const;
-    QObject *settingsManager() const;
-    QObject *pluginManager() const;
-    QObject *globalPalette() const;
-    qreal    zOrderTopMost() const;
+    QObject* multiVehicleManager() const;
+    QObject* corePlugin() const;
+    QObject* settingsManager() const;
+    QObject* pluginManager() const;
+    QObject* globalPalette() const;
+    qreal zOrderTopMost() const;
 
     QGeoCoordinate flightMapPosition() const;
-    void           setFlightMapPosition(const QGeoCoordinate &coordinate);
-    double         flightMapZoom() const;
-    void           setFlightMapZoom(double zoom);
+    void setFlightMapPosition(const QGeoCoordinate& coordinate);
+    double flightMapZoom() const;
+    void setFlightMapZoom(double zoom);
 
     /// Forwards to QGroundControlQmlGlobal::showMessageDialog with the same signature.
-    Q_INVOKABLE void showMessageDialog(
-        QObject *owner,
-        const QString &title,
-        const QString &text,
-        int buttons = QGroundControlQmlGlobal::kDefaultMessageDialogButtons,
-        QJSValue acceptFunction = QJSValue(),
-        QJSValue closeFunction = QJSValue());
+    Q_INVOKABLE void showMessageDialog(QObject* owner, const QString& title, const QString& text, int buttons = QGroundControlQmlGlobal::kDefaultMessageDialogButtons,
+                                       QJSValue acceptFunction = QJSValue(), QJSValue closeFunction = QJSValue());
 
     /// QGroundControlQmlGlobal::copyToClipboard is static and stateless; called
     /// directly rather than through the forwarded instance.
-    Q_INVOKABLE static void copyToClipboard(const QString &text);
+    Q_INVOKABLE static void copyToClipboard(const QString& text);
 
 signals:
     void flightMapPositionChanged(QGeoCoordinate flightMapPosition);
     void flightMapZoomChanged(double flightMapZoom);
 
 private:
-    QGroundControlQmlGlobal *_target = nullptr;
+    QGroundControlQmlGlobal* _target = nullptr;
 };

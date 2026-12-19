@@ -22,7 +22,7 @@ using PluginJson::requireStringField;
 
 namespace {
 
-bool optionalStringField(const QJsonObject &json, const char *key, QString *valueOut, QString *errorOut)
+bool optionalStringField(const QJsonObject& json, const char* key, QString* valueOut, QString* errorOut)
 {
     const QJsonValue value = json.value(QString::fromLatin1(key));
     if (value.isUndefined()) {
@@ -39,7 +39,7 @@ bool optionalStringField(const QJsonObject &json, const char *key, QString *valu
     return true;
 }
 
-bool optionalNumberField(const QJsonObject &json, const char *key, double defaultValue, double *valueOut, QString *errorOut)
+bool optionalNumberField(const QJsonObject& json, const char* key, double defaultValue, double* valueOut, QString* errorOut)
 {
     const QJsonValue value = json.value(QString::fromLatin1(key));
     if (value.isUndefined()) {
@@ -56,7 +56,7 @@ bool optionalNumberField(const QJsonObject &json, const char *key, double defaul
     return true;
 }
 
-bool optionalBoolField(const QJsonObject &json, const char *key, bool *valueOut, QString *errorOut)
+bool optionalBoolField(const QJsonObject& json, const char* key, bool* valueOut, QString* errorOut)
 {
     const QJsonValue value = json.value(QString::fromLatin1(key));
     if (value.isUndefined()) {
@@ -74,7 +74,7 @@ bool optionalBoolField(const QJsonObject &json, const char *key, bool *valueOut,
 }
 
 /// "defaultPosition": [x, y] as fractions of the parent size; (-1, -1) = framework default
-bool optionalPositionField(const QJsonObject &json, const char *key, QPointF *valueOut, QString *errorOut)
+bool optionalPositionField(const QJsonObject& json, const char* key, QPointF* valueOut, QString* errorOut)
 {
     const QJsonValue value = json.value(QString::fromLatin1(key));
     if (value.isUndefined()) {
@@ -97,16 +97,15 @@ bool optionalPositionField(const QJsonObject &json, const char *key, QPointF *va
 /// pass through verbatim; any other (relative) URL is package-relative. With no package
 /// context (packageDir empty — the dev-loop bare-dylib path), a relative URL passes
 /// through unresolved rather than guessing.
-QString resolveUrl(const QString &url, const QString &packageDir)
+QString resolveUrl(const QString& url, const QString& packageDir)
 {
-    if (url.isEmpty() || url.startsWith(QStringLiteral("qrc:")) || url.startsWith(QLatin1Char('/'))
-        || url.contains(QStringLiteral("://")) || packageDir.isEmpty()) {
+    if (url.isEmpty() || url.startsWith(QStringLiteral("qrc:")) || url.startsWith(QLatin1Char('/')) || url.contains(QStringLiteral("://")) || packageDir.isEmpty()) {
         return url;
     }
     return QUrl::fromLocalFile(QDir::fromNativeSeparators(packageDir) + QLatin1Char('/') + url).toString();
 }
 
-bool parseToolMenu(const QJsonObject &contributes, const PluginManifest &manifest, const QString &packageDir, QVariantMap *itemOut, QString *errorOut)
+bool parseToolMenu(const QJsonObject& contributes, const PluginManifest& manifest, const QString& packageDir, QVariantMap* itemOut, QString* errorOut)
 {
     const QJsonValue value = contributes.value(QStringLiteral("toolMenu"));
     if (value.isUndefined()) {
@@ -125,10 +124,8 @@ bool parseToolMenu(const QJsonObject &contributes, const PluginManifest &manifes
     QString source;
     QString icon;
     QString toolbarSource;
-    if (!requireStringField(toolMenu, "title", &title, &error)
-        || !requireStringField(toolMenu, "source", &source, &error)
-        || !optionalStringField(toolMenu, "icon", &icon, &error)
-        || !optionalStringField(toolMenu, "toolbarSource", &toolbarSource, &error)) {
+    if (!requireStringField(toolMenu, "title", &title, &error) || !requireStringField(toolMenu, "source", &source, &error) ||
+        !optionalStringField(toolMenu, "icon", &icon, &error) || !optionalStringField(toolMenu, "toolbarSource", &toolbarSource, &error)) {
         if (errorOut) {
             *errorOut = QStringLiteral("toolMenu: %1").arg(error);
         }
@@ -136,16 +133,16 @@ bool parseToolMenu(const QJsonObject &contributes, const PluginManifest &manifes
     }
 
     QVariantMap item;
-    item[QStringLiteral("pluginId")]      = manifest.id;
-    item[QStringLiteral("title")]         = title;
-    item[QStringLiteral("icon")]          = resolveUrl(icon, packageDir);
-    item[QStringLiteral("source")]        = resolveUrl(source, packageDir);
+    item[QStringLiteral("pluginId")] = manifest.id;
+    item[QStringLiteral("title")] = title;
+    item[QStringLiteral("icon")] = resolveUrl(icon, packageDir);
+    item[QStringLiteral("source")] = resolveUrl(source, packageDir);
     item[QStringLiteral("toolbarSource")] = resolveUrl(toolbarSource, packageDir);
     *itemOut = item;
     return true;
 }
 
-bool parsePanel(const QJsonObject &contributes, const char *key, const PluginManifest &manifest, const QString &packageDir, QVariantMap *itemOut, QString *errorOut)
+bool parsePanel(const QJsonObject& contributes, const char* key, const PluginManifest& manifest, const QString& packageDir, QVariantMap* itemOut, QString* errorOut)
 {
     const QJsonValue value = contributes.value(QString::fromLatin1(key));
     if (value.isUndefined()) {
@@ -165,11 +162,9 @@ bool parsePanel(const QJsonObject &contributes, const char *key, const PluginMan
     double defaultWidth = 0;
     double defaultHeight = 0;
     QPointF defaultPosition(-1, -1);
-    if (!requireStringField(panel, "panel", &panelUrl, &error)
-        || !optionalStringField(panel, "dock", &dockUrl, &error)
-        || !optionalNumberField(panel, "defaultWidth", 0, &defaultWidth, &error)
-        || !optionalNumberField(panel, "defaultHeight", 0, &defaultHeight, &error)
-        || !optionalPositionField(panel, "defaultPosition", &defaultPosition, &error)) {
+    if (!requireStringField(panel, "panel", &panelUrl, &error) || !optionalStringField(panel, "dock", &dockUrl, &error) ||
+        !optionalNumberField(panel, "defaultWidth", 0, &defaultWidth, &error) || !optionalNumberField(panel, "defaultHeight", 0, &defaultHeight, &error) ||
+        !optionalPositionField(panel, "defaultPosition", &defaultPosition, &error)) {
         if (errorOut) {
             *errorOut = QStringLiteral("%1: %2").arg(QString::fromLatin1(key), error);
         }
@@ -177,36 +172,36 @@ bool parsePanel(const QJsonObject &contributes, const char *key, const PluginMan
     }
 
     QVariantMap item;
-    item[QStringLiteral("pluginId")]         = manifest.id;
-    item[QStringLiteral("name")]             = manifest.name;
-    item[QStringLiteral("panelUrl")]         = resolveUrl(panelUrl, packageDir);
-    item[QStringLiteral("dockUrl")]          = resolveUrl(dockUrl, packageDir);
-    item[QStringLiteral("defaultWidth")]     = defaultWidth;
-    item[QStringLiteral("defaultHeight")]    = defaultHeight;
+    item[QStringLiteral("pluginId")] = manifest.id;
+    item[QStringLiteral("name")] = manifest.name;
+    item[QStringLiteral("panelUrl")] = resolveUrl(panelUrl, packageDir);
+    item[QStringLiteral("dockUrl")] = resolveUrl(dockUrl, packageDir);
+    item[QStringLiteral("defaultWidth")] = defaultWidth;
+    item[QStringLiteral("defaultHeight")] = defaultHeight;
     item[QStringLiteral("defaultXFraction")] = defaultPosition.x();
     item[QStringLiteral("defaultYFraction")] = defaultPosition.y();
     *itemOut = item;
     return true;
 }
 
-} // namespace
+}  // namespace
 
 bool PluginContributions::contributesQml() const
 {
     return !toolMenuItem.isEmpty() || !flyViewPanelItem.isEmpty() || !planViewPanelItem.isEmpty();
 }
 
-PluginContributions PluginContributions::fromManifest(const PluginManifest &manifest, const QString &packageDir, QString *errorOut)
+PluginContributions PluginContributions::fromManifest(const PluginManifest& manifest, const QString& packageDir, QString* errorOut)
 {
     QString error;
     PluginContributions contributions;
     const QJsonObject contributes = manifest.contributes;
 
-    if (!parseToolMenu(contributes, manifest, packageDir, &contributions.toolMenuItem, &error)
-        || !parsePanel(contributes, "flyViewPanel", manifest, packageDir, &contributions.flyViewPanelItem, &error)
-        || !parsePanel(contributes, "planViewPanel", manifest, packageDir, &contributions.planViewPanelItem, &error)
-        || !optionalBoolField(contributes, "replay", &contributions.providesReplayExtension, &error)
-        || !optionalBoolField(contributes, "telemetryLogging", &contributions.controlsTelemetryLogging, &error)) {
+    if (!parseToolMenu(contributes, manifest, packageDir, &contributions.toolMenuItem, &error) ||
+        !parsePanel(contributes, "flyViewPanel", manifest, packageDir, &contributions.flyViewPanelItem, &error) ||
+        !parsePanel(contributes, "planViewPanel", manifest, packageDir, &contributions.planViewPanelItem, &error) ||
+        !optionalBoolField(contributes, "replay", &contributions.providesReplayExtension, &error) ||
+        !optionalBoolField(contributes, "telemetryLogging", &contributions.controlsTelemetryLogging, &error)) {
         if (errorOut) {
             *errorOut = QStringLiteral("invalid 'contributes': %1").arg(error);
         }

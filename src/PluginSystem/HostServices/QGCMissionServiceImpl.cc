@@ -8,6 +8,7 @@
  ****************************************************************************/
 
 #include "QGCMissionServiceImpl.h"
+
 #include "AppSettings.h"
 #include "MultiVehicleManager.h"
 #include "PlanMasterController.h"
@@ -33,10 +34,7 @@ void QGCMissionServiceImpl::_watchVehicle(Vehicle* vehicle)
     }
 
     // Connection drops with the vehicle, so no bookkeeping on removal
-    connect(vehicle, &Vehicle::initialPlanRequestCompleteChanged, this,
-            [this, vehicle](bool complete) {
-                emit missionReadyChanged(vehicle->id(), complete);
-            });
+    connect(vehicle, &Vehicle::initialPlanRequestCompleteChanged, this, [this, vehicle](bool complete) { emit missionReadyChanged(vehicle->id(), complete); });
 }
 
 bool QGCMissionServiceImpl::missionReady(int vehicleId) const

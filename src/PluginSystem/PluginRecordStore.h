@@ -9,14 +9,14 @@
 
 #pragma once
 
-#include "QGCPluginLoader.h"
+#include <functional>
 
 #include <QtCore/QList>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QString>
 
-#include <functional>
+#include "QGCPluginLoader.h"
 
 Q_DECLARE_LOGGING_CATEGORY(PluginRecordStoreLog)
 
@@ -101,6 +101,6 @@ public:
     void setStagedPluginDigest(const QString& pluginId, const QString& digest);
 
 private:
-    QList<PluginLoadInfo> _records;    // One record per discovered plugin, any state
-    QString _crashedPluginId;          // Plugin blamed for crashing a previous run during its load
+    QList<PluginLoadInfo> _records;  // One record per discovered plugin, any state
+    QString _crashedPluginId;        // Plugin blamed for crashing a previous run during its load
 };

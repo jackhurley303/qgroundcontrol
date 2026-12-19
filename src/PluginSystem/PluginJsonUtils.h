@@ -16,7 +16,7 @@
 /// JSON field helpers shared by the manifest and contributions parsers.
 namespace PluginJson {
 
-inline bool requireStringField(const QJsonObject &json, const char *key, QString *valueOut, QString *errorOut)
+inline bool requireStringField(const QJsonObject& json, const char* key, QString* valueOut, QString* errorOut)
 {
     const QJsonValue value = json.value(QString::fromLatin1(key));
     if (!value.isString() || value.toString().isEmpty()) {
@@ -29,4 +29,4 @@ inline bool requireStringField(const QJsonObject &json, const char *key, QString
     return true;
 }
 
-} // namespace PluginJson
+}  // namespace PluginJson

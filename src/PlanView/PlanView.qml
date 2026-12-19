@@ -671,14 +671,16 @@ Item {
             property var    closeCallback: null
             property alias  contentSlot: _contentSlot
 
-            title:   panelTitle + qsTr(" (Plan View)")
+            title:   qsTr("%1 (Plan View)").arg(panelTitle)
             width:   ScreenTools.defaultFontPixelWidth  * 60
             height:  ScreenTools.defaultFontPixelHeight * 25
             visible: true
 
+            QGCPalette { id: _windowPal }
+
             Rectangle {
                 anchors.fill: parent
-                color:        Qt.rgba(0.08, 0.08, 0.08, 1.0)
+                color:        _windowPal.window
 
                 Item {
                     id:              _contentSlot

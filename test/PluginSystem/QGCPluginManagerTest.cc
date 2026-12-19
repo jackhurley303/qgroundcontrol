@@ -88,7 +88,8 @@ class ReplayProvidingPlugin : public QGCPlugin
 {
 public:
     explicit ReplayProvidingPlugin(QObject* parent = nullptr)
-        : QGCPlugin(parent), _extension(new StubReplayExtension)
+        : QGCPlugin(parent)
+        , _extension(new StubReplayExtension)
     {
         _extension->setParent(this);
     }
@@ -117,7 +118,7 @@ PluginLoadInfo activeReplayProviderFixture(const QString& id, QObject* parent)
     return info;
 }
 
-} // namespace
+}  // namespace
 
 void QGCPluginManagerTest::init()
 {
@@ -165,8 +166,7 @@ QString QGCPluginManagerTest::_writePackage(const QString& parentDir, const QStr
         return QString();
     }
     QFile manifestFile(packageDir.filePath(QStringLiteral("qgcplugin.json")));
-    if (!manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate)
-        || manifestFile.write(QJsonDocument(json).toJson()) < 0) {
+    if (!manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate) || manifestFile.write(QJsonDocument(json).toJson()) < 0) {
         return QString();
     }
     manifestFile.close();
@@ -444,8 +444,7 @@ void QGCPluginManagerTest::_buildTextOnlyWhereABuildCanBeNamed_test()
     PluginLoadInfo marked = discoveredFixture(QStringLiteral("org.test.marked"), QStringLiteral("Marked"));
     marked.state = PluginState::Active;
     marked.buildMarker = QStringLiteral("20260815125124-uAtSAUK9gtc2S2fv");
-    const QString expected = QObject::tr("Built %1").arg(
-        QLocale().toString(QDateTime(QDate(2026, 8, 15), QTime(12, 51, 24)), QLocale::ShortFormat));
+    const QString expected = QObject::tr("Built %1").arg(QLocale().toString(QDateTime(QDate(2026, 8, 15), QTime(12, 51, 24)), QLocale::ShortFormat));
     QCOMPARE(manager._buildText(marked), expected);
     QVERIFY(!manager._buildText(marked).contains(QStringLiteral("uAtSAUK9gtc2S2fv")));
 
@@ -463,12 +462,12 @@ void QGCPluginManagerTest::_contributionsAddedAndRemoved_test()
 
     PluginLoadInfo record = discoveredFixture(id, QStringLiteral("Contributor"));
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]  = QStringLiteral("Contributor");
+    toolMenu[QStringLiteral("title")] = QStringLiteral("Contributor");
     toolMenu[QStringLiteral("source")] = QStringLiteral("qrc:/qml/ContributorView.qml");
     QJsonObject flyViewPanel;
     flyViewPanel[QStringLiteral("panel")] = QStringLiteral("qrc:/qml/ContributorFlyPanel.qml");
     QJsonObject contributes;
-    contributes[QStringLiteral("toolMenu")]     = toolMenu;
+    contributes[QStringLiteral("toolMenu")] = toolMenu;
     contributes[QStringLiteral("flyViewPanel")] = flyViewPanel;
     record.manifest.contributes = contributes;
 
@@ -652,25 +651,22 @@ void QGCPluginManagerTest::_lateActivationResolvesPluginQml_test()
     bool signalled = false;
     bool resolvedDuringEmit = false;
     QString resolveError;
-    const QMetaObject::Connection connection =
-        QObject::connect(&manager, &QGCPluginManager::flyViewPanelItemsChanged, &manager, [&]() {
-            signalled = true;
-            QQmlComponent panel(&engine, QUrl(manager.flyViewPanelItems().constFirst().toMap()[QStringLiteral("panelUrl")].toString()));
-            resolvedDuringEmit = panel.isReady();
-            resolveError = panel.errorString();
-        });
+    const QMetaObject::Connection connection = QObject::connect(&manager, &QGCPluginManager::flyViewPanelItemsChanged, &manager, [&]() {
+        signalled = true;
+        QQmlComponent panel(&engine, QUrl(manager.flyViewPanelItems().constFirst().toMap()[QStringLiteral("panelUrl")].toString()));
+        resolvedDuringEmit = panel.isReady();
+        resolveError = panel.errorString();
+    });
 
     // Positive control: the whole test is only meaningful if the fixture's resources
     // are registered *after* the engine enumerated the directory above. If some
     // earlier slot ever loads the fixture first, the cache is never stale and this
     // test would pass for the wrong reason, silently and forever.
-    QVERIFY2(!QFile::exists(QStringLiteral(":/qml/TestPluginFixturePanel.qml")),
-             "fixture resources were already registered — this test no longer reproduces late registration");
+    QVERIFY2(!QFile::exists(QStringLiteral(":/qml/TestPluginFixturePanel.qml")), "fixture resources were already registered — this test no longer reproduces late registration");
 
     PluginLoadInfo record = QGCPluginLoader::inspect(testPluginFixturePath());
     QCOMPARE(record.state, PluginState::Discovered);
-    QCOMPARE(record.contributions.flyViewPanelItem[QStringLiteral("panelUrl")].toString(),
-             QStringLiteral("qrc:/qml/TestPluginFixturePanel.qml"));
+    QCOMPARE(record.contributions.flyViewPanelItem[QStringLiteral("panelUrl")].toString(), QStringLiteral("qrc:/qml/TestPluginFixturePanel.qml"));
 
     manager._activateRecord(record);
     // The other half of the control: activation dlopened the library, so the file is
@@ -722,12 +718,11 @@ void QGCPluginManagerTest::_teardownInvertsActivation_test()
     bool signalled = false;
     bool pluginAliveWhenContributionsLeft = false;
     bool listEmptyWhenSignalled = false;
-    const QMetaObject::Connection connection =
-        QObject::connect(&manager, &QGCPluginManager::flyViewPanelItemsChanged, &manager, [&]() {
-            signalled = true;
-            pluginAliveWhenContributionsLeft = !plugin.isNull();
-            listEmptyWhenSignalled = manager.flyViewPanelItems().isEmpty();
-        });
+    const QMetaObject::Connection connection = QObject::connect(&manager, &QGCPluginManager::flyViewPanelItemsChanged, &manager, [&]() {
+        signalled = true;
+        pluginAliveWhenContributionsLeft = !plugin.isNull();
+        listEmptyWhenSignalled = manager.flyViewPanelItems().isEmpty();
+    });
 
     manager._deactivateRecord(record);
     QObject::disconnect(connection);
@@ -793,18 +788,17 @@ void QGCPluginManagerTest::_shutdownMatchesDisableEndState_test()
     // after cleanup() returns cannot see it: read it from inside the emission.
     bool shutdownSignalled = false;
     bool pluginAliveWhenContributionsLeft = false;
-    const QMetaObject::Connection shutdownConnection =
-        QObject::connect(&shuttingDown, &QGCPluginManager::flyViewPanelItemsChanged, &shuttingDown, [&]() {
-            // First emission only. _removeContributionsForPlugin() emits all three
-            // signals unconditionally, so the *second* record's teardown re-enters
-            // this handler — by which point the first plugin is legitimately gone,
-            // and a last-write-wins reading would report that as the failure.
-            if (shutdownSignalled) {
-                return;
-            }
-            shutdownSignalled = true;
-            pluginAliveWhenContributionsLeft = !shutdownPlugin.isNull();
-        });
+    const QMetaObject::Connection shutdownConnection = QObject::connect(&shuttingDown, &QGCPluginManager::flyViewPanelItemsChanged, &shuttingDown, [&]() {
+        // First emission only. _removeContributionsForPlugin() emits all three
+        // signals unconditionally, so the *second* record's teardown re-enters
+        // this handler — by which point the first plugin is legitimately gone,
+        // and a last-write-wins reading would report that as the failure.
+        if (shutdownSignalled) {
+            return;
+        }
+        shutdownSignalled = true;
+        pluginAliveWhenContributionsLeft = !shutdownPlugin.isNull();
+    });
     shuttingDown.cleanup();
     QObject::disconnect(shutdownConnection);
 
@@ -929,8 +923,7 @@ void QGCPluginManagerTest::_inPlaceUpgradeMarksStaleImage_test()
     verifyExpectedLogMessage();
     QCOMPARE(upgraded.state, PluginState::Active);
     QVERIFY2(upgraded.staleImage, "a binary replaced under a mapped image must be reported as stale");
-    QVERIFY2(manager._statusText(upgraded).contains(QStringLiteral("restart")),
-             qPrintable(manager._statusText(upgraded)));
+    QVERIFY2(manager._statusText(upgraded).contains(QStringLiteral("restart")), qPrintable(manager._statusText(upgraded)));
 
     // Why the warning is warranted, measured rather than assumed: the marker read back
     // from the mapped image is still the first build's (see also
@@ -1001,8 +994,7 @@ void QGCPluginManagerTest::_changedContentReprompts_test()
     QGCPluginManager restarted;
     restarted._processInspected({QGCPluginLoader::inspectPackage(packageDir)});
     QCOMPARE(restarted._recordStore.records().first().state, PluginState::NeedsApproval);
-    QVERIFY2(restarted._recordStore.records().first().errorString.contains(QStringLiteral("changed")),
-             qPrintable(restarted._recordStore.records().first().errorString));
+    QVERIFY2(restarted._recordStore.records().first().errorString.contains(QStringLiteral("changed")), qPrintable(restarted._recordStore.records().first().errorString));
 }
 
 void QGCPluginManagerTest::_bundleDirPluginTrusted_test()
@@ -1175,8 +1167,7 @@ void QGCPluginManagerTest::_failedUpdateKeepsOldActive_test()
         const QVariantMap row = item.toMap();
         if (row[QStringLiteral("id")].toString() == id) {
             foundRow = true;
-            QVERIFY2(row[QStringLiteral("statusText")].toString().contains(QStringLiteral("update failed")),
-                     qPrintable(row[QStringLiteral("statusText")].toString()));
+            QVERIFY2(row[QStringLiteral("statusText")].toString().contains(QStringLiteral("update failed")), qPrintable(row[QStringLiteral("statusText")].toString()));
             QCOMPARE(row[QStringLiteral("updateError")].toString(), record->updateError);
         }
     }
@@ -1208,8 +1199,7 @@ void QGCPluginManagerTest::_delayedUpdateActivatesWithoutPrompt_test()
         QVERIFY(blocker.isBlocking());
 
         QGCPluginManager blocked;
-        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                         QRegularExpression("not applied.*kept for the next start"));
+        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("not applied.*kept for the next start"));
         blocked._loadPluginsFrom({PluginInstaller::userPluginsDir()});
         verifyExpectedLogMessage();
 
@@ -1227,8 +1217,7 @@ void QGCPluginManagerTest::_delayedUpdateActivatesWithoutPrompt_test()
             if (row[QStringLiteral("id")].toString() == id) {
                 foundRow = true;
                 QVERIFY(row[QStringLiteral("updateStaged")].toBool());
-                QVERIFY2(row[QStringLiteral("statusText")].toString().contains(QStringLiteral("update failed")),
-                         qPrintable(row[QStringLiteral("statusText")].toString()));
+                QVERIFY2(row[QStringLiteral("statusText")].toString().contains(QStringLiteral("update failed")), qPrintable(row[QStringLiteral("statusText")].toString()));
             }
         }
         QVERIFY(foundRow);
@@ -1281,8 +1270,7 @@ QString QGCPluginManagerTest::_writePackageAs(const QString& parentDir, const QS
     QJsonObject json = QJsonDocument::fromJson(manifestFile.readAll()).object();
     manifestFile.close();
     json[QStringLiteral("id")] = id;
-    if (!manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
-        manifestFile.write(QJsonDocument(json).toJson()) < 0) {
+    if (!manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate) || manifestFile.write(QJsonDocument(json).toJson()) < 0) {
         return QString();
     }
     return packageDir;
@@ -1482,14 +1470,12 @@ void QGCPluginManagerTest::_quarantinedBinaryGated_test()
     // only the widened manifest+binary quarantine check can catch this.
     const QString binaryPath = packageDir + QStringLiteral("/bin/macos-universal/libfixture.dylib");
     const QByteArray quarantineValue = QByteArrayLiteral("0081;00000000;QGCTest;");
-    QCOMPARE(setxattr(binaryPath.toUtf8().constData(), "com.apple.quarantine",
-                      quarantineValue.constData(), quarantineValue.size(), 0, 0), 0);
+    QCOMPARE(setxattr(binaryPath.toUtf8().constData(), "com.apple.quarantine", quarantineValue.constData(), quarantineValue.size(), 0, 0), 0);
 
     QGCPluginManager restarted;
     restarted._processInspected({QGCPluginLoader::inspectPackage(packageDir)});
     QCOMPARE(restarted._recordStore.records().first().state, PluginState::NeedsApproval);
-    QVERIFY2(restarted._recordStore.records().first().errorString.contains(QStringLiteral("Downloaded")),
-             qPrintable(restarted._recordStore.records().first().errorString));
+    QVERIFY2(restarted._recordStore.records().first().errorString.contains(QStringLiteral("Downloaded")), qPrintable(restarted._recordStore.records().first().errorString));
 }
 #endif
 

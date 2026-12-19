@@ -14,9 +14,6 @@
 
 QGCAppService::QGCAppService(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCAppService::~QGCAppService()
-{
-}
+QGCAppService::~QGCAppService() {}

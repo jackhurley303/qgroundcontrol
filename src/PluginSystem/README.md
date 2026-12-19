@@ -15,10 +15,12 @@ QGroundControl separates the **Core Plugin** (singleton managing core app behavi
 ### Core Components
 
 #### `QGCCorePlugin` — Core Application Manager (Singleton)
+
 Manages application-wide settings/options, default analyze pages, toolbar indicators,
 MAVLink message routing, and custom map items/video receivers.
 
 #### `PluginManifest` — Declared Identity/Compatibility ([PluginManifest.h](PluginManifest.h))
+
 A pure value type parsed from a plugin's `qgcplugin.json`: `id` (reverse-DNS identity),
 `name`, `version`, `vendor`, `description`, `tier` (`Qml`/`Sdk`/`Internal`), `apiVersion`,
 `qmlApiVersion` (tier `Qml` only — the `QGroundControl` QML singleton tree's API level,
@@ -33,6 +35,7 @@ Windows a Debug/Release mismatch (`debugBuildCompatible()`). An unset field is u
 no plugin code runs to produce or check a manifest.
 
 #### `PluginContributions` — Declared Contributions ([PluginContributions.h](PluginContributions.h))
+
 A pure value type parsed from the manifest's `contributes` object:
 ready-made `QVariantMap`s for the tool menu entry and the fly/plan-view panels (the
 exact shapes the QML consumers read, keyed by `pluginId`), plus the
@@ -42,7 +45,9 @@ are resolved against `packageDir` (empty for non-package plugins) per the URL ru
 documented in the header and in [plugins/README.md](../../plugins/README.md).
 
 #### `QGCPluginLoader` — Stateless Inspect/Activate Mechanism ([QGCPluginLoader.h](QGCPluginLoader.h))
+
 A static utility, not a QObject — it holds no state between calls:
+
 - `inspect(filePath)` reads `QPluginLoader::metaData()`, checks the IID, parses the
   embedded manifest, and validates it against the host — **without instantiating the
   plugin**. Returns a `PluginLoadInfo` in state `Discovered`, `Incompatible`, or `Failed`.
@@ -71,6 +76,7 @@ Policy (which plugins are enabled, which get activated, record-keeping) is **not
 loader's job — that's `QGCPluginManager`.
 
 #### `PluginState` and `PluginLoadInfo`
+
 ```cpp
 enum class PluginState {
     Discovered,     // Manifest read and validated; code has not run
@@ -100,6 +106,7 @@ was approved — and, on macOS, any plugin whose manifest or resolved binary car
 `plugins/`) are trusted and skip the consent check.
 
 #### `QGCPluginManager` — Runtime Plugin Manager (Singleton) ([QGCPluginManager.h](QGCPluginManager.h))
+
 Owns **one `PluginLoadInfo` record per discovered plugin, in any state** — not just the
 active ones — plus the policy decisions: which get activated, and what each contributes
 to QML (`toolMenuItems`, `flyViewPanelItems`, `planViewPanelItems`, `replayExtension`,
@@ -107,6 +114,7 @@ to QML (`toolMenuItems`, `flyViewPanelItems`, `planViewPanelItems`, `replayExten
 from its manifest; its code never executes.
 
 Key surface:
+
 - `loadedPlugins()` — only `Active` records, minimal shape (`name`), for existing QML
   consumers.
 - `knownPlugins()` — every record regardless of state, richer shape (`id`, `name`,
@@ -132,8 +140,10 @@ Key surface:
   unapproved.
 
 #### `PluginInstaller` — Package Install/Remove ([PluginInstaller.h](PluginInstaller.h))
+
 A static utility backing the Plugins settings page's "Install plugin…"/"Remove" actions
 (U3.2, D8):
+
 - `installFromFile(zipPath)` reads and validates `qgcplugin.json` at the archive root
   *before* extracting anything else, then extracts to `<user-plugins-dir>/<manifest.id>/`,
   replacing any existing install of the same id. Extraction is in-process via
@@ -145,7 +155,9 @@ A static utility backing the Plugins settings page's "Install plugin…"/"Remove
   reinstall leaves the installed copy whole.
 - `removePackage(packageDir)` deletes a package directory entirely, but only one directly
   inside `<user-plugins-dir>`. It takes the record's own directory, never a path built from
-  a manifest id, which a hand-dropped package can set to `..`. The caller
+  a manifest id, which a hand-dropped package can set to `..`. It renames the package into
+  `.removing/` before it deletes it, so a failed remove leaves the package whole; the next
+  start deletes anything left there. A link is removed, and its target is left alone. The caller
   (`QGCPluginManager::removePlugin`) is responsible for deactivating the plugin first, and
   offers Remove only on the record that owns its id, never on a duplicate.
 - `isFileQuarantined(path)`/`stripQuarantine(path)` (macOS only) check/clear
@@ -157,6 +169,7 @@ A static utility backing the Plugins settings page's "Install plugin…"/"Remove
   strips the whole package tree (or the bare file) before activating.
 
 #### `QGCPlugin` — Runtime Plugin Base Class ([QGCPlugin.h](../PluginAPI/QGCPlugin.h))
+
 Base class for the loaded plugin instance itself. Code is only for behaviour:
 `init(QGCHostServices*)`/`cleanup()` lifecycle and `replayExtension()` (queried only
 when the manifest declares `"replay": true`). Everything static — tool menu entry,
@@ -164,12 +177,13 @@ panels, the telemetry-logging claim, the display name — is manifest data, neve
 virtual.
 
 #### Host Services ([HostServices/](HostServices/))
+
 The host side of the SDK's service seam. `QGCHostServicesImpl` is the id → `QObject`
 registry the manager constructs (lazily, on first plugin activation) and passes to every
 `QGCPlugin::init()`. Each service is a thin wrapper delegating to the internal owner:
 
 | Service id | SDK interface | Wraps |
-|---|---|---|
+| --- | --- | --- |
 | `qgc.replay/1` | [QGCReplayService.h](../PluginAPI/QGCReplayService.h) | `LinkManager::startLogReplay()` + the active `LogReplayLink`, `ParameterManager::registerReplayParamFile()`, `Vehicle::registerReplayPlanFile()` |
 | `qgc.telemetryLogging/1` | [QGCTelemetryLoggingService.h](../PluginAPI/QGCTelemetryLoggingService.h) | `MAVLinkProtocol`'s tlog recording surface |
 | `qgc.vehicles/1` | [QGCVehicleService.h](../PluginAPI/QGCVehicleService.h) | `MultiVehicleManager`: active vehicle, vehicle list, add/remove signals (vehicles handed over as `QObject*`) |
@@ -184,10 +198,12 @@ Service ids are append-only: a breaking change ships as a new id (`qgc.replay/2`
 never as a change to an existing interface.
 
 #### `QGCPluginInterface` — Qt Plugin Factory Interface ([QGCPluginInterface.h](../PluginAPI/QGCPluginInterface.h))
+
 ```cpp
 #define QGCPluginInterface_iid "org.qgroundcontrol.QGCPluginAPI/2.0"
 inline constexpr int QGCPluginApiVersion = 2;
 ```
+
 `pluginInterfaceVersion()` is a belt-and-braces runtime check; the manifest's
 `apiVersion` (checked during `inspect()`, before any code runs) is authoritative.
 
@@ -291,7 +307,7 @@ copy of its state — a write through either URI is visible through the other, a
 
 ## Plugin Lifecycle
 
-```
+```text
 1. Application Startup (before the QML engine exists — QGCApplication.cc)
    └── QGCPluginManager::init()
        └── QGCPluginManager::_loadPlugins()
@@ -389,5 +405,6 @@ architecture reference for the loader/manager internals themselves.
 ## Examples
 
 See `/plugins/` for complete examples:
+
 - `example/` — minimal plugin with a tool menu item
 - `qdrive/` — full-featured plugin with AWS integration

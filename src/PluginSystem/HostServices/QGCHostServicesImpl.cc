@@ -8,14 +8,14 @@
  ****************************************************************************/
 
 #include "QGCHostServicesImpl.h"
+
 #include "QGCLoggingCategory.h"
 
 QGC_LOGGING_CATEGORY(QGCHostServicesLog, "PluginSystem.QGCHostServices");
 
 QGCHostServicesImpl::QGCHostServicesImpl(QObject* parent)
     : QGCHostServices(parent)
-{
-}
+{}
 
 void QGCHostServicesImpl::registerService(const QString& id, QObject* service)
 {

@@ -18,10 +18,11 @@ Q_DECLARE_LOGGING_CATEGORY(PluginInstallerLog)
 class PluginManifest;
 
 /// @brief Result of a PluginInstaller operation
-struct PluginInstallResult {
+struct PluginInstallResult
+{
     bool success = false;
-    QString errorString;   ///< Reason for failure; empty on success
-    QString pluginId;       ///< Manifest id of the installed or updated package
+    QString errorString;  ///< Reason for failure; empty on success
+    QString pluginId;     ///< Manifest id of the installed or updated package
 };
 
 /// @brief Installs and removes .qgcplugin packages from the user plugins directory (D8, U3.2)

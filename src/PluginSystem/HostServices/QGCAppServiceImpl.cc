@@ -8,16 +8,16 @@
  ****************************************************************************/
 
 #include "QGCAppServiceImpl.h"
-#include "AppSettings.h"
-#include "SettingsManager.h"
 
 #include <QtCore/QCoreApplication>
+
+#include "AppSettings.h"
+#include "SettingsManager.h"
 
 QGCAppServiceImpl::QGCAppServiceImpl(QObject* parent)
     : QGCAppService(parent)
 {
-    connect(SettingsManager::instance()->appSettings(), &AppSettings::savePathsChanged,
-            this, &QGCAppService::savePathsChanged);
+    connect(SettingsManager::instance()->appSettings(), &AppSettings::savePathsChanged, this, &QGCAppService::savePathsChanged);
 }
 
 QString QGCAppServiceImpl::applicationName() const

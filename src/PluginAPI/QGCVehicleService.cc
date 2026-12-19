@@ -14,9 +14,6 @@
 
 QGCVehicleService::QGCVehicleService(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCVehicleService::~QGCVehicleService()
-{
-}
+QGCVehicleService::~QGCVehicleService() {}

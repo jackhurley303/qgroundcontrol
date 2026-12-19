@@ -35,10 +35,7 @@ void QGCParameterServiceImpl::_watchVehicle(Vehicle* vehicle)
     }
 
     // Connection drops with the vehicle, so no bookkeeping on removal
-    connect(vehicle->parameterManager(), &ParameterManager::parametersReadyChanged, this,
-            [this, vehicle](bool ready) {
-                emit parametersReadyChanged(vehicle->id(), ready);
-            });
+    connect(vehicle->parameterManager(), &ParameterManager::parametersReadyChanged, this, [this, vehicle](bool ready) { emit parametersReadyChanged(vehicle->id(), ready); });
 }
 
 bool QGCParameterServiceImpl::parametersReady(int vehicleId) const

@@ -435,10 +435,10 @@ void QGCApplication::_missingParamsDisplay()
                        .arg(params));
 }
 
-void QGCApplication::setQmlAppEngine(QQmlApplicationEngine *engine)
+void QGCApplication::setQmlAppEngine(QQmlApplicationEngine* engine)
 {
     _qmlAppEngine = engine;
-    _mainRootWindow = nullptr;    // cached from the previous engine's root object
+    _mainRootWindow = nullptr;  // cached from the previous engine's root object
     _uiTestMode = (engine != nullptr);
     // Same hand-over _initQmlRootWindow() makes for the real engine: the plugin
     // manager invalidates this engine's QML cache when a plugin is activated.

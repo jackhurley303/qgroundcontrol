@@ -20,70 +20,69 @@ PluginManifest manifestWithContributes(const QJsonObject& contributes)
 QJsonObject fullContributes()
 {
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]         = QStringLiteral("Contrib");
-    toolMenu[QStringLiteral("icon")]          = QStringLiteral("/qmlimages/plugin.svg");
-    toolMenu[QStringLiteral("source")]        = QStringLiteral("qrc:/qml/ContribView.qml");
+    toolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
+    toolMenu[QStringLiteral("icon")] = QStringLiteral("/qmlimages/plugin.svg");
+    toolMenu[QStringLiteral("source")] = QStringLiteral("qrc:/qml/ContribView.qml");
     toolMenu[QStringLiteral("toolbarSource")] = QStringLiteral("qrc:/qml/ContribToolBar.qml");
 
     QJsonObject flyViewPanel;
-    flyViewPanel[QStringLiteral("panel")]           = QStringLiteral("qrc:/qml/ContribFlyPanel.qml");
-    flyViewPanel[QStringLiteral("dock")]            = QStringLiteral("qrc:/qml/ContribFlyDock.qml");
-    flyViewPanel[QStringLiteral("defaultWidth")]    = 35;
-    flyViewPanel[QStringLiteral("defaultHeight")]   = 18;
+    flyViewPanel[QStringLiteral("panel")] = QStringLiteral("qrc:/qml/ContribFlyPanel.qml");
+    flyViewPanel[QStringLiteral("dock")] = QStringLiteral("qrc:/qml/ContribFlyDock.qml");
+    flyViewPanel[QStringLiteral("defaultWidth")] = 35;
+    flyViewPanel[QStringLiteral("defaultHeight")] = 18;
     flyViewPanel[QStringLiteral("defaultPosition")] = QJsonArray{0.0, 0.5};
 
     QJsonObject planViewPanel;
-    planViewPanel[QStringLiteral("panel")]           = QStringLiteral("qrc:/qml/ContribPlanPanel.qml");
-    planViewPanel[QStringLiteral("dock")]            = QStringLiteral("qrc:/qml/ContribPlanDock.qml");
-    planViewPanel[QStringLiteral("defaultWidth")]    = 30;
-    planViewPanel[QStringLiteral("defaultHeight")]   = 14;
+    planViewPanel[QStringLiteral("panel")] = QStringLiteral("qrc:/qml/ContribPlanPanel.qml");
+    planViewPanel[QStringLiteral("dock")] = QStringLiteral("qrc:/qml/ContribPlanDock.qml");
+    planViewPanel[QStringLiteral("defaultWidth")] = 30;
+    planViewPanel[QStringLiteral("defaultHeight")] = 14;
     planViewPanel[QStringLiteral("defaultPosition")] = QJsonArray{1.0, 0.0};
 
     QJsonObject contributes;
-    contributes[QStringLiteral("toolMenu")]         = toolMenu;
-    contributes[QStringLiteral("flyViewPanel")]     = flyViewPanel;
-    contributes[QStringLiteral("planViewPanel")]    = planViewPanel;
-    contributes[QStringLiteral("replay")]           = true;
+    contributes[QStringLiteral("toolMenu")] = toolMenu;
+    contributes[QStringLiteral("flyViewPanel")] = flyViewPanel;
+    contributes[QStringLiteral("planViewPanel")] = planViewPanel;
+    contributes[QStringLiteral("replay")] = true;
     contributes[QStringLiteral("telemetryLogging")] = true;
     return contributes;
 }
 
-} // namespace
+}  // namespace
 
 void PluginContributionsTest::_fullContributes_test()
 {
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(fullContributes()), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(fullContributes()), QString(), &error);
     QVERIFY(error.isEmpty());
 
     // Whole-map comparisons pin the exact shapes the QML consumers read
     QVariantMap expectedToolMenu;
-    expectedToolMenu[QStringLiteral("pluginId")]      = QStringLiteral("org.test.contrib");
-    expectedToolMenu[QStringLiteral("title")]         = QStringLiteral("Contrib");
-    expectedToolMenu[QStringLiteral("icon")]          = QStringLiteral("/qmlimages/plugin.svg");
-    expectedToolMenu[QStringLiteral("source")]        = QStringLiteral("qrc:/qml/ContribView.qml");
+    expectedToolMenu[QStringLiteral("pluginId")] = QStringLiteral("org.test.contrib");
+    expectedToolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
+    expectedToolMenu[QStringLiteral("icon")] = QStringLiteral("/qmlimages/plugin.svg");
+    expectedToolMenu[QStringLiteral("source")] = QStringLiteral("qrc:/qml/ContribView.qml");
     expectedToolMenu[QStringLiteral("toolbarSource")] = QStringLiteral("qrc:/qml/ContribToolBar.qml");
     QCOMPARE(contributions.toolMenuItem, expectedToolMenu);
 
     QVariantMap expectedFlyPanel;
-    expectedFlyPanel[QStringLiteral("pluginId")]         = QStringLiteral("org.test.contrib");
-    expectedFlyPanel[QStringLiteral("name")]             = QStringLiteral("Contrib Plugin");
-    expectedFlyPanel[QStringLiteral("panelUrl")]         = QStringLiteral("qrc:/qml/ContribFlyPanel.qml");
-    expectedFlyPanel[QStringLiteral("dockUrl")]          = QStringLiteral("qrc:/qml/ContribFlyDock.qml");
-    expectedFlyPanel[QStringLiteral("defaultWidth")]     = 35.0;
-    expectedFlyPanel[QStringLiteral("defaultHeight")]    = 18.0;
+    expectedFlyPanel[QStringLiteral("pluginId")] = QStringLiteral("org.test.contrib");
+    expectedFlyPanel[QStringLiteral("name")] = QStringLiteral("Contrib Plugin");
+    expectedFlyPanel[QStringLiteral("panelUrl")] = QStringLiteral("qrc:/qml/ContribFlyPanel.qml");
+    expectedFlyPanel[QStringLiteral("dockUrl")] = QStringLiteral("qrc:/qml/ContribFlyDock.qml");
+    expectedFlyPanel[QStringLiteral("defaultWidth")] = 35.0;
+    expectedFlyPanel[QStringLiteral("defaultHeight")] = 18.0;
     expectedFlyPanel[QStringLiteral("defaultXFraction")] = 0.0;
     expectedFlyPanel[QStringLiteral("defaultYFraction")] = 0.5;
     QCOMPARE(contributions.flyViewPanelItem, expectedFlyPanel);
 
     QVariantMap expectedPlanPanel;
-    expectedPlanPanel[QStringLiteral("pluginId")]         = QStringLiteral("org.test.contrib");
-    expectedPlanPanel[QStringLiteral("name")]             = QStringLiteral("Contrib Plugin");
-    expectedPlanPanel[QStringLiteral("panelUrl")]         = QStringLiteral("qrc:/qml/ContribPlanPanel.qml");
-    expectedPlanPanel[QStringLiteral("dockUrl")]          = QStringLiteral("qrc:/qml/ContribPlanDock.qml");
-    expectedPlanPanel[QStringLiteral("defaultWidth")]     = 30.0;
-    expectedPlanPanel[QStringLiteral("defaultHeight")]    = 14.0;
+    expectedPlanPanel[QStringLiteral("pluginId")] = QStringLiteral("org.test.contrib");
+    expectedPlanPanel[QStringLiteral("name")] = QStringLiteral("Contrib Plugin");
+    expectedPlanPanel[QStringLiteral("panelUrl")] = QStringLiteral("qrc:/qml/ContribPlanPanel.qml");
+    expectedPlanPanel[QStringLiteral("dockUrl")] = QStringLiteral("qrc:/qml/ContribPlanDock.qml");
+    expectedPlanPanel[QStringLiteral("defaultWidth")] = 30.0;
+    expectedPlanPanel[QStringLiteral("defaultHeight")] = 14.0;
     expectedPlanPanel[QStringLiteral("defaultXFraction")] = 1.0;
     expectedPlanPanel[QStringLiteral("defaultYFraction")] = 0.0;
     QCOMPARE(contributions.planViewPanelItem, expectedPlanPanel);
@@ -95,8 +94,7 @@ void PluginContributionsTest::_fullContributes_test()
 void PluginContributionsTest::_emptyContributes_test()
 {
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(QJsonObject()), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(QJsonObject()), QString(), &error);
     QVERIFY(error.isEmpty());
     QVERIFY(contributions.toolMenuItem.isEmpty());
     QVERIFY(contributions.flyViewPanelItem.isEmpty());
@@ -115,8 +113,7 @@ void PluginContributionsTest::_panelDefaults_test()
     contributes[QStringLiteral("flyViewPanel")] = panel;
 
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
     QVERIFY(error.isEmpty());
 
     const QVariantMap item = contributions.flyViewPanelItem;
@@ -136,8 +133,7 @@ void PluginContributionsTest::_missingToolMenuRequired_test()
     contributes[QStringLiteral("toolMenu")] = toolMenu;
 
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
     QVERIFY(!error.isEmpty());
     QVERIFY(error.contains(QStringLiteral("source")));
     QVERIFY(contributions.toolMenuItem.isEmpty());
@@ -151,8 +147,7 @@ void PluginContributionsTest::_missingPanelRequired_test()
     contributes[QStringLiteral("planViewPanel")] = panel;
 
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
     QVERIFY(!error.isEmpty());
     QVERIFY(error.contains(QStringLiteral("panel")));
     QVERIFY(contributions.planViewPanelItem.isEmpty());
@@ -171,7 +166,7 @@ void PluginContributionsTest::_wrongTypes_test()
     // defaultWidth must be a number
     error.clear();
     QJsonObject panel;
-    panel[QStringLiteral("panel")]        = QStringLiteral("qrc:/qml/Panel.qml");
+    panel[QStringLiteral("panel")] = QStringLiteral("qrc:/qml/Panel.qml");
     panel[QStringLiteral("defaultWidth")] = QStringLiteral("35");
     contributes = QJsonObject();
     contributes[QStringLiteral("flyViewPanel")] = panel;
@@ -191,7 +186,7 @@ void PluginContributionsTest::_badDefaultPosition_test()
     QString error;
 
     QJsonObject panel;
-    panel[QStringLiteral("panel")]           = QStringLiteral("qrc:/qml/Panel.qml");
+    panel[QStringLiteral("panel")] = QStringLiteral("qrc:/qml/Panel.qml");
     panel[QStringLiteral("defaultPosition")] = QJsonArray{0.0, 0.5, 1.0};
     QJsonObject contributes;
     contributes[QStringLiteral("flyViewPanel")] = panel;
@@ -211,8 +206,7 @@ void PluginContributionsTest::_unknownKeysIgnored_test()
     contributes[QStringLiteral("futureContribution")] = QJsonObject();
 
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
     QVERIFY(error.isEmpty());
     QVERIFY(!contributions.toolMenuItem.isEmpty());
 }
@@ -220,12 +214,11 @@ void PluginContributionsTest::_unknownKeysIgnored_test()
 void PluginContributionsTest::_flags_test()
 {
     QJsonObject contributes;
-    contributes[QStringLiteral("replay")]           = true;
+    contributes[QStringLiteral("replay")] = true;
     contributes[QStringLiteral("telemetryLogging")] = false;
 
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
     QVERIFY(error.isEmpty());
     QVERIFY(contributions.providesReplayExtension);
     QVERIFY(!contributions.controlsTelemetryLogging);
@@ -237,7 +230,7 @@ void PluginContributionsTest::_contributesQml_test()
     // What QGCPluginManager keys its activation-time QML cache invalidation on: a
     // plugin declaring only behaviour flags gives the engine nothing to resolve.
     QJsonObject flagsOnly;
-    flagsOnly[QStringLiteral("replay")]           = true;
+    flagsOnly[QStringLiteral("replay")] = true;
     flagsOnly[QStringLiteral("telemetryLogging")] = true;
 
     QString error;
@@ -246,7 +239,7 @@ void PluginContributionsTest::_contributesQml_test()
 
     // Each of the three url-bearing contributions counts on its own.
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]  = QStringLiteral("Contrib");
+    toolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
     toolMenu[QStringLiteral("source")] = QStringLiteral("qrc:/qml/ContribView.qml");
     QJsonObject withToolMenu;
     withToolMenu[QStringLiteral("toolMenu")] = toolMenu;
@@ -268,33 +261,27 @@ void PluginContributionsTest::_contributesQml_test()
 void PluginContributionsTest::_relativeUrlsResolvedPackageRelative_test()
 {
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]         = QStringLiteral("Contrib");
-    toolMenu[QStringLiteral("source")]        = QStringLiteral("qml/ContribView.qml");
-    toolMenu[QStringLiteral("icon")]          = QStringLiteral("assets/icon.svg");
+    toolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
+    toolMenu[QStringLiteral("source")] = QStringLiteral("qml/ContribView.qml");
+    toolMenu[QStringLiteral("icon")] = QStringLiteral("assets/icon.svg");
     toolMenu[QStringLiteral("toolbarSource")] = QStringLiteral("qml/ContribToolBar.qml");
     QJsonObject panel;
     panel[QStringLiteral("panel")] = QStringLiteral("qml/ContribPanel.qml");
-    panel[QStringLiteral("dock")]  = QStringLiteral("qml/ContribDock.qml");
+    panel[QStringLiteral("dock")] = QStringLiteral("qml/ContribDock.qml");
     QJsonObject contributes;
-    contributes[QStringLiteral("toolMenu")]     = toolMenu;
+    contributes[QStringLiteral("toolMenu")] = toolMenu;
     contributes[QStringLiteral("flyViewPanel")] = panel;
 
     const QString packageDir = QStringLiteral("/Users/test/plugins/org.test.contrib");
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(contributes), packageDir, &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(contributes), packageDir, &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));
 
-    QCOMPARE(contributions.toolMenuItem[QStringLiteral("source")].toString(),
-             QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribView.qml"));
-    QCOMPARE(contributions.toolMenuItem[QStringLiteral("icon")].toString(),
-             QStringLiteral("file:///Users/test/plugins/org.test.contrib/assets/icon.svg"));
-    QCOMPARE(contributions.toolMenuItem[QStringLiteral("toolbarSource")].toString(),
-             QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribToolBar.qml"));
-    QCOMPARE(contributions.flyViewPanelItem[QStringLiteral("panelUrl")].toString(),
-             QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribPanel.qml"));
-    QCOMPARE(contributions.flyViewPanelItem[QStringLiteral("dockUrl")].toString(),
-             QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribDock.qml"));
+    QCOMPARE(contributions.toolMenuItem[QStringLiteral("source")].toString(), QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribView.qml"));
+    QCOMPARE(contributions.toolMenuItem[QStringLiteral("icon")].toString(), QStringLiteral("file:///Users/test/plugins/org.test.contrib/assets/icon.svg"));
+    QCOMPARE(contributions.toolMenuItem[QStringLiteral("toolbarSource")].toString(), QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribToolBar.qml"));
+    QCOMPARE(contributions.flyViewPanelItem[QStringLiteral("panelUrl")].toString(), QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribPanel.qml"));
+    QCOMPARE(contributions.flyViewPanelItem[QStringLiteral("dockUrl")].toString(), QStringLiteral("file:///Users/test/plugins/org.test.contrib/qml/ContribDock.qml"));
 }
 
 void PluginContributionsTest::_relativeUrlsResolveWithDriveLetterPackageDir_test()
@@ -307,28 +294,27 @@ void PluginContributionsTest::_relativeUrlsResolveWithDriveLetterPackageDir_test
     contributes[QStringLiteral("toolMenu")] = toolMenu;
 
     QString error;
-    const PluginContributions contributions = PluginContributions::fromManifest(
-        manifestWithContributes(contributes), QStringLiteral("C:/Users/test/plugins/org.test.contrib"), &error);
+    const PluginContributions contributions =
+        PluginContributions::fromManifest(manifestWithContributes(contributes), QStringLiteral("C:/Users/test/plugins/org.test.contrib"), &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));
 
-    QCOMPARE(contributions.toolMenuItem[QStringLiteral("source")].toString(),
-             QStringLiteral("file:///C:/Users/test/plugins/org.test.contrib/qml/ContribView.qml"));
+    QCOMPARE(contributions.toolMenuItem[QStringLiteral("source")].toString(), QStringLiteral("file:///C:/Users/test/plugins/org.test.contrib/qml/ContribView.qml"));
 }
 
 void PluginContributionsTest::_qrcAndHostResourceUrlsPassThrough_test()
 {
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]  = QStringLiteral("Contrib");
+    toolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
     toolMenu[QStringLiteral("source")] = QStringLiteral("qrc:/qml/ContribView.qml");
-    toolMenu[QStringLiteral("icon")]   = QStringLiteral("/qmlimages/plugin.svg");
+    toolMenu[QStringLiteral("icon")] = QStringLiteral("/qmlimages/plugin.svg");
     QJsonObject contributes;
     contributes[QStringLiteral("toolMenu")] = toolMenu;
 
     // Compiled-in/host resource forms pass through unchanged even with a package
     // context — only genuinely relative URLs are package-resolved.
     QString error;
-    const PluginContributions contributions = PluginContributions::fromManifest(
-        manifestWithContributes(contributes), QStringLiteral("/Users/test/plugins/org.test.contrib"), &error);
+    const PluginContributions contributions =
+        PluginContributions::fromManifest(manifestWithContributes(contributes), QStringLiteral("/Users/test/plugins/org.test.contrib"), &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QCOMPARE(contributions.toolMenuItem[QStringLiteral("source")].toString(), QStringLiteral("qrc:/qml/ContribView.qml"));
     QCOMPARE(contributions.toolMenuItem[QStringLiteral("icon")].toString(), QStringLiteral("/qmlimages/plugin.svg"));
@@ -339,14 +325,13 @@ void PluginContributionsTest::_relativeUrlWithoutPackageContextPassesThrough_tes
     // The dev-loop bare-dylib path has no package directory to resolve against;
     // a relative URL there is left as declared rather than guessed at.
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]  = QStringLiteral("Contrib");
+    toolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
     toolMenu[QStringLiteral("source")] = QStringLiteral("qml/ContribView.qml");
     QJsonObject contributes;
     contributes[QStringLiteral("toolMenu")] = toolMenu;
 
     QString error;
-    const PluginContributions contributions =
-        PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
+    const PluginContributions contributions = PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QCOMPARE(contributions.toolMenuItem[QStringLiteral("source")].toString(), QStringLiteral("qml/ContribView.qml"));
 }
@@ -356,15 +341,15 @@ void PluginContributionsTest::_absoluteSchemeUrlsPassThroughEvenInPackageContext
     // A URL that already names a scheme (not just qrc:/bare-slash) must pass through
     // unchanged rather than being mangled into "file://<packageDir>/http://...".
     QJsonObject toolMenu;
-    toolMenu[QStringLiteral("title")]  = QStringLiteral("Contrib");
+    toolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
     toolMenu[QStringLiteral("source")] = QStringLiteral("http://example.com/View.qml");
-    toolMenu[QStringLiteral("icon")]   = QStringLiteral("file:///already/absolute/icon.svg");
+    toolMenu[QStringLiteral("icon")] = QStringLiteral("file:///already/absolute/icon.svg");
     QJsonObject contributes;
     contributes[QStringLiteral("toolMenu")] = toolMenu;
 
     QString error;
-    const PluginContributions contributions = PluginContributions::fromManifest(
-        manifestWithContributes(contributes), QStringLiteral("/Users/test/plugins/org.test.contrib"), &error);
+    const PluginContributions contributions =
+        PluginContributions::fromManifest(manifestWithContributes(contributes), QStringLiteral("/Users/test/plugins/org.test.contrib"), &error);
     QVERIFY2(error.isEmpty(), qPrintable(error));
     QCOMPARE(contributions.toolMenuItem[QStringLiteral("source")].toString(), QStringLiteral("http://example.com/View.qml"));
     QCOMPARE(contributions.toolMenuItem[QStringLiteral("icon")].toString(), QStringLiteral("file:///already/absolute/icon.svg"));

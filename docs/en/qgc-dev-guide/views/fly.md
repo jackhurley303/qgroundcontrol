@@ -9,3 +9,7 @@
     which shows the other video sources in tiles (`VideoTiles`) while the video is the main view. There it also takes
     the presses on the video: a double-click toggles full screen, and the clicks and drags it reports go to the gimbal
     and camera tracking controllers of `FlyViewVideo`. Two fingers on the video zoom the camera (`CameraPinchZoom`).
+- `FlightDisplayViewReplayVideo` plays a video file in step with a log replay. A plugin supplies the file and the
+  timeline through `QGroundControl.pluginManager.replayExtension`, a `QGCReplayExtension`. `FlyViewVideo` loads the
+  player only while that extension is active and has a video. When the replay video ends, `FlyView` leaves full
+  screen.

@@ -31,7 +31,7 @@ PluginLoadInfo recordFixture(const QString& id)
     return info;
 }
 
-} // namespace
+}  // namespace
 
 void PluginRecordStoreTest::init()
 {

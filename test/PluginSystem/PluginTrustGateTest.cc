@@ -28,7 +28,7 @@ PluginLoadInfo recordFixture(const QString& id, const QString& filePath)
     return info;
 }
 
-} // namespace
+}  // namespace
 
 void PluginTrustGateTest::init()
 {

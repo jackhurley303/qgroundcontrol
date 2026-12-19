@@ -21,7 +21,7 @@ struct HostInfo
     QVersionNumber version;
     int apiVersion = 0;
     QString buildId;
-    int qmlApiVersion = 0; ///< Current QGCPluginQmlApiLevel (see below)
+    int qmlApiVersion = 0;     ///< Current QGCPluginQmlApiLevel (see below)
     QVersionNumber qtVersion;  ///< The Qt this host runs, from qVersion(); null skips the plugin Qt check
     bool debugBuild = false;   ///< Built without QT_NO_DEBUG
 };
@@ -51,10 +51,10 @@ public:
     QString vendor;
     QString description;
     Tier tier = Tier::HostPinned;
-    int apiVersion = 0; ///< Required and exact-matched for sdk/internal; optional and unchecked for qml (no binary, no C++ ABI — D1).
-    int qmlApiVersion = 0; ///< Tier qml only; 0 = undeclared, no check performed (see QGCPluginQmlApiLevel).
+    int apiVersion = 0;             ///< Required and exact-matched for sdk/internal; optional and unchecked for qml (no binary, no C++ ABI — D1).
+    int qmlApiVersion = 0;          ///< Tier qml only; 0 = undeclared, no check performed (see QGCPluginQmlApiLevel).
     QVersionNumber hostVersionMin;
-    QVersionNumber hostVersionMax; ///< Null/empty QVersionNumber means unbounded.
+    QVersionNumber hostVersionMax;  ///< Null/empty QVersionNumber means unbounded.
     QString hostBuildId;
     QJsonObject contributes;
     QVersionNumber qtVersion;        ///< Tier sdk/internal: the Qt the binary was built with; null = unchecked.
@@ -62,17 +62,17 @@ public:
 
     /// Parses a manifest from its JSON object form. On failure returns a default-constructed
     /// PluginManifest and, if errorOut is non-null, a human-readable reason.
-    static PluginManifest fromJson(const QJsonObject &json, QString *errorOut = nullptr);
+    static PluginManifest fromJson(const QJsonObject& json, QString* errorOut = nullptr);
 
     /// Parses a manifest from a QPluginLoader::metaData() envelope ({IID, className,
     /// MetaData, ...}) after checking the declared IID against expectedIid. On failure
     /// returns a default-constructed PluginManifest and a reason via errorOut.
-    static PluginManifest fromMetaData(const QJsonObject &envelope, const QString &expectedIid, QString *errorOut = nullptr);
+    static PluginManifest fromMetaData(const QJsonObject& envelope, const QString& expectedIid, QString* errorOut = nullptr);
 
     /// Checks this manifest's declared compatibility range against the running host.
     /// Returns true if the plugin may be activated; otherwise, if reasonOut is non-null,
     /// a human-readable reason is written and false is returned.
-    bool validateForHost(const HostInfo &host, QString *reasonOut = nullptr) const;
+    bool validateForHost(const HostInfo& host, QString* reasonOut = nullptr) const;
 
     /// Sets qtVersion and debugBuild from a QPluginLoader::metaData() envelope's "version" and
     /// "debug" keys, which Qt reads from the binary's metadata header without loading it.
@@ -84,5 +84,5 @@ public:
     static bool debugBuildCompatible(bool hostDebug, bool pluginDebug, bool hostIsWindows);
 
     static QString tierToString(Tier tier);
-    static bool tierFromString(const QString &str, Tier *tierOut);
+    static bool tierFromString(const QString& str, Tier* tierOut);
 };

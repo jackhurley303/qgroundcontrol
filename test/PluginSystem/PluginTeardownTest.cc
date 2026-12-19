@@ -151,8 +151,7 @@ void PluginTeardownTest::_teardownCensusIsUnaffectedByLiveQml_test()
     ignoreLogMessage("qt.qpa.fonts", QtWarningMsg, QRegularExpression(QStringLiteral("font family aliases")));
     // The offscreen platform on Windows uses the FreeType font database, which warns once
     // when the Qt install has no lib/fonts directory.
-    ignoreLogMessage("default", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("QFontDatabase: Cannot find font directory")));
+    ignoreLogMessage("default", QtWarningMsg, QRegularExpression(QStringLiteral("QFontDatabase: Cannot find font directory")));
 
     QGCHostServicesImpl services;
     auto* appService = new ConnectionCensus<QGCAppServiceImpl>(&services);

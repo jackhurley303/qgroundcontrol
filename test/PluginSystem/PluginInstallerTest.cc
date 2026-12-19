@@ -178,8 +178,7 @@ PackageMoveBlocker::PackageMoveBlocker(const QString& packageDir)
 #if defined(Q_OS_WIN)
     // Without FILE_SHARE_DELETE, no directory above the open file can be renamed.
     const QString manifestPath = QDir::toNativeSeparators(QDir(packageDir).filePath(QStringLiteral("qgcplugin.json")));
-    const HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(manifestPath.utf16()), GENERIC_READ, FILE_SHARE_READ,
-                                      nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const HANDLE handle = CreateFileW(reinterpret_cast<LPCWSTR>(manifestPath.utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle != INVALID_HANDLE_VALUE) {
         _handle = handle;
         _blocking = true;
@@ -187,8 +186,7 @@ PackageMoveBlocker::PackageMoveBlocker(const QString& packageDir)
 #else
     _parentDir = QFileInfo(packageDir).absolutePath();
     _originalPermissions = QFile::permissions(_parentDir);
-    _blocking = unsupportedReason().isEmpty() &&
-                QFile::setPermissions(_parentDir, QFileDevice::ReadOwner | QFileDevice::ExeOwner);
+    _blocking = unsupportedReason().isEmpty() && QFile::setPermissions(_parentDir, QFileDevice::ReadOwner | QFileDevice::ExeOwner);
 #endif
 }
 
@@ -221,8 +219,7 @@ void PackageMoveBlocker::release()
 #endif
 }
 
-QString PluginInstallerTest::_writeZipOrdered(const QString& zipRelPath,
-                                              const QList<QPair<QString, QByteArray>>& entries)
+QString PluginInstallerTest::_writeZipOrdered(const QString& zipRelPath, const QList<QPair<QString, QByteArray>>& entries)
 {
     const QByteArray archive = storedZipArchive(entries);
 
@@ -239,8 +236,7 @@ QString PluginInstallerTest::_writeZipOrdered(const QString& zipRelPath,
     return zipPath;
 }
 
-QString PluginInstallerTest::_writeUstarTar(const QString& tarRelPath, const QString& entryName,
-                                            const QByteArray& content)
+QString PluginInstallerTest::_writeUstarTar(const QString& tarRelPath, const QString& entryName, const QByteArray& content)
 {
     // Minimal single-entry POSIX ustar archive: one 512-byte header, the content padded to
     // a 512-byte boundary, then two zero blocks to mark the end.
@@ -401,10 +397,8 @@ void PluginInstallerTest::_installDuplicateManifestRejected_test()
     // extraction writes every entry in order, so accepting this would mean validating one
     // manifest and installing another.
     QList<QPair<QString, QByteArray>> entries;
-    entries.append({QStringLiteral("qgcplugin.json"),
-                    QJsonDocument(_validManifestJson(QStringLiteral("org.test.benign"))).toJson()});
-    entries.append({QStringLiteral("qgcplugin.json"),
-                    QJsonDocument(_validManifestJson(QStringLiteral("org.test.smuggled"))).toJson()});
+    entries.append({QStringLiteral("qgcplugin.json"), QJsonDocument(_validManifestJson(QStringLiteral("org.test.benign"))).toJson()});
+    entries.append({QStringLiteral("qgcplugin.json"), QJsonDocument(_validManifestJson(QStringLiteral("org.test.smuggled"))).toJson()});
 
     const QString zipPath = _writeZipOrdered(QStringLiteral("dupmanifest.qgcplugin"), entries);
     QVERIFY(!zipPath.isEmpty());
@@ -424,8 +418,7 @@ void PluginInstallerTest::_installNonZipContainerRejected_test()
     // so without an explicit format check this would extract — and tar carries entry types
     // (hardlinks, device nodes) that the entry-name checks cannot see.
     const QString tarPath =
-        _writeUstarTar(QStringLiteral("actually.qgcplugin"), QStringLiteral("qgcplugin.json"),
-                       QJsonDocument(_validManifestJson(QStringLiteral("org.test.tarpkg"))).toJson());
+        _writeUstarTar(QStringLiteral("actually.qgcplugin"), QStringLiteral("qgcplugin.json"), QJsonDocument(_validManifestJson(QStringLiteral("org.test.tarpkg"))).toJson());
     QVERIFY(!tarPath.isEmpty());
 
     expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("is not a zip archive"));
@@ -440,8 +433,7 @@ void PluginInstallerTest::_installNonZipContainerRejected_test()
 void PluginInstallerTest::_installNestedEntriesExtracted_test()
 {
     QMap<QString, QByteArray> entries;
-    entries[QStringLiteral("qgcplugin.json")] =
-        QJsonDocument(_validManifestJson(QStringLiteral("org.test.nested"))).toJson();
+    entries[QStringLiteral("qgcplugin.json")] = QJsonDocument(_validManifestJson(QStringLiteral("org.test.nested"))).toJson();
     entries[QStringLiteral("resources/")] = QByteArray();
     entries[QStringLiteral("resources/icons/plugin.svg")] = QByteArrayLiteral("<svg/>");
     entries[QStringLiteral("qml/pages/Deeply/Nested/View.qml")] = QByteArrayLiteral("import QtQuick\nItem {}\n");
@@ -466,8 +458,7 @@ void PluginInstallerTest::_installNestedEntriesExtracted_test()
 void PluginInstallerTest::_installAbsolutePathEntryRejected_test()
 {
     QMap<QString, QByteArray> entries;
-    entries[QStringLiteral("qgcplugin.json")] =
-        QJsonDocument(_validManifestJson(QStringLiteral("org.test.abspkg"))).toJson();
+    entries[QStringLiteral("qgcplugin.json")] = QJsonDocument(_validManifestJson(QStringLiteral("org.test.abspkg"))).toJson();
     entries[QStringLiteral("/tmp/qgc_abs_escape.txt")] = QByteArrayLiteral("payload");
 
     const QString zipPath = _writeZip(QStringLiteral("abs.qgcplugin"), entries);
@@ -549,8 +540,7 @@ void PluginInstallerTest::_removeCleansDirectory_test()
 void PluginInstallerTest::_removeUnknownIdFails_test()
 {
     expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("no installed package at"));
-    const PluginInstallResult result = PluginInstaller::removePackage(
-        QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral("org.test.neverinstalled")));
+    const PluginInstallResult result = PluginInstaller::removePackage(QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral("org.test.neverinstalled")));
     verifyExpectedLogMessage();
     QVERIFY(!result.success);
     QVERIFY(!result.errorString.isEmpty());
@@ -577,8 +567,7 @@ void PluginInstallerTest::_removeRefusesPathOutsidePackages_test()
         QString(),
     };
     for (const QString& path : refused) {
-        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                         QRegularExpression("is not a package in the user plugins directory"));
+        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("is not a package in the user plugins directory"));
         const PluginInstallResult result = PluginInstaller::removePackage(path);
         verifyExpectedLogMessage();
         QVERIFY2(!result.success, qPrintable(path));
@@ -591,8 +580,7 @@ void PluginInstallerTest::_removeRefusesPathOutsidePackages_test()
 void PluginInstallerTest::_reinstallFailedExtractKeepsOldPackage_test()
 {
     const QString id = QStringLiteral("org.test.badreinstall");
-    const QString v1Zip =
-        _writePackageZip(QStringLiteral("bad-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("bad-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
     QVERIFY(!v1Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
 
@@ -634,11 +622,8 @@ void PluginInstallerTest::_reinstallBlockedMoveKeepsOldPackage_test()
     }
 
     const QString id = QStringLiteral("org.test.lockedreinstall");
-    const QString v1Zip =
-        _writePackageZip(QStringLiteral("lockedre-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("lockedre-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("lockedre-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("lockedre-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
 
@@ -649,8 +634,7 @@ void PluginInstallerTest::_reinstallBlockedMoveKeepsOldPackage_test()
     PackageMoveBlocker blocker(installedDir);
     QVERIFY(blocker.isBlocking());
 
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression("Install of.*failed.*could not move the installed package aside"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("Install of.*failed.*could not move the installed package aside"));
     const PluginInstallResult result = PluginInstaller::installFromFile(v2Zip);
     verifyExpectedLogMessage();
     QVERIFY(!result.success);
@@ -771,16 +755,12 @@ void PluginInstallerTest::_applySweepsLeftoverStaging_test()
 void PluginInstallerTest::_installBundledRuntimeLibraryRejected_test()
 {
     const QStringList runtimeEntries = {
-        QStringLiteral("bin/windows-x64/QGCPluginAPI.dll"),
-        QStringLiteral("bin/linux-x64/libQGCPluginAPI.so"),
-        QStringLiteral("bin/linux-x64/libQGCPluginAPI.so.2"),
-        QStringLiteral("bin/windows-x64/Qt6Core.dll"),
-        QStringLiteral("bin/linux-x64/libQt6Core.so.6"),
+        QStringLiteral("bin/windows-x64/QGCPluginAPI.dll"), QStringLiteral("bin/linux-x64/libQGCPluginAPI.so"), QStringLiteral("bin/linux-x64/libQGCPluginAPI.so.2"),
+        QStringLiteral("bin/windows-x64/Qt6Core.dll"),      QStringLiteral("bin/linux-x64/libQt6Core.so.6"),
     };
     for (const QString& entry : runtimeEntries) {
         QMap<QString, QByteArray> entries;
-        entries[QStringLiteral("qgcplugin.json")] =
-            QJsonDocument(_validManifestJson(QStringLiteral("org.test.bundledruntime"))).toJson();
+        entries[QStringLiteral("qgcplugin.json")] = QJsonDocument(_validManifestJson(QStringLiteral("org.test.bundledruntime"))).toJson();
         entries[entry] = QByteArrayLiteral("not a real library");
         const QString zipPath = _writeZip(QStringLiteral("bundledruntime.qgcplugin"), entries);
         QVERIFY(!zipPath.isEmpty());
@@ -793,8 +773,7 @@ void PluginInstallerTest::_installBundledRuntimeLibraryRejected_test()
 
     // A plugin's own library is not a runtime library
     QMap<QString, QByteArray> entries;
-    entries[QStringLiteral("qgcplugin.json")] =
-        QJsonDocument(_validManifestJson(QStringLiteral("org.test.ownlibrary"))).toJson();
+    entries[QStringLiteral("qgcplugin.json")] = QJsonDocument(_validManifestJson(QStringLiteral("org.test.ownlibrary"))).toJson();
     entries[QStringLiteral("bin/linux-x64/libOwnPlugin.so")] = QByteArrayLiteral("not a real library");
     const QString zipPath = _writeZip(QStringLiteral("ownlibrary.qgcplugin"), entries);
     QVERIFY(!zipPath.isEmpty());
@@ -856,8 +835,7 @@ void PluginInstallerTest::_installBundledQtFrameworkRejected_test()
     QVERIFY(!QDir(QDir(PluginInstaller::userPluginsDir()).filePath("org.test.bundledqt")).exists());
 }
 
-QString PluginInstallerTest::_writePackageZip(const QString& zipRelPath, const QJsonObject& manifestJson,
-                                              const QString& markerName)
+QString PluginInstallerTest::_writePackageZip(const QString& zipRelPath, const QJsonObject& manifestJson, const QString& markerName)
 {
     QMap<QString, QByteArray> entries;
     entries[QStringLiteral("qgcplugin.json")] = QJsonDocument(manifestJson).toJson();
@@ -877,12 +855,8 @@ QString PluginInstallerTest::_manifestVersionAt(const QString& packageDir)
 void PluginInstallerTest::_stageThenApplyReplacesPackage_test()
 {
     const QString id = QStringLiteral("org.test.staged");
-    const QString v1Zip =
-        _writePackageZip(QStringLiteral("staged-v1.qgcplugin"), _validManifestJson(id, QStringLiteral("1.0.0")),
-                         QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("staged-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("staged-v1.qgcplugin"), _validManifestJson(id, QStringLiteral("1.0.0")), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("staged-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
 
@@ -915,8 +889,7 @@ void PluginInstallerTest::_stageThenApplyReplacesPackage_test()
 void PluginInstallerTest::_stageUninstalledIdRefused_test()
 {
     const QString id = QStringLiteral("org.test.notinstalled");
-    const QString zipPath = _writePackageZip(QStringLiteral("notinstalled.qgcplugin"), _validManifestJson(id),
-                                             QStringLiteral("marker.txt"));
+    const QString zipPath = _writePackageZip(QStringLiteral("notinstalled.qgcplugin"), _validManifestJson(id), QStringLiteral("marker.txt"));
     QVERIFY(!zipPath.isEmpty());
 
     expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("is not installed"));
@@ -932,13 +905,11 @@ void PluginInstallerTest::_stageUninstalledIdRefused_test()
 void PluginInstallerTest::_stageIncompatiblePackageRefused_test()
 {
     const QString id = QStringLiteral("org.test.stageincompatible");
-    const QString v1Zip = _writePackageZip(QStringLiteral("incompat-v1.qgcplugin"), _validManifestJson(id),
-                                           QStringLiteral("v1-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("incompat-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
     // Not a hostVersion range: a build with no tag has no host version and skips that check
     QJsonObject future = _validManifestJson(id, QStringLiteral("2.0.0"));
     future[QStringLiteral("qmlApiVersion")] = QGCPluginQmlApiLevel + 1;
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("incompat-v2.qgcplugin"), future, QStringLiteral("v2-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("incompat-v2.qgcplugin"), future, QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
 
@@ -954,11 +925,8 @@ void PluginInstallerTest::_stageIncompatiblePackageRefused_test()
 void PluginInstallerTest::_applyInvalidPendingKeepsOldPackage_test()
 {
     const QString id = QStringLiteral("org.test.badpending");
-    const QString v1Zip = _writePackageZip(QStringLiteral("badpending-v1.qgcplugin"), _validManifestJson(id),
-                                           QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("badpending-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("badpending-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("badpending-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
@@ -969,8 +937,7 @@ void PluginInstallerTest::_applyInvalidPendingKeepsOldPackage_test()
     pendingManifest.write("{ not json");
     pendingManifest.close();
 
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression("not applied.*the staged update cannot load"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("not applied.*the staged update cannot load"));
     const QList<PluginInstallResult> results = PluginInstaller::applyPendingUpdates();
     verifyExpectedLogMessage();
     QCOMPARE(results.size(), 1);
@@ -991,19 +958,15 @@ void PluginInstallerTest::_applyPendingIdMismatchKeepsOldPackage_test()
 {
     // A staged directory whose manifest names another plugin must not install over this one
     const QString id = QStringLiteral("org.test.mismatch");
-    const QString v1Zip = _writePackageZip(QStringLiteral("mismatch-v1.qgcplugin"), _validManifestJson(id),
-                                           QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("mismatch-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("mismatch-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("mismatch-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
 
     QFile pendingManifest(QDir(PluginInstaller::pendingUpdateDir(id)).filePath(QStringLiteral("qgcplugin.json")));
     QVERIFY(pendingManifest.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    pendingManifest.write(
-        QJsonDocument(_validManifestJson(QStringLiteral("org.test.other"), QStringLiteral("2.0.0"))).toJson());
+    pendingManifest.write(QJsonDocument(_validManifestJson(QStringLiteral("org.test.other"), QStringLiteral("2.0.0"))).toJson());
     pendingManifest.close();
 
     expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("declares id 'org.test.other'"));
@@ -1024,11 +987,8 @@ void PluginInstallerTest::_applyFailedMoveKeepsOldPackage_test()
     }
 
     const QString id = QStringLiteral("org.test.lockedmove");
-    const QString v1Zip =
-        _writePackageZip(QStringLiteral("locked-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("locked-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("locked-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("locked-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
@@ -1039,16 +999,14 @@ void PluginInstallerTest::_applyFailedMoveKeepsOldPackage_test()
     PackageMoveBlocker blocker(pendingDir);
     QVERIFY(blocker.isBlocking());
 
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression("not applied.*could not move the update into place.*kept for the next start"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("not applied.*could not move the update into place.*kept for the next start"));
     const QList<PluginInstallResult> results = PluginInstaller::applyPendingUpdates();
     verifyExpectedLogMessage();
     QCOMPARE(results.size(), 1);
     QVERIFY(!results.first().success);
     // This message, and not "could not move the installed package aside", is what says
     // the first rename happened and the old package had to be put back.
-    QVERIFY2(results.first().errorString == QStringLiteral("could not move the update into place"),
-             qPrintable(results.first().errorString));
+    QVERIFY2(results.first().errorString == QStringLiteral("could not move the update into place"), qPrintable(results.first().errorString));
 
     // The old package is back in place and whole
     const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath(id);
@@ -1078,11 +1036,8 @@ void PluginInstallerTest::_applyFailedSetAsideKeepsStagedUpdate_test()
     }
 
     const QString id = QStringLiteral("org.test.lockedinstalled");
-    const QString v1Zip = _writePackageZip(QStringLiteral("lockedinstalled-v1.qgcplugin"), _validManifestJson(id),
-                                           QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("lockedinstalled-v2.qgcplugin"),
-                         _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("lockedinstalled-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("lockedinstalled-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
@@ -1094,15 +1049,12 @@ void PluginInstallerTest::_applyFailedSetAsideKeepsStagedUpdate_test()
     PackageMoveBlocker blocker(installedDir);
     QVERIFY(blocker.isBlocking());
 
-    expectLogMessage(
-        "PluginSystem.PluginInstaller", QtWarningMsg,
-        QRegularExpression("not applied.*could not move the installed package aside.*kept for the next start"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("not applied.*could not move the installed package aside.*kept for the next start"));
     const QList<PluginInstallResult> results = PluginInstaller::applyPendingUpdates();
     verifyExpectedLogMessage();
     QCOMPARE(results.size(), 1);
     QVERIFY(!results.first().success);
-    QVERIFY2(results.first().errorString == QStringLiteral("could not move the installed package aside"),
-             qPrintable(results.first().errorString));
+    QVERIFY2(results.first().errorString == QStringLiteral("could not move the installed package aside"), qPrintable(results.first().errorString));
 
     QCOMPARE(_manifestVersionAt(installedDir), QStringLiteral("1.0.0"));
     QVERIFY(QFile::exists(installedDir + QStringLiteral("/v1-only.txt")));
@@ -1121,11 +1073,8 @@ void PluginInstallerTest::_applyFailedSetAsideKeepsStagedUpdate_test()
 void PluginInstallerTest::_applyFinishesInterruptedSwap_test()
 {
     const QString id = QStringLiteral("org.test.interrupted");
-    const QString v1Zip = _writePackageZip(QStringLiteral("interrupted-v1.qgcplugin"), _validManifestJson(id),
-                                           QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("interrupted-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("interrupted-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("interrupted-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
@@ -1152,11 +1101,8 @@ void PluginInstallerTest::_applyUnfinishedRestoreKeepsStagedUpdate_test()
     }
 
     const QString id = QStringLiteral("org.test.unrestored");
-    const QString v1Zip = _writePackageZip(QStringLiteral("unrestored-v1.qgcplugin"), _validManifestJson(id),
-                                           QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("unrestored-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("unrestored-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("unrestored-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
@@ -1171,8 +1117,7 @@ void PluginInstallerTest::_applyUnfinishedRestoreKeepsStagedUpdate_test()
     QVERIFY(blocker.isBlocking());
 
     expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("Could not restore"));
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression("not applied.*could not be restored.*kept for the next start"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("not applied.*could not be restored.*kept for the next start"));
     const QList<PluginInstallResult> results = PluginInstaller::applyPendingUpdates();
     verifyExpectedLogMessage();
     verifyExpectedLogMessage();
@@ -1200,11 +1145,8 @@ void PluginInstallerTest::_applyUnfinishedRestoreKeepsStagedUpdate_test()
 void PluginInstallerTest::_scanIgnoresPendingContent_test()
 {
     const QString id = QStringLiteral("org.test.scanpending");
-    const QString v1Zip =
-        _writePackageZip(QStringLiteral("scan-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("scan-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("scan-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("scan-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
@@ -1230,19 +1172,14 @@ void PluginInstallerTest::_stageMismatchedIdRefused_test()
     // Asked to update one installed plugin, handed a package for another installed one
     const QString id = QStringLiteral("org.test.updatetarget");
     const QString otherId = QStringLiteral("org.test.otherinstalled");
-    const QString targetZip = _writePackageZip(QStringLiteral("target-v1.qgcplugin"), _validManifestJson(id),
-                                               QStringLiteral("target-only.txt"));
-    const QString otherZip = _writePackageZip(QStringLiteral("other-v1.qgcplugin"), _validManifestJson(otherId),
-                                              QStringLiteral("other-v1-only.txt"));
-    const QString otherV2Zip =
-        _writePackageZip(QStringLiteral("other-v2.qgcplugin"), _validManifestJson(otherId, QStringLiteral("2.0.0")),
-                         QStringLiteral("other-v2-only.txt"));
+    const QString targetZip = _writePackageZip(QStringLiteral("target-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("target-only.txt"));
+    const QString otherZip = _writePackageZip(QStringLiteral("other-v1.qgcplugin"), _validManifestJson(otherId), QStringLiteral("other-v1-only.txt"));
+    const QString otherV2Zip = _writePackageZip(QStringLiteral("other-v2.qgcplugin"), _validManifestJson(otherId, QStringLiteral("2.0.0")), QStringLiteral("other-v2-only.txt"));
     QVERIFY(!targetZip.isEmpty() && !otherZip.isEmpty() && !otherV2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(targetZip).success);
     QVERIFY(PluginInstaller::installFromFile(otherZip).success);
 
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression("package declares id 'org.test.otherinstalled', not 'org.test.updatetarget'"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("package declares id 'org.test.otherinstalled', not 'org.test.updatetarget'"));
     const PluginInstallResult result = PluginInstaller::stageUpdate(id, otherV2Zip);
     verifyExpectedLogMessage();
     QVERIFY(!result.success);
@@ -1260,11 +1197,8 @@ void PluginInstallerTest::_applyWithNothingInstalledDiscards_test()
     // The plugin went away after its update was staged (a remove whose discard failed,
     // or a hand delete). The update must not install it again.
     const QString id = QStringLiteral("org.test.removedafterstage");
-    const QString v1Zip =
-        _writePackageZip(QStringLiteral("removed-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("removed-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("removed-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("removed-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(id, v2Zip).success);
@@ -1285,11 +1219,8 @@ void PluginInstallerTest::_installUnsafeIdRejected_test()
 {
     // A staged update that a manual install with id ".pending" would otherwise delete
     const QString stagedId = QStringLiteral("org.test.keepstaged");
-    const QString v1Zip = _writePackageZip(QStringLiteral("keep-v1.qgcplugin"), _validManifestJson(stagedId),
-                                           QStringLiteral("v1-only.txt"));
-    const QString v2Zip =
-        _writePackageZip(QStringLiteral("keep-v2.qgcplugin"), _validManifestJson(stagedId, QStringLiteral("2.0.0")),
-                         QStringLiteral("v2-only.txt"));
+    const QString v1Zip = _writePackageZip(QStringLiteral("keep-v1.qgcplugin"), _validManifestJson(stagedId), QStringLiteral("v1-only.txt"));
+    const QString v2Zip = _writePackageZip(QStringLiteral("keep-v2.qgcplugin"), _validManifestJson(stagedId, QStringLiteral("2.0.0")), QStringLiteral("v2-only.txt"));
     QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
     QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
     QVERIFY(PluginInstaller::stageUpdate(stagedId, v2Zip).success);
@@ -1303,12 +1234,10 @@ void PluginInstallerTest::_installUnsafeIdRejected_test()
 
     const QStringList unsafeIds = {QStringLiteral(".."), QStringLiteral(".pending"), QStringLiteral(".previous")};
     for (const QString& unsafeId : unsafeIds) {
-        const QString zipPath = _writePackageZip(QStringLiteral("unsafe-id.qgcplugin"), _validManifestJson(unsafeId),
-                                                 QStringLiteral("payload.txt"));
+        const QString zipPath = _writePackageZip(QStringLiteral("unsafe-id.qgcplugin"), _validManifestJson(unsafeId), QStringLiteral("payload.txt"));
         QVERIFY(!zipPath.isEmpty());
 
-        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                         QRegularExpression("cannot name a package directory"));
+        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("cannot name a package directory"));
         const PluginInstallResult result = PluginInstaller::installFromFile(zipPath);
         verifyExpectedLogMessage();
         QVERIFY2(!result.success, qPrintable(unsafeId));
@@ -1324,9 +1253,7 @@ void PluginInstallerTest::_readManifestRunsInstallChecks_test()
 {
     // A caller checks a package through this before it installs it, so it must reject
     // what an install rejects, with the same reason, and write nothing.
-    const QString goodZip =
-        _writePackageZip(QStringLiteral("readmanifest.qgcplugin"), _validManifestJson(QStringLiteral("org.test.read")),
-                         QStringLiteral("marker.txt"));
+    const QString goodZip = _writePackageZip(QStringLiteral("readmanifest.qgcplugin"), _validManifestJson(QStringLiteral("org.test.read")), QStringLiteral("marker.txt"));
     QVERIFY(!goodZip.isEmpty());
     QString error;
     const PluginManifest manifest = PluginInstaller::readManifest(goodZip, &error);
@@ -1339,12 +1266,10 @@ void PluginInstallerTest::_readManifestRunsInstallChecks_test()
     const QString manifestless = _writeZip(QStringLiteral("readmanifest-none.qgcplugin"), entries);
     QVERIFY(!manifestless.isEmpty());
 
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression("archive does not contain qgcplugin.json at its root"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("archive does not contain qgcplugin.json at its root"));
     QVERIFY(PluginInstaller::readManifest(manifestless, &error).id.isEmpty());
     verifyExpectedLogMessage();
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
-                     QRegularExpression("archive does not contain qgcplugin.json at its root"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("archive does not contain qgcplugin.json at its root"));
     const PluginInstallResult install = PluginInstaller::installFromFile(manifestless);
     verifyExpectedLogMessage();
     QVERIFY(!install.success);

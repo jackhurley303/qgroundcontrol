@@ -8,11 +8,12 @@
  ****************************************************************************/
 
 #include "PluginSettings.h"
-#include "FactMetaData.h"
-#include "SettingsFact.h"
-#include "QGCLoggingCategory.h"
 
 #include <QtCore/QSettings>
+
+#include "FactMetaData.h"
+#include "QGCLoggingCategory.h"
+#include "SettingsFact.h"
 
 QGC_LOGGING_CATEGORY(PluginSettingsLog, "PluginSystem.PluginSettings")
 
@@ -70,10 +71,12 @@ QStringList PluginSettings::registeredPluginIds() const
 }
 
 namespace {
+
 // Sibling group of the enabled Facts ("Plugins/<id>"); keyed the same way.
 constexpr const char* kApprovedDigestsGroup = "Plugins/ApprovedDigests";
 constexpr const char* kStagedDigestsGroup = "Plugins/StagedDigests";
-} // namespace
+
+}  // namespace
 
 QString PluginSettings::approvedPluginDigest(const QString& pluginId) const
 {

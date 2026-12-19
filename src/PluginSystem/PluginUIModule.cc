@@ -55,11 +55,9 @@ void PluginUIModule::registerTypes()
     // split would look correct in every test that calls one — but fileImported() and
     // importFailed() are emitted from a single instance, and a panel that imported
     // through the other URI would silently never hear them.
-    qmlRegisterSingletonType<QGCFileDialogController>(
-        kUri, kVersionMajor, kVersionMinor, "QGCFileDialogController", [](QQmlEngine* engine, QJSEngine*) -> QObject* {
-            return engine->singletonInstance<QGCFileDialogController*>(QStringLiteral("QGC"),
-                                                                       QStringLiteral("QGCFileDialogController"));
-        });
+    qmlRegisterSingletonType<QGCFileDialogController>(kUri, kVersionMajor, kVersionMinor, "QGCFileDialogController", [](QQmlEngine* engine, QJSEngine*) -> QObject* {
+        return engine->singletonInstance<QGCFileDialogController*>(QStringLiteral("QGC"), QStringLiteral("QGCFileDialogController"));
+    });
 
     // The host-global facade. QGroundControlQmlGlobal itself is not published —
     // only this narrow view over it. Registered under its own class name, like
@@ -71,7 +69,5 @@ void PluginUIModule::registerTypes()
     // the engine already resolves as the real QGC-URI singleton rather than
     // holding a second copy of its state.
     qmlRegisterSingletonType<QGCPluginUIGlobal>(
-        kUri, kVersionMajor, kVersionMinor, "QGCPluginUIGlobal", [](QQmlEngine* engine, QJSEngine* jsEngine) -> QObject* {
-            return QGCPluginUIGlobal::create(engine, jsEngine);
-        });
+        kUri, kVersionMajor, kVersionMinor, "QGCPluginUIGlobal", [](QQmlEngine* engine, QJSEngine* jsEngine) -> QObject* { return QGCPluginUIGlobal::create(engine, jsEngine); });
 }

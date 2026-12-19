@@ -14,9 +14,6 @@
 
 QGCParameterService::QGCParameterService(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCParameterService::~QGCParameterService()
-{
-}
+QGCParameterService::~QGCParameterService() {}

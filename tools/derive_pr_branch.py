@@ -343,6 +343,14 @@ PLUGIN_SDK = PRSpec(
         "src/CMakeLists.txt",
         "src/qgc_version.h.in",
         "test/CMakeLists.txt",
+        # User and developer docs for the Plugins settings page and the replay player.
+        "docs/en/qgc-user-guide/settings_view/plugins.md",
+        "docs/en/qgc-user-guide/settings_view/settings_view.md",
+        "docs/en/SUMMARY.md",
+        "docs/en/qgc-dev-guide/views/fly.md",
+        # Both state the count of portable tests, which PluginAbiTest raises to eleven.
+        "test/README.md",
+        ".github/ci-notes/platforms.md",
     ),
     patch_paths=(
         ".github/workflows/macos.yml",
@@ -482,6 +490,10 @@ PLUGIN_SDK = PRSpec(
                 "src/AppSettings/CMakeLists.txt",
                 "resources/InstrumentValueIcons/plugins.svg",
                 "src/MainWindow/MainWindow.qml",
+                "docs/en/qgc-user-guide/settings_view/plugins.md",
+                "docs/en/qgc-user-guide/settings_view/settings_view.md",
+                "docs/en/SUMMARY.md",
+                "docs/en/qgc-dev-guide/views/fly.md",
             ),
         ),
         (
@@ -526,6 +538,8 @@ PLUGIN_SDK = PRSpec(
                 "tools/tests/test_check_plugin_ui_contract.py",
                 "tools/tests/test_pack_plugin.py",
                 "tools/README.md",
+                "test/README.md",
+                ".github/ci-notes/platforms.md",
                 ".github/workflows/macos.yml",
                 ".github/workflows/linux.yml",
                 "tools/tests/ci/contracts/test_appimage_packaging_contract.py",

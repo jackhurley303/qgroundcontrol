@@ -51,8 +51,7 @@ void HostVehicleServicesTest::_missionServiceReadyAndSave_test()
     QGCMissionServiceImpl service;
     const int vehicleId = vehicle()->id();
 
-    QVERIFY(waitForCondition([this] { return vehicle()->initialPlanRequestComplete(); },
-                             TestTimeout::longMs(), QStringLiteral("initialPlanRequestComplete")));
+    QVERIFY(waitForCondition([this] { return vehicle()->initialPlanRequestComplete(); }, TestTimeout::longMs(), QStringLiteral("initialPlanRequestComplete")));
     QVERIFY(service.missionReady(vehicleId));
 
     QTemporaryDir tempDir;
@@ -218,11 +217,11 @@ void HostVehicleServicesTest::_parameterDiffRoundTrip_test()
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
     const QString paramsPath = tempDir.filePath(QStringLiteral("diff.params"));
-    QVERIFY(_writeParamFile(paramsPath, {
-        QStringLiteral("# Onboard parameters"),
-        _qgcParamLine(vehicleId, componentId, paramName, QString::number(newValue),
-                      ParameterManager::factTypeToMavType(fact->type())),
-    }));
+    QVERIFY(_writeParamFile(paramsPath,
+                            {
+                                QStringLiteral("# Onboard parameters"),
+                                _qgcParamLine(vehicleId, componentId, paramName, QString::number(newValue), ParameterManager::factTypeToMavType(fact->type())),
+                            }));
 
     const QVariantMap result = service.diffParametersFromFile(vehicleId, paramsPath);
     QCOMPARE(result.value(QGCParameterDiffResult::error).toString(), QString());
@@ -288,9 +287,10 @@ void HostVehicleServicesTest::_parameterDiffOffVehicleParameter_test()
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
     const QString paramsPath = tempDir.filePath(QStringLiteral("unknown.params"));
-    QVERIFY(_writeParamFile(paramsPath, {
-        _qgcParamLine(vehicleId, componentId, unknownName, QStringLiteral("7"), MAV_PARAM_TYPE_INT32),
-    }));
+    QVERIFY(_writeParamFile(paramsPath,
+                            {
+                                _qgcParamLine(vehicleId, componentId, unknownName, QStringLiteral("7"), MAV_PARAM_TYPE_INT32),
+                            }));
 
     // QGC format carries the type, so an unknown parameter is still writable —
     // it is reported as an entry, not as missing
@@ -336,8 +336,7 @@ void HostVehicleServicesTest::_parameterDiffOffVehicleParameter_test()
     wideTypeEntry[QGCParameterDiffEntry::mavType] = static_cast<int>(MAV_PARAM_TYPE_INT64);
 
     for (const QVariantMap& rejected : {untypedEntry, unconvertibleEntry, bogusTypeEntry, wideTypeEntry}) {
-        expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg,
-                         QRegularExpression("Ignoring off-vehicle parameter diff entry with no usable MAVLink type/value"));
+        expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg, QRegularExpression("Ignoring off-vehicle parameter diff entry with no usable MAVLink type/value"));
         QCOMPARE(service.writeParameterDiff(vehicleId, QVariantList{rejected}), 0);
         verifyExpectedLogMessage();
     }
@@ -363,8 +362,7 @@ void HostVehicleServicesTest::_parameterDiffRefusesReadOnlyWrite_test()
     // an entry can also be hand-built or held while the vehicle's own metadata
     // moves on — so the write has to refuse them too, not inherit the promise.
     fact->metaData()->setReadOnly(true);
-    expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg,
-                     QRegularExpression("Ignoring parameter diff entry for a read-only parameter"));
+    expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg, QRegularExpression("Ignoring parameter diff entry for a read-only parameter"));
     const int written = service.writeParameterDiff(vehicleId, QVariantList{entry});
     verifyExpectedLogMessage();
     fact->metaData()->setReadOnly(false);
@@ -388,10 +386,11 @@ void HostVehicleServicesTest::_parameterDiffMissionPlannerFormat_test()
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
     const QString paramsPath = tempDir.filePath(QStringLiteral("mp.params"));
-    QVERIFY(_writeParamFile(paramsPath, {
-        QStringLiteral("%1,%2").arg(fact->name(), QString::number(newValue)),
-        QStringLiteral("%1,%2").arg(unknownName, QStringLiteral("7")),
-    }));
+    QVERIFY(_writeParamFile(paramsPath,
+                            {
+                                QStringLiteral("%1,%2").arg(fact->name(), QString::number(newValue)),
+                                QStringLiteral("%1,%2").arg(unknownName, QStringLiteral("7")),
+                            }));
 
     // Two columns carry no type, so a parameter the vehicle doesn't have
     // cannot be written — it is reported as missing instead of as an entry
@@ -422,32 +421,31 @@ void HostVehicleServicesTest::_parameterDiffRejectsUnusableValues_test()
     const QString paramsPath = tempDir.filePath(QStringLiteral("garbage.params"));
     const QString offVehicleName = QStringLiteral("QGC_DIFF_TEST_UNKNOWN");
     const QString wideTypeName = QStringLiteral("QGC_DIFF_TEST_WIDE");
-    QVERIFY(_writeParamFile(paramsPath, {
-        _qgcParamLine(vehicleId, componentId, fact->name(), QStringLiteral("not-a-number"),
-                      ParameterManager::factTypeToMavType(fact->type())),
-        // Off-vehicle: nothing to borrow metadata from, so the file's own
-        // MAVLink type is what "5.5 is not an int32" has to be judged against
-        _qgcParamLine(vehicleId, componentId, offVehicleName, QStringLiteral("5.5"), MAV_PARAM_TYPE_INT32),
-        // A type a classic PARAM_SET cannot carry at all, rejected at parse
-        // rather than left for the encoder to mangle
-        _qgcParamLine(vehicleId, componentId, wideTypeName, QStringLiteral("5"), MAV_PARAM_TYPE_INT64),
-    }));
+    QVERIFY(_writeParamFile(
+        paramsPath,
+        {
+            _qgcParamLine(vehicleId, componentId, fact->name(), QStringLiteral("not-a-number"), ParameterManager::factTypeToMavType(fact->type())),
+            // Off-vehicle: nothing to borrow metadata from, so the file's own
+            // MAVLink type is what "5.5 is not an int32" has to be judged against
+            _qgcParamLine(vehicleId, componentId, offVehicleName, QStringLiteral("5.5"), MAV_PARAM_TYPE_INT32),
+            // A type a classic PARAM_SET cannot carry at all, rejected at parse
+            // rather than left for the encoder to mangle
+            _qgcParamLine(vehicleId, componentId, wideTypeName, QStringLiteral("5"), MAV_PARAM_TYPE_INT64),
+        }));
 
     // A value that cannot become the parameter's type is reported, never turned
     // into a diff row promising a change the write could not make
     const QVariantMap result = service.diffParametersFromFile(vehicleId, paramsPath);
     QCOMPARE(result.value(QGCParameterDiffResult::error).toString(), QString());
     QVERIFY(result.value(QGCParameterDiffResult::entries).toList().isEmpty());
-    QCOMPARE(result.value(QGCParameterDiffResult::invalidParameters).toStringList(),
-             QStringList({fact->name(), offVehicleName, wideTypeName}));
+    QCOMPARE(result.value(QGCParameterDiffResult::invalidParameters).toStringList(), QStringList({fact->name(), offVehicleName, wideTypeName}));
 
     // And a hand-built entry carrying the same value is skipped by the write
     QVariantMap entry;
     entry[QGCParameterDiffEntry::componentId] = componentId;
     entry[QGCParameterDiffEntry::name] = fact->name();
     entry[QGCParameterDiffEntry::rawValue] = QStringLiteral("not-a-number");
-    expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg,
-                     QRegularExpression("Ignoring parameter diff entry with an unusable value"));
+    expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg, QRegularExpression("Ignoring parameter diff entry with an unusable value"));
     QCOMPARE(service.writeParameterDiff(vehicleId, QVariantList{entry}), 0);
     verifyExpectedLogMessage();
     QCOMPARE(fact->rawValue(), originalValue);
@@ -464,10 +462,11 @@ void HostVehicleServicesTest::_parameterDiffReportsFileFlags_test()
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
     const QString paramsPath = tempDir.filePath(QStringLiteral("flags.params"));
-    QVERIFY(_writeParamFile(paramsPath, {
-        _qgcParamLine(vehicleId + 1, componentId, QStringLiteral("QGC_DIFF_TEST_A"), QStringLiteral("1"), MAV_PARAM_TYPE_INT32),
-        _qgcParamLine(vehicleId + 1, componentId + 1, QStringLiteral("QGC_DIFF_TEST_B"), QStringLiteral("2"), MAV_PARAM_TYPE_INT32),
-    }));
+    QVERIFY(_writeParamFile(paramsPath,
+                            {
+                                _qgcParamLine(vehicleId + 1, componentId, QStringLiteral("QGC_DIFF_TEST_A"), QStringLiteral("1"), MAV_PARAM_TYPE_INT32),
+                                _qgcParamLine(vehicleId + 1, componentId + 1, QStringLiteral("QGC_DIFF_TEST_B"), QStringLiteral("2"), MAV_PARAM_TYPE_INT32),
+                            }));
 
     const QVariantMap result = service.diffParametersFromFile(vehicleId, paramsPath);
     QCOMPARE(result.value(QGCParameterDiffResult::error).toString(), QString());
@@ -501,17 +500,17 @@ void HostVehicleServicesTest::_parameterDiffRejectsBadInput_test()
 
     // Readable, but nothing a parameter file parser can use
     const QString garbagePath = tempDir.filePath(QStringLiteral("prose.params"));
-    QVERIFY(_writeParamFile(garbagePath, {
-        QStringLiteral("# only a comment"),
-        QStringLiteral("three columns here"),
-    }));
+    QVERIFY(_writeParamFile(garbagePath,
+                            {
+                                QStringLiteral("# only a comment"),
+                                QStringLiteral("three columns here"),
+                            }));
     result = service.diffParametersFromFile(vehicleId, garbagePath);
     QVERIFY(!result.value(QGCParameterDiffResult::error).toString().isEmpty());
     QVERIFY(result.value(QGCParameterDiffResult::entries).toList().isEmpty());
 
     // An entry with no name is skipped rather than written
-    expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg,
-                     QRegularExpression("Ignoring parameter diff entry with no name"));
+    expectLogMessage("PluginSystem.QGCHostServices", QtWarningMsg, QRegularExpression("Ignoring parameter diff entry with no name"));
     QCOMPARE(service.writeParameterDiff(vehicleId, QVariantList{QVariantMap()}), 0);
     verifyExpectedLogMessage();
 }

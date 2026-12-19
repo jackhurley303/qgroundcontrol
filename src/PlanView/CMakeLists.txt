@@ -3,7 +3,8 @@
 # Mission planning view, editors, and map visuals
 # ============================================================================
 
-qt_add_library(PlanViewModule STATIC
+qt_add_library(
+    PlanViewModule STATIC
     PlanViewActionContext.h
     PlanViewActionContext.cc
 )

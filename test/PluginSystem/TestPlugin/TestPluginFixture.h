@@ -11,7 +11,6 @@
 
 #include <QGCPluginAPI/QGCPlugin.h>
 #include <QGCPluginAPI/QGCPluginInterface.h>
-
 #include <QtCore/QObject>
 #include <QtCore/QtPlugin>
 

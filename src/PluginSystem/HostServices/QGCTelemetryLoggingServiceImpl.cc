@@ -8,15 +8,14 @@
  ****************************************************************************/
 
 #include "QGCTelemetryLoggingServiceImpl.h"
+
 #include "MAVLinkProtocol.h"
 
 QGCTelemetryLoggingServiceImpl::QGCTelemetryLoggingServiceImpl(QObject* parent)
     : QGCTelemetryLoggingService(parent)
 {
-    connect(MAVLinkProtocol::instance(), &MAVLinkProtocol::tlogLoggingChanged,
-            this, &QGCTelemetryLoggingService::tlogLoggingChanged);
-    connect(MAVLinkProtocol::instance(), &MAVLinkProtocol::hasPendingLogChanged,
-            this, &QGCTelemetryLoggingService::hasPendingLogChanged);
+    connect(MAVLinkProtocol::instance(), &MAVLinkProtocol::tlogLoggingChanged, this, &QGCTelemetryLoggingService::tlogLoggingChanged);
+    connect(MAVLinkProtocol::instance(), &MAVLinkProtocol::hasPendingLogChanged, this, &QGCTelemetryLoggingService::hasPendingLogChanged);
 }
 
 bool QGCTelemetryLoggingServiceImpl::tlogLogging() const

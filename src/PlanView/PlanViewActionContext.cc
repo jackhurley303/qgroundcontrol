@@ -21,8 +21,7 @@ PlanViewActionContext* PlanViewActionContext::instance()
 
 PlanViewActionContext::PlanViewActionContext(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
 void PlanViewActionContext::registerSaveOverride()
 {

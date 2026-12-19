@@ -86,8 +86,8 @@ Item {
         id:           _panel
         width:        _settings.savedWidth  > 0 ? _settings.savedWidth  : _defaultPanelWidth
         height:       _settings.savedHeight > 0 ? _settings.savedHeight : _defaultPanelHeight
-        color:        Qt.rgba(0.08, 0.08, 0.08, 0.88)
-        border.color: Qt.rgba(1, 1, 1, 0.12)
+        color:        qgcPal.windowTransparent
+        border.color: qgcPal.borderSubtle
         border.width: 1
         radius:       ScreenTools.defaultFontPixelHeight / 2
         clip:         true
@@ -111,7 +111,7 @@ Item {
             anchors.left:   parent.left
             anchors.right:  parent.right
             height:         _headerHeight
-            color:          Qt.rgba(0, 0, 0, 0.25)
+            color:          qgcPal.windowPanel
 
             // Bottom separator
             Rectangle {
@@ -119,7 +119,7 @@ Item {
                 anchors.left:   parent.left
                 anchors.right:  parent.right
                 height:         1
-                color:          Qt.rgba(1, 1, 1, 0.1)
+                color:          qgcPal.borderSubtle
             }
 
             // Plugin name label
@@ -130,7 +130,7 @@ Item {
                 anchors.rightMargin:    _margin
                 anchors.verticalCenter: parent.verticalCenter
                 font.bold:              true
-                color:                  "white"
+                color:                  qgcPal.textPrimary
                 elide:                  Text.ElideRight
                 text:                   panelItem ? panelItem.name : ""
             }
@@ -142,7 +142,7 @@ Item {
                 anchors.top:    parent.top
                 anchors.bottom: parent.bottom
                 width:          _headerHeight
-                color:          _popOutMa.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                color:          _popOutMa.containsMouse ? qgcPal.toolStripHoverColor : "transparent"
                 visible:        !ScreenTools.isMobile
                 z:              10
 
@@ -153,7 +153,7 @@ Item {
                     sourceSize.width: width
                     source:           "/qmlimages/FloatingWindow.svg"
                     fillMode:         Image.PreserveAspectFit
-                    color:            "white"
+                    color:            qgcPal.textPrimary
                 }
 
                 MouseArea {
@@ -172,13 +172,13 @@ Item {
                 anchors.top:            parent.top
                 anchors.bottom:         parent.bottom
                 width:                  _headerHeight
-                color:                  _minimizeMa.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                color:                  _minimizeMa.containsMouse ? qgcPal.toolStripHoverColor : "transparent"
                 z:                      10
 
                 QGCLabel {
                     anchors.centerIn: parent
                     text:             "−"
-                    color:            "white"
+                    color:            qgcPal.textPrimary
                     font.pixelSize:   ScreenTools.defaultFontPixelHeight * 0.9
                 }
 
@@ -421,16 +421,20 @@ Item {
             height:         _handleSize
             visible:        ScreenTools.isMobile
             z:              4
+
+            property color _strokeColor: qgcPal.textPrimary
+
+            on_StrokeColorChanged: requestPaint()
             onPaint: {
                 var ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
-                ctx.strokeStyle = "white"
+                ctx.strokeStyle = _strokeColor
                 ctx.globalAlpha = 0.5
                 ctx.lineWidth   = 1.5
                 for (var i = 1; i <= 3; i++) {
                     ctx.beginPath()
-                    ctx.moveTo(width,         height - i * 5)
-                    ctx.lineTo(width - i * 5, height)
+                    ctx.moveTo(width,                       height - i * _handleSize / 4)
+                    ctx.lineTo(width - i * _handleSize / 4, height)
                     ctx.stroke()
                 }
             }

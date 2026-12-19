@@ -8,19 +8,6 @@
  ****************************************************************************/
 
 #include "QGCPluginManager.h"
-#include "QGCPlugin.h"
-#include "QGCLoggingCategory.h"
-#include "PluginInstaller.h"
-#include "PluginTrustGate.h"
-#include "Fact.h"
-#include "HostServices/QGCAppServiceImpl.h"
-#include "HostServices/QGCHostServicesImpl.h"
-#include "HostServices/QGCMissionServiceImpl.h"
-#include "HostServices/QGCParameterDiffServiceImpl.h"
-#include "HostServices/QGCParameterServiceImpl.h"
-#include "HostServices/QGCReplayServiceImpl.h"
-#include "HostServices/QGCTelemetryLoggingServiceImpl.h"
-#include "HostServices/QGCVehicleServiceImpl.h"
 
 #include <QtCore/QApplicationStatic>
 #include <QtCore/QDateTime>
@@ -30,6 +17,20 @@
 #include <QtCore/QTimeZone>
 #include <QtQml/QQmlEngine>
 #include <QtQml/qqml.h>
+
+#include "Fact.h"
+#include "HostServices/QGCAppServiceImpl.h"
+#include "HostServices/QGCHostServicesImpl.h"
+#include "HostServices/QGCMissionServiceImpl.h"
+#include "HostServices/QGCParameterDiffServiceImpl.h"
+#include "HostServices/QGCParameterServiceImpl.h"
+#include "HostServices/QGCReplayServiceImpl.h"
+#include "HostServices/QGCTelemetryLoggingServiceImpl.h"
+#include "HostServices/QGCVehicleServiceImpl.h"
+#include "PluginInstaller.h"
+#include "PluginTrustGate.h"
+#include "QGCLoggingCategory.h"
+#include "QGCPlugin.h"
 
 QGC_LOGGING_CATEGORY(QGCPluginManagerLog, "PluginSystem.QGCPluginManager");
 
@@ -56,11 +57,11 @@ QString pluginStateName(PluginState state)
     return QStringLiteral("Failed");
 }
 
-} // namespace
+}  // namespace
 
 Q_APPLICATION_STATIC(QGCPluginManager, _qgcPluginManagerInstance);
 
-QGCPluginManager::QGCPluginManager(QObject *parent)
+QGCPluginManager::QGCPluginManager(QObject* parent)
     : QObject(parent)
 {
     qCDebug(QGCPluginManagerLog) << this;
@@ -72,7 +73,7 @@ QGCPluginManager::~QGCPluginManager()
     cleanup();
 }
 
-QGCPluginManager *QGCPluginManager::instance()
+QGCPluginManager* QGCPluginManager::instance()
 {
     return _qgcPluginManagerInstance();
 }
@@ -87,7 +88,7 @@ void QGCPluginManager::init()
     _loadPlugins();
 }
 
-void QGCPluginManager::setQmlEngine(QQmlEngine *engine)
+void QGCPluginManager::setQmlEngine(QQmlEngine* engine)
 {
     _qmlEngine = engine;
 }
@@ -162,27 +163,25 @@ QVariantList QGCPluginManager::knownPlugins() const
 {
     QVariantList pluginList;
     for (const PluginLoadInfo& record : _recordStore.records()) {
-        const QString statusText = record.updateError.isEmpty()
-                                       ? _statusText(record)
-                                       : tr("%1 (update failed: %2)").arg(_statusText(record), record.updateError);
+        const QString statusText = record.updateError.isEmpty() ? _statusText(record) : tr("%1 (update failed: %2)").arg(_statusText(record), record.updateError);
         QVariantMap info;
-        info["id"]          = record.manifest.id;
-        info["name"]        = record.manifest.name;
-        info["version"]     = record.manifest.version.toString();
-        info["vendor"]      = record.manifest.vendor;
+        info["id"] = record.manifest.id;
+        info["name"] = record.manifest.name;
+        info["version"] = record.manifest.version.toString();
+        info["vendor"] = record.manifest.vendor;
         info["description"] = record.manifest.description;
-        info["tier"]        = PluginManifest::tierToString(record.manifest.tier);
-        info["state"]       = pluginStateName(record.state);
+        info["tier"] = PluginManifest::tierToString(record.manifest.tier);
+        info["state"] = pluginStateName(record.state);
         info["statusText"] = statusText;
         info["updateError"] = record.updateError;
         const QString pendingDir = PluginInstaller::pendingUpdateDir(record.manifest.id);
         info["updateStaged"] = !pendingDir.isEmpty() && QFileInfo::exists(pendingDir);
-        info["sourceText"]  = _sourceText(record);
-        info["buildText"]   = _buildText(record);
+        info["sourceText"] = _sourceText(record);
+        info["buildText"] = _buildText(record);
         // The raw discriminator stays available for the tooltip: two builds are told
         // apart by the whole marker, not by the minute _buildText() renders.
         info["buildMarker"] = record.buildMarker;
-        info["removable"]   = _isRemovable(record);
+        info["removable"] = _isRemovable(record);
         pluginList.append(info);
     }
     return pluginList;
@@ -393,10 +392,8 @@ void QGCPluginManager::_ensureHostServices()
     _hostServices->registerService(QGCParameterServiceId, new QGCParameterServiceImpl(_hostServices));
     _hostServices->registerService(QGCParameterDiffServiceId, new QGCParameterDiffServiceImpl(_hostServices));
     _hostServices->registerService(QGCAppServiceId, new QGCAppServiceImpl(_hostServices));
-    qCDebug(QGCPluginManagerLog) << "Host services ready:"
-        << QGCReplayServiceId << QGCTelemetryLoggingServiceId
-        << QGCVehicleServiceId << QGCMissionServiceId << QGCParameterServiceId
-        << QGCParameterDiffServiceId << QGCAppServiceId;
+    qCDebug(QGCPluginManagerLog) << "Host services ready:" << QGCReplayServiceId << QGCTelemetryLoggingServiceId << QGCVehicleServiceId << QGCMissionServiceId
+                                 << QGCParameterServiceId << QGCParameterDiffServiceId << QGCAppServiceId;
 }
 
 void QGCPluginManager::_activateRecord(PluginLoadInfo& record)
@@ -416,17 +413,15 @@ void QGCPluginManager::_activateRecord(PluginLoadInfo& record)
     QGCPlugin* plugin = record.plugin;
     const QString pluginId = record.manifest.id;
 
-    qCDebug(QGCPluginManagerLog) << "  - Activated" << pluginId << "build marker:"
-        << (record.buildMarker.isEmpty() ? QStringLiteral("<none>") : record.buildMarker);
+    qCDebug(QGCPluginManagerLog) << "  - Activated" << pluginId << "build marker:" << (record.buildMarker.isEmpty() ? QStringLiteral("<none>") : record.buildMarker);
 
     // Tier qml packages have no binary — nothing to init() or query for a replay
     // extension; their contributions came entirely from the manifest (D1).
     if (plugin) {
         record.staleImage = _mapBinaryAndDetectStaleImage(record.filePath);
         if (record.staleImage) {
-            qCWarning(QGCPluginManagerLog) << "Plugin" << pluginId
-                << "was replaced on disk after this process mapped it; the previously loaded build"
-                << "keeps executing until QGroundControl restarts -" << record.filePath;
+            qCWarning(QGCPluginManagerLog) << "Plugin" << pluginId << "was replaced on disk after this process mapped it; the previously loaded build"
+                                           << "keeps executing until QGroundControl restarts -" << record.filePath;
         }
 
         _ensureHostServices();
@@ -438,12 +433,10 @@ void QGCPluginManager::_activateRecord(PluginLoadInfo& record)
         if (record.contributions.providesReplayExtension) {
             QGCReplayExtension* ext = plugin->replayExtension();
             if (!ext) {
-                qCWarning(QGCPluginManagerLog) << "Plugin" << pluginId
-                    << "declares a replay extension in its manifest but provides none";
+                qCWarning(QGCPluginManagerLog) << "Plugin" << pluginId << "declares a replay extension in its manifest but provides none";
             } else if (_replayExtension && _replayExtension != ext) {
-                qCWarning(QGCPluginManagerLog) << "Plugin" << pluginId
-                    << "provides a replay extension, but one is already registered by another plugin"
-                    << "- ignoring (first registration wins)";
+                qCWarning(QGCPluginManagerLog) << "Plugin" << pluginId << "provides a replay extension, but one is already registered by another plugin"
+                                               << "- ignoring (first registration wins)";
             }
         }
     }
@@ -457,9 +450,7 @@ bool QGCPluginManager::_mapBinaryAndDetectStaleImage(const QString& filePath)
     // Size and modification time, not a content hash: this runs on every activation,
     // and an install (or a rebuild over a deployed plugin) always rewrites both.
     const QFileInfo info(filePath);
-    const QString fingerprint = QStringLiteral("%1/%2")
-        .arg(info.size())
-        .arg(info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch());
+    const QString fingerprint = QStringLiteral("%1/%2").arg(info.size()).arg(info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch());
 
     const auto mapped = _mappedBinaries.constFind(filePath);
     if (mapped == _mappedBinaries.constEnd()) {
@@ -645,9 +636,7 @@ void QGCPluginManager::reloadPlugin(const QString& pluginId)
     // Re-inspect the stored path only: the manifest may have changed on disk. A
     // package re-inspects via its directory (the sidecar qgcplugin.json governs
     // identity/contributions), not the resolved binary path inspect() expects.
-    PluginLoadInfo fresh = record->packageDir.isEmpty()
-        ? QGCPluginLoader::inspect(record->filePath)
-        : QGCPluginLoader::inspectPackage(record->packageDir);
+    PluginLoadInfo fresh = record->packageDir.isEmpty() ? QGCPluginLoader::inspect(record->filePath) : QGCPluginLoader::inspectPackage(record->packageDir);
     fresh.plugin = nullptr;
 
     if (fresh.manifest.id != pluginId) {
@@ -655,9 +644,7 @@ void QGCPluginManager::reloadPlugin(const QString& pluginId)
         // Keep the record's identity so the settings key and id lookups stay coherent;
         // a plugin with a new id is picked up on restart.
         record->state = PluginState::Failed;
-        record->errorString = fresh.manifest.id.isEmpty()
-            ? fresh.errorString
-            : QStringLiteral("plugin id changed on disk (now %1); restart to load it").arg(fresh.manifest.id);
+        record->errorString = fresh.manifest.id.isEmpty() ? fresh.errorString : QStringLiteral("plugin id changed on disk (now %1); restart to load it").arg(fresh.manifest.id);
         qCWarning(QGCPluginManagerLog) << "Reload inspection failed:" << record->filePath << "-" << record->errorString;
     } else {
         PluginTrustGate::applyTrustGate(fresh, _recordStore);
@@ -694,9 +681,7 @@ QString QGCPluginManager::installPlugin(const QString& zipPath)
         if (existing->state == PluginState::Active) {
             _deactivateRecord(*existing);
         }
-        _recordStore.removeIf([&installResult](const PluginLoadInfo& r) {
-            return r.manifest.id == installResult.pluginId;
-        });
+        _recordStore.removeIf([&installResult](const PluginLoadInfo& r) { return r.manifest.id == installResult.pluginId; });
     }
 
     const QString packageDir = QDir(PluginInstaller::userPluginsDir()).filePath(installResult.pluginId);
@@ -729,13 +714,11 @@ QString QGCPluginManager::stagePluginUpdate(const QString& pluginId, const QStri
 
     // Consent is keyed to content (D10), so a digest that cannot be computed is an
     // update that cannot be vouched for after the restart: fail closed.
-    const PluginLoadInfo staged =
-        QGCPluginLoader::inspectPackage(PluginInstaller::pendingUpdateDir(stageResult.pluginId));
+    const PluginLoadInfo staged = QGCPluginLoader::inspectPackage(PluginInstaller::pendingUpdateDir(stageResult.pluginId));
     const QString digest = PluginTrustGate::consentDigest(staged);
     if (digest.isEmpty()) {
         _discardPendingUpdate(stageResult.pluginId);
-        qCWarning(QGCPluginManagerLog) << "Could not read the staged update of" << stageResult.pluginId
-                                       << "to record consent";
+        qCWarning(QGCPluginManagerLog) << "Could not read the staged update of" << stageResult.pluginId << "to record consent";
         return tr("Could not read the staged update to record consent");
     }
     _recordStore.setStagedPluginDigest(stageResult.pluginId, digest);
@@ -788,9 +771,7 @@ QString QGCPluginManager::removePlugin(const QString& pluginId)
     }
 
     // Only the removed package's record goes: a duplicate of the same id is still on disk.
-    _recordStore.removeIf([&packageDir](const PluginLoadInfo& r) {
-        return r.packageDir == packageDir;
-    });
+    _recordStore.removeIf([&packageDir](const PluginLoadInfo& r) { return r.packageDir == packageDir; });
 
     // Removal revokes consent: a copy of the same content arriving later (by any
     // means) starts unapproved again rather than inheriting the old approval.

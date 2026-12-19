@@ -14,9 +14,6 @@
 
 QGCMissionService::QGCMissionService(QObject* parent)
     : QObject(parent)
-{
-}
+{}
 
-QGCMissionService::~QGCMissionService()
-{
-}
+QGCMissionService::~QGCMissionService() {}

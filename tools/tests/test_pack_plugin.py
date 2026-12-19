@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for pack_plugin.py — the .qgcplugin packer.
 
 The tool's whole value is that a package it produces installs, so the cases here are the

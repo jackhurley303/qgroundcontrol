@@ -23,16 +23,19 @@ inline constexpr const char* QGCParameterDiffServiceId = "qgc.parameterDiff/1";
 /// Keys of the result map returned by
 /// QGCParameterDiffService::diffParametersFromFile().
 namespace QGCParameterDiffResult {
+
 inline constexpr const char* entries = "entries";                        ///< QVariantList of entry maps
 inline constexpr const char* missingParameters = "missingParameters";    ///< QStringList
 inline constexpr const char* invalidParameters = "invalidParameters";    ///< QStringList
 inline constexpr const char* otherVehicle = "otherVehicle";              ///< bool
 inline constexpr const char* multipleComponents = "multipleComponents";  ///< bool
 inline constexpr const char* error = "error";                            ///< QString, empty on success
+
 }  // namespace QGCParameterDiffResult
 
 /// Keys of one entry inside QGCParameterDiffResult::entries.
 namespace QGCParameterDiffEntry {
+
 inline constexpr const char* componentId = "componentId";    ///< int
 inline constexpr const char* name = "name";                  ///< QString
 inline constexpr const char* fileValue = "fileValue";        ///< QString, display form of the file's value
@@ -41,6 +44,7 @@ inline constexpr const char* onVehicle = "onVehicle";        ///< bool, false wh
 inline constexpr const char* units = "units";                ///< QString, empty when onVehicle is false
 inline constexpr const char* mavType = "mavType";            ///< int, a MAV_PARAM_TYPE a PARAM_SET can carry
 inline constexpr const char* rawValue = "rawValue";          ///< QVariant, typed to mavType; what the write sends
+
 }  // namespace QGCParameterDiffEntry
 
 /**
