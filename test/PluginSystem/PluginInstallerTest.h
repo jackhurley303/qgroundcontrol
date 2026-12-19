@@ -65,6 +65,14 @@ private slots:
     void _idCollisionReplaces_test();
     void _removeCleansDirectory_test();
     void _removeUnknownIdFails_test();
+    void _removeRefusesPathOutsidePackages_test();
+    void _reinstallFailedExtractKeepsOldPackage_test();
+    void _reinstallBlockedMoveKeepsOldPackage_test();
+    void _removeBlockedMoveKeepsPackage_test();
+    void _removeLinkedPackageKeepsTarget_test();
+    void _reinstallOverLinkKeepsTarget_test();
+    void _applySweepsLeftoverStaging_test();
+    void _installBundledRuntimeLibraryRejected_test();
     void _installInternalTierZipRejectedPreExtraction_test();
     void _installBundledPluginApiDylibRejected_test();
     void _installBundledQtFrameworkRejected_test();

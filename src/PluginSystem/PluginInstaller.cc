@@ -34,6 +34,8 @@ constexpr const char* kManifestFileName = "qgcplugin.json";
 // children that carry qgcplugin.json, so packages one level below these are never loaded.
 constexpr const char* kPendingDirName = ".pending";
 constexpr const char* kPreviousDirName = ".previous";
+constexpr const char* kIncomingDirName = ".incoming";
+constexpr const char* kRemovingDirName = ".removing";
 
 // Extraction ceiling for untrusted packages. A plugin is a binary plus QML and assets;
 // anything past this is a decompression bomb, not a package. libarchive's own pre-check
@@ -99,11 +101,17 @@ bool findBundledRuntimeEntry(const QStringList& entryNames, QString* offendingNa
         for (const QString& part : parts) {
             // Case-insensitive: this is a name-pattern heuristic, not a code check, so a
             // trivially re-cased entry (e.g. "qtcore.framework") must not slip past it.
-            const bool isPluginApiDylib = part.startsWith(QStringLiteral("libQGCPluginAPI"), Qt::CaseInsensitive)
-                && part.endsWith(QStringLiteral(".dylib"), Qt::CaseInsensitive);
-            const bool isQtRuntime = part.startsWith(QStringLiteral("Qt"), Qt::CaseInsensitive)
-                && (part.endsWith(QStringLiteral(".framework"), Qt::CaseInsensitive) || part.endsWith(QStringLiteral(".dylib"), Qt::CaseInsensitive));
-            if (isPluginApiDylib || isQtRuntime) {
+            // A shared library name per platform: .dylib, .dll, or .so with an optional version
+            // suffix (libQt6Core.so.6).
+            const bool isSharedLibrary = part.endsWith(QStringLiteral(".dylib"), Qt::CaseInsensitive)
+                || part.endsWith(QStringLiteral(".dll"), Qt::CaseInsensitive)
+                || part.endsWith(QStringLiteral(".so"), Qt::CaseInsensitive)
+                || part.contains(QStringLiteral(".so."), Qt::CaseInsensitive);
+            const QString baseName = part.startsWith(QStringLiteral("lib"), Qt::CaseInsensitive) ? part.mid(3) : part;
+            const bool isPluginApiLibrary = baseName.startsWith(QStringLiteral("QGCPluginAPI"), Qt::CaseInsensitive) && isSharedLibrary;
+            const bool isQtRuntime = baseName.startsWith(QStringLiteral("Qt"), Qt::CaseInsensitive)
+                && (part.endsWith(QStringLiteral(".framework"), Qt::CaseInsensitive) || isSharedLibrary);
+            if (isPluginApiLibrary || isQtRuntime) {
                 if (offendingNameOut) {
                     *offendingNameOut = entryName;
                 }
@@ -257,16 +265,27 @@ PluginManifest readPackageManifest(const QString& zipPath, QStringList* entryNam
     return manifest;
 }
 
+// Deletes the directory at path. A link to a directory (a symlink, or a junction on Windows)
+// is removed itself, and its target is left alone. QFile::remove() unlinks it on Unix;
+// Windows removes a directory link with QDir::rmdir().
+bool removeDirectory(const QString& path)
+{
+    const QFileInfo info(path);
+    if (info.isSymLink() || info.isJunction()) {
+        return QFile::remove(path) || QDir().rmdir(path);
+    }
+    return QDir(path).removeRecursively();
+}
+
 // Extracts a package readPackageManifest() accepted into destDir, replacing whatever is
 // there. On failure nothing is left at destDir.
 bool extractPackage(const QString& zipPath, const QStringList& entryNames, const QString& destDir, QString* errorOut)
 {
-    // Collision on id: replace. The manifest just validated is the new truth; any prior
-    // copy at this path (a previous version, or a stale/corrupt one) goes.
+    // destDir is a staging directory, so anything there is an older staged copy: replace it.
     if (QDir(destDir).exists()) {
-        qCDebug(PluginInstallerLog) << "Replacing existing package at" << destDir;
-        if (!QDir(destDir).removeRecursively()) {
-            *errorOut = QStringLiteral("could not remove existing install at '%1'").arg(destDir);
+        qCDebug(PluginInstallerLog) << "Replacing staged copy at" << destDir;
+        if (!removeDirectory(destDir)) {
+            *errorOut = QStringLiteral("could not remove the staged copy at '%1'").arg(destDir);
             qCWarning(PluginInstallerLog) << *errorOut;
             return false;
         }
@@ -279,7 +298,7 @@ bool extractPackage(const QString& zipPath, const QStringList& entryNames, const
     }
 
     if (!QGCCompression::extractArchive(zipPath, destDir, QGCCompression::Format::ZIP, nullptr, kMaxPackageBytes)) {
-        QDir(destDir).removeRecursively();
+        removeDirectory(destDir);
         *errorOut = QStringLiteral("could not extract '%1': %2").arg(zipPath, QGCCompression::lastErrorString());
         qCWarning(PluginInstallerLog) << "Extraction of" << zipPath << "failed -" << *errorOut;
         return false;
@@ -293,7 +312,7 @@ bool extractPackage(const QString& zipPath, const QStringList& entryNames, const
     // ARCHIVE_EOF from ARCHIVE_FATAL.)
     QString offendingEntry;
     if (findMissingEntry(entryNames, destDir, &offendingEntry)) {
-        QDir(destDir).removeRecursively();
+        removeDirectory(destDir);
         *errorOut = QStringLiteral("archive entry '%1' was not extracted").arg(offendingEntry);
         qCWarning(PluginInstallerLog) << "Extraction of" << zipPath << "failed -" << *errorOut;
         return false;
@@ -307,18 +326,70 @@ QString previousPackageDir(const QString& pluginsDir, const QString& pluginId)
     return QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kPreviousDirName), pluginId));
 }
 
+// Moves the package at newDir to installedDir. An installed package there is renamed aside to
+// previousDir first and deleted once the new one is in place. A directory rename happens
+// whole or not at all, so when this fails the old package is complete at one of the two paths:
+// at installedDir, or at previousDir if putting it back failed too. A delete in place could stop
+// partway, for example at a loaded DLL on Windows. newDirName names newDir in the error.
+bool movePackageIntoPlace(const QString& newDir, const QString& installedDir, const QString& previousDir,
+                          const QString& newDirName, QString* errorOut)
+{
+    const bool replacing = QFileInfo::exists(installedDir);
+    if (replacing) {
+        // A copy left at previousDir by an earlier swap is garbage, and a rename cannot land on it
+        if (QFileInfo::exists(previousDir) && !removeDirectory(previousDir)) {
+            *errorOut = QStringLiteral("could not delete '%1'").arg(previousDir);
+            return false;
+        }
+        const QString previousRoot = QFileInfo(previousDir).absolutePath();
+        if (!QDir().mkpath(previousRoot)) {
+            *errorOut = QStringLiteral("could not create '%1'").arg(previousRoot);
+            return false;
+        }
+        if (!QDir().rename(installedDir, previousDir)) {
+            *errorOut = QStringLiteral("could not move the installed package aside");
+            return false;
+        }
+    }
+
+    if (!QDir().rename(newDir, installedDir)) {
+        if (replacing && !QDir().rename(previousDir, installedDir)) {
+            // finishInterruptedUpdates() retries the restore at the next start.
+            *errorOut = QStringLiteral("could not move %1 into place, and the previous version is at '%2'")
+                            .arg(newDirName, previousDir);
+            return false;
+        }
+        *errorOut = QStringLiteral("could not move %1 into place").arg(newDirName);
+        return false;
+    }
+
+    if (replacing && !removeDirectory(previousDir)) {
+        qCWarning(PluginInstallerLog) << "Could not delete replaced package" << previousDir;
+    }
+    return true;
+}
+
 // A run killed between the two renames of an apply leaves the installed package under
 // .previous and nothing in its place: put it back. A copy left there after a completed
-// swap is only garbage.
+// swap is only garbage, and so is anything left in .incoming or .removing.
 void finishInterruptedUpdates(const QString& pluginsDir)
 {
+    for (const char* leftoverDirName : {kIncomingDirName, kRemovingDirName}) {
+        const QDir leftoverRoot(QDir(pluginsDir).filePath(QString::fromLatin1(leftoverDirName)));
+        for (const QString& name : leftoverRoot.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
+            if (!removeDirectory(leftoverRoot.filePath(name))) {
+                qCWarning(PluginInstallerLog) << "Could not delete" << leftoverRoot.filePath(name);
+            }
+        }
+    }
+
     const QDir previousRoot(QDir(pluginsDir).filePath(QString::fromLatin1(kPreviousDirName)));
     const QStringList ids = previousRoot.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
     for (const QString& pluginId : ids) {
         const QString previousDir = previousRoot.filePath(pluginId);
         const QString installedDir = QDir(pluginsDir).filePath(pluginId);
         if (QFileInfo::exists(installedDir)) {
-            if (!QDir(previousDir).removeRecursively()) {
+            if (!removeDirectory(previousDir)) {
                 qCWarning(PluginInstallerLog) << "Could not delete replaced package" << previousDir;
             }
         } else if (QDir().rename(previousDir, installedDir)) {
@@ -383,29 +454,9 @@ PluginInstallResult applyPendingUpdate(const QString& pluginsDir, const QString&
         return fail(QStringLiteral("the staged update declares id '%1'").arg(staged.manifest.id));
     }
 
-    if (!QDir().mkpath(QFileInfo(previousDir).absolutePath())) {
-        return failKeepingUpdate(QStringLiteral("could not create '%1'").arg(QFileInfo(previousDir).absolutePath()));
-    }
-
-    // Rename the installed package aside, then rename the staged one into its place. A
-    // directory rename either happens whole or not at all, so the old package is always
-    // complete at one of the two paths.
-    if (!QDir().rename(installedDir, previousDir)) {
-        return failKeepingUpdate(QStringLiteral("could not move the installed package aside"));
-    }
-
-    if (!QDir().rename(pendingDir, installedDir)) {
-        if (!QDir().rename(previousDir, installedDir)) {
-            // finishInterruptedUpdates() retries the restore at the next start.
-            return failKeepingUpdate(
-                QStringLiteral("could not move the update into place, and the previous version is at '%1'")
-                    .arg(previousDir));
-        }
-        return failKeepingUpdate(QStringLiteral("could not move the update into place"));
-    }
-
-    if (!QDir(previousDir).removeRecursively()) {
-        qCWarning(PluginInstallerLog) << "Could not delete replaced package" << previousDir;
+    QString moveError;
+    if (!movePackageIntoPlace(pendingDir, installedDir, previousDir, QStringLiteral("the update"), &moveError)) {
+        return failKeepingUpdate(moveError);
     }
 
     qCDebug(PluginInstallerLog) << "Applied staged update of" << pluginId << "to version" << staged.manifest.version;
@@ -458,8 +509,19 @@ PluginInstallResult PluginInstaller::installFromFile(const QString& zipPath)
         return result;
     }
 
+    // Extract beside the installed copy and swap only a complete package in, so a failed
+    // reinstall leaves the old copy as it was.
     const QString destDir = QDir(pluginsDir).filePath(manifest.id);
-    if (!extractPackage(zipPath, entryNames, destDir, &result.errorString)) {
+    const QString incomingDir =
+        QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kIncomingDirName), manifest.id));
+    if (!extractPackage(zipPath, entryNames, incomingDir, &result.errorString)) {
+        return result;
+    }
+
+    if (!movePackageIntoPlace(incomingDir, destDir, previousPackageDir(pluginsDir, manifest.id),
+                              QStringLiteral("the new package"), &result.errorString)) {
+        qCWarning(PluginInstallerLog) << "Install of" << manifest.id << "failed -" << result.errorString;
+        removeDirectory(incomingDir);
         return result;
     }
 
@@ -511,7 +573,7 @@ PluginInstallResult PluginInstaller::stageUpdate(const QString& pluginId, const 
     // user is still looking at the result.
     const PluginLoadInfo staged = QGCPluginLoader::inspectPackage(pendingDir);
     if (staged.state != PluginState::Discovered) {
-        QDir(pendingDir).removeRecursively();
+        removeDirectory(pendingDir);
         result.errorString = QStringLiteral("the update cannot load: %1").arg(staged.errorString);
         qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << result.errorString;
         return result;
@@ -544,13 +606,12 @@ QList<PluginInstallResult> PluginInstaller::applyPendingUpdates()
 bool PluginInstaller::discardPendingUpdate(const QString& pluginId)
 {
     const QString pendingDir = pendingUpdateDir(pluginId);
-    return pendingDir.isEmpty() || QDir(pendingDir).removeRecursively();
+    return pendingDir.isEmpty() || removeDirectory(pendingDir);
 }
 
-PluginInstallResult PluginInstaller::removePlugin(const QString& pluginId)
+PluginInstallResult PluginInstaller::removePackage(const QString& packageDir)
 {
     PluginInstallResult result;
-    result.pluginId = pluginId;
 
     const QString pluginsDir = userPluginsDir();
     if (pluginsDir.isEmpty()) {
@@ -558,20 +619,45 @@ PluginInstallResult PluginInstaller::removePlugin(const QString& pluginId)
         return result;
     }
 
-    const QDir packageDir(QDir(pluginsDir).filePath(pluginId));
-    if (!packageDir.exists()) {
-        result.errorString = QStringLiteral("no installed package with id '%1'").arg(pluginId);
+    // The path comes from a discovered record, so check it names one package and nothing
+    // more: not the plugins directory, its parent, or a staging directory.
+    const QFileInfo packageInfo(packageDir);
+    if (packageDir.isEmpty() || (packageInfo.dir().absolutePath() != QDir(pluginsDir).absolutePath()) ||
+        !isSafePackageId(packageInfo.fileName())) {
+        result.errorString = QStringLiteral("'%1' is not a package in the user plugins directory").arg(packageDir);
         qCWarning(PluginInstallerLog) << result.errorString;
         return result;
     }
 
-    if (!QDir(packageDir).removeRecursively()) {
-        result.errorString = QStringLiteral("could not remove '%1'").arg(packageDir.absolutePath());
+    if (!packageInfo.isDir()) {
+        result.errorString = QStringLiteral("no installed package at '%1'").arg(packageDir);
         qCWarning(PluginInstallerLog) << result.errorString;
         return result;
     }
 
-    qCDebug(PluginInstallerLog) << "Removed" << pluginId << "from" << packageDir.absolutePath();
+    // A link is removed, never followed: its target is outside the plugins directory.
+    if (packageInfo.isSymLink() || packageInfo.isJunction()) {
+        if (!removeDirectory(packageDir)) {
+            result.errorString = QStringLiteral("could not remove '%1'").arg(packageDir);
+            qCWarning(PluginInstallerLog) << result.errorString;
+            return result;
+        }
+    } else {
+        // Renamed out of the scan first, because a rename happens whole or not at all and a
+        // delete in place could stop partway, for example at a loaded DLL on Windows. A copy
+        // the delete leaves behind goes at the next start.
+        const QString removingDir = QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kRemovingDirName), packageInfo.fileName()));
+        if ((QFileInfo::exists(removingDir) && !removeDirectory(removingDir)) || !QDir().mkpath(QFileInfo(removingDir).absolutePath()) || !QDir().rename(packageDir, removingDir)) {
+            result.errorString = QStringLiteral("could not remove '%1'").arg(packageDir);
+            qCWarning(PluginInstallerLog) << result.errorString;
+            return result;
+        }
+        if (!removeDirectory(removingDir)) {
+            qCWarning(PluginInstallerLog) << "Could not delete removed package" << removingDir;
+        }
+    }
+
+    qCDebug(PluginInstallerLog) << "Removed" << packageDir;
     result.success = true;
     return result;
 }

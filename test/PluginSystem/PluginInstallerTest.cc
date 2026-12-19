@@ -541,18 +541,265 @@ void PluginInstallerTest::_removeCleansDirectory_test()
     const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath("org.test.removeme");
     QVERIFY(QDir(installedDir).exists());
 
-    const PluginInstallResult result = PluginInstaller::removePlugin(QStringLiteral("org.test.removeme"));
+    const PluginInstallResult result = PluginInstaller::removePackage(installedDir);
     QVERIFY2(result.success, qPrintable(result.errorString));
     QVERIFY(!QDir(installedDir).exists());
 }
 
 void PluginInstallerTest::_removeUnknownIdFails_test()
 {
-    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("no installed package with id"));
-    const PluginInstallResult result = PluginInstaller::removePlugin(QStringLiteral("org.test.neverinstalled"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("no installed package at"));
+    const PluginInstallResult result = PluginInstaller::removePackage(
+        QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral("org.test.neverinstalled")));
     verifyExpectedLogMessage();
     QVERIFY(!result.success);
     QVERIFY(!result.errorString.isEmpty());
+}
+
+void PluginInstallerTest::_removeRefusesPathOutsidePackages_test()
+{
+    const QString pluginsDir = PluginInstaller::userPluginsDir();
+    QVERIFY(QDir().mkpath(QDir(pluginsDir).filePath(QStringLiteral(".pending/org.test.staged"))));
+
+    // A file beside the plugins directory, which a path ending in ".." would reach
+    const QString besidePlugins = QFileInfo(pluginsDir).absolutePath();
+    QFile sentinel(QDir(besidePlugins).filePath(QStringLiteral("remove-sentinel.txt")));
+    QVERIFY(sentinel.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    sentinel.write("keep");
+    sentinel.close();
+    const auto removeSentinel = qScopeGuard([&sentinel] { sentinel.remove(); });
+
+    const QStringList refused = {
+        QDir(pluginsDir).filePath(QStringLiteral("..")),
+        pluginsDir,
+        QDir(pluginsDir).filePath(QStringLiteral(".pending")),
+        QDir(pluginsDir).filePath(QStringLiteral(".pending/org.test.staged")),
+        QString(),
+    };
+    for (const QString& path : refused) {
+        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
+                         QRegularExpression("is not a package in the user plugins directory"));
+        const PluginInstallResult result = PluginInstaller::removePackage(path);
+        verifyExpectedLogMessage();
+        QVERIFY2(!result.success, qPrintable(path));
+    }
+
+    QVERIFY(QFile::exists(sentinel.fileName()));
+    QVERIFY(QDir(QDir(pluginsDir).filePath(QStringLiteral(".pending/org.test.staged"))).exists());
+}
+
+void PluginInstallerTest::_reinstallFailedExtractKeepsOldPackage_test()
+{
+    const QString id = QStringLiteral("org.test.badreinstall");
+    const QString v1Zip =
+        _writePackageZip(QStringLiteral("bad-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    QVERIFY(!v1Zip.isEmpty());
+    QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
+
+    // v2 passes every check made before extraction, because the manifest entry is intact.
+    // One byte of a stored payload is changed, so its checksum no longer matches and the
+    // extraction fails.
+    const QByteArray payload = QByteArrayLiteral("payload that fails its checksum");
+    QByteArray archive = storedZipArchive({
+        {QStringLiteral("qgcplugin.json"), QJsonDocument(_validManifestJson(id, QStringLiteral("2.0.0"))).toJson()},
+        {QStringLiteral("v2-only.txt"), payload},
+    });
+    const qsizetype payloadAt = archive.indexOf(payload);
+    QVERIFY(payloadAt >= 0);
+    archive[payloadAt] = 'X';
+    const QString v2Zip = tempPath(QStringLiteral("bad-v2.qgcplugin"));
+    QFile v2File(v2Zip);
+    QVERIFY(v2File.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(v2File.write(archive), archive.size());
+    v2File.close();
+
+    expectLogMessage("Utilities.QGClibarchive", QtWarningMsg, QRegularExpression("ZIP bad CRC"));
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("Extraction of.*failed"));
+    const PluginInstallResult result = PluginInstaller::installFromFile(v2Zip);
+    verifyExpectedLogMessage();
+    verifyExpectedLogMessage();
+    QVERIFY(!result.success);
+    QVERIFY2(result.errorString.contains(QStringLiteral("could not extract")), qPrintable(result.errorString));
+
+    const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath(id);
+    QCOMPARE(_manifestVersionAt(installedDir), QStringLiteral("1.0.0"));
+    QVERIFY(QFile::exists(installedDir + QStringLiteral("/v1-only.txt")));
+    QVERIFY(!QFile::exists(installedDir + QStringLiteral("/v2-only.txt")));
+}
+
+void PluginInstallerTest::_reinstallBlockedMoveKeepsOldPackage_test()
+{
+    if (const QString reason = PackageMoveBlocker::unsupportedReason(); !reason.isEmpty()) {
+        QSKIP(qPrintable(reason));
+    }
+
+    const QString id = QStringLiteral("org.test.lockedreinstall");
+    const QString v1Zip =
+        _writePackageZip(QStringLiteral("lockedre-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    const QString v2Zip =
+        _writePackageZip(QStringLiteral("lockedre-v2.qgcplugin"), _validManifestJson(id, QStringLiteral("2.0.0")),
+                         QStringLiteral("v2-only.txt"));
+    QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
+    QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
+
+    // The install before this one left the staging parents in place, so v2 still extracts.
+    // Only the move of the installed package fails, as a loaded DLL can make it fail on Windows.
+    const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath(id);
+    QVERIFY(QDir().mkpath(QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral(".previous"))));
+    PackageMoveBlocker blocker(installedDir);
+    QVERIFY(blocker.isBlocking());
+
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg,
+                     QRegularExpression("Install of.*failed.*could not move the installed package aside"));
+    const PluginInstallResult result = PluginInstaller::installFromFile(v2Zip);
+    verifyExpectedLogMessage();
+    QVERIFY(!result.success);
+    blocker.release();
+
+    QCOMPARE(_manifestVersionAt(installedDir), QStringLiteral("1.0.0"));
+    QVERIFY(QFile::exists(installedDir + QStringLiteral("/v1-only.txt")));
+    QVERIFY(!QFile::exists(installedDir + QStringLiteral("/v2-only.txt")));
+    QVERIFY(!QFileInfo::exists(QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral(".incoming/") + id)));
+
+    // With the block gone, the same package installs
+    const PluginInstallResult retried = PluginInstaller::installFromFile(v2Zip);
+    QVERIFY2(retried.success, qPrintable(retried.errorString));
+    QCOMPARE(_manifestVersionAt(installedDir), QStringLiteral("2.0.0"));
+    QVERIFY(!QFile::exists(installedDir + QStringLiteral("/v1-only.txt")));
+}
+
+void PluginInstallerTest::_removeBlockedMoveKeepsPackage_test()
+{
+    if (const QString reason = PackageMoveBlocker::unsupportedReason(); !reason.isEmpty()) {
+        QSKIP(qPrintable(reason));
+    }
+
+    const QString id = QStringLiteral("org.test.lockedremove");
+    const QString zipPath = _writePackageZip(QStringLiteral("lockedremove.qgcplugin"), _validManifestJson(id), QStringLiteral("keep.txt"));
+    QVERIFY(!zipPath.isEmpty());
+    QVERIFY(PluginInstaller::installFromFile(zipPath).success);
+
+    // A loaded DLL can make the move fail on Windows. The package must then stay whole.
+    const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath(id);
+    QVERIFY(QDir().mkpath(QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral(".removing"))));
+    PackageMoveBlocker blocker(installedDir);
+    QVERIFY(blocker.isBlocking());
+
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("could not remove"));
+    const PluginInstallResult result = PluginInstaller::removePackage(installedDir);
+    verifyExpectedLogMessage();
+    QVERIFY(!result.success);
+    blocker.release();
+
+    QVERIFY(QFile::exists(installedDir + QStringLiteral("/qgcplugin.json")));
+    QVERIFY(QFile::exists(installedDir + QStringLiteral("/keep.txt")));
+
+    const PluginInstallResult retry = PluginInstaller::removePackage(installedDir);
+    QVERIFY2(retry.success, qPrintable(retry.errorString));
+    QVERIFY(!QFileInfo::exists(installedDir));
+    QVERIFY(!QFileInfo::exists(QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral(".removing/") + id)));
+}
+
+void PluginInstallerTest::_removeLinkedPackageKeepsTarget_test()
+{
+#if defined(Q_OS_WIN)
+    QSKIP("QFile::link() makes a .lnk shortcut on Windows, not a directory link");
+#else
+    const QString targetDir = createSubDir(QStringLiteral("linked-source"));
+    QVERIFY(!targetDir.isEmpty());
+    QVERIFY(createFile(QStringLiteral("linked-source/source.txt"), QByteArrayLiteral("keep")));
+
+    const QString pluginsDir = PluginInstaller::userPluginsDir();
+    QVERIFY(QDir().mkpath(pluginsDir));
+    const QString linkPath = QDir(pluginsDir).filePath(QStringLiteral("org.test.linked"));
+    createSymlinkOrSkip(targetDir, linkPath);
+
+    const PluginInstallResult result = PluginInstaller::removePackage(linkPath);
+    QVERIFY2(result.success, qPrintable(result.errorString));
+    QVERIFY(!QFileInfo(linkPath).isSymLink());
+    QVERIFY(QFile::exists(tempPath(QStringLiteral("linked-source/source.txt"))));
+#endif
+}
+
+void PluginInstallerTest::_reinstallOverLinkKeepsTarget_test()
+{
+#if defined(Q_OS_WIN)
+    QSKIP("QFile::link() makes a .lnk shortcut on Windows, not a directory link");
+#else
+    const QString id = QStringLiteral("org.test.linkreinstall");
+    const QString targetDir = createSubDir(QStringLiteral("linkreinstall-source"));
+    QVERIFY(!targetDir.isEmpty());
+    QVERIFY(createFile(QStringLiteral("linkreinstall-source/source.txt"), QByteArrayLiteral("keep")));
+
+    const QString pluginsDir = PluginInstaller::userPluginsDir();
+    QVERIFY(QDir().mkpath(pluginsDir));
+    const QString installedDir = QDir(pluginsDir).filePath(id);
+    createSymlinkOrSkip(targetDir, installedDir);
+
+    const QString zipPath = _writePackageZip(QStringLiteral("linkreinstall.qgcplugin"), _validManifestJson(id), QStringLiteral("installed.txt"));
+    QVERIFY(!zipPath.isEmpty());
+    const PluginInstallResult result = PluginInstaller::installFromFile(zipPath);
+    QVERIFY2(result.success, qPrintable(result.errorString));
+
+    QVERIFY(!QFileInfo(installedDir).isSymLink());
+    QVERIFY(QFile::exists(installedDir + QStringLiteral("/installed.txt")));
+    QVERIFY(QFile::exists(tempPath(QStringLiteral("linkreinstall-source/source.txt"))));
+#endif
+}
+
+void PluginInstallerTest::_applySweepsLeftoverStaging_test()
+{
+    const QString pluginsDir = PluginInstaller::userPluginsDir();
+    const QStringList leftovers = {
+        QDir(pluginsDir).filePath(QStringLiteral(".incoming/org.test.crashedinstall")),
+        QDir(pluginsDir).filePath(QStringLiteral(".removing/org.test.crashedremove")),
+    };
+    for (const QString& dir : leftovers) {
+        QVERIFY(QDir().mkpath(dir));
+        QFile file(QDir(dir).filePath(QStringLiteral("qgcplugin.json")));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.close();
+    }
+
+    (void) PluginInstaller::applyPendingUpdates();
+
+    for (const QString& dir : leftovers) {
+        QVERIFY2(!QFileInfo::exists(dir), qPrintable(dir));
+    }
+}
+
+void PluginInstallerTest::_installBundledRuntimeLibraryRejected_test()
+{
+    const QStringList runtimeEntries = {
+        QStringLiteral("bin/windows-x64/QGCPluginAPI.dll"),
+        QStringLiteral("bin/linux-x64/libQGCPluginAPI.so"),
+        QStringLiteral("bin/linux-x64/libQGCPluginAPI.so.2"),
+        QStringLiteral("bin/windows-x64/Qt6Core.dll"),
+        QStringLiteral("bin/linux-x64/libQt6Core.so.6"),
+    };
+    for (const QString& entry : runtimeEntries) {
+        QMap<QString, QByteArray> entries;
+        entries[QStringLiteral("qgcplugin.json")] =
+            QJsonDocument(_validManifestJson(QStringLiteral("org.test.bundledruntime"))).toJson();
+        entries[entry] = QByteArrayLiteral("not a real library");
+        const QString zipPath = _writeZip(QStringLiteral("bundledruntime.qgcplugin"), entries);
+        QVERIFY(!zipPath.isEmpty());
+
+        expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("bundles a runtime library"));
+        const PluginInstallResult result = PluginInstaller::installFromFile(zipPath);
+        verifyExpectedLogMessage();
+        QVERIFY2(!result.success, qPrintable(entry));
+    }
+
+    // A plugin's own library is not a runtime library
+    QMap<QString, QByteArray> entries;
+    entries[QStringLiteral("qgcplugin.json")] =
+        QJsonDocument(_validManifestJson(QStringLiteral("org.test.ownlibrary"))).toJson();
+    entries[QStringLiteral("bin/linux-x64/libOwnPlugin.so")] = QByteArrayLiteral("not a real library");
+    const QString zipPath = _writeZip(QStringLiteral("ownlibrary.qgcplugin"), entries);
+    QVERIFY(!zipPath.isEmpty());
+    const PluginInstallResult result = PluginInstaller::installFromFile(zipPath);
+    QVERIFY2(result.success, qPrintable(result.errorString));
 }
 
 void PluginInstallerTest::_installInternalTierZipRejectedPreExtraction_test()

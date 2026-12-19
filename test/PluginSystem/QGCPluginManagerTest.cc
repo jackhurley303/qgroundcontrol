@@ -1266,6 +1266,88 @@ void QGCPluginManagerTest::_removeDiscardsStagedUpdate_test()
     QVERIFY(!restarted._recordStore.find(id));
 }
 
+QString QGCPluginManagerTest::_writePackageAs(const QString& parentDir, const QString& dirName, const QString& id)
+{
+    // Written under the folder name first, then given the id, so an id such as ".." never
+    // becomes part of a path
+    const QString packageDir = _writePackage(parentDir, dirName, QStringLiteral("qml"));
+    if (packageDir.isEmpty()) {
+        return QString();
+    }
+    QFile manifestFile(QDir(packageDir).filePath(QStringLiteral("qgcplugin.json")));
+    if (!manifestFile.open(QIODevice::ReadOnly)) {
+        return QString();
+    }
+    QJsonObject json = QJsonDocument::fromJson(manifestFile.readAll()).object();
+    manifestFile.close();
+    json[QStringLiteral("id")] = id;
+    if (!manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        manifestFile.write(QJsonDocument(json).toJson()) < 0) {
+        return QString();
+    }
+    return packageDir;
+}
+
+void QGCPluginManagerTest::_removeDuplicateKeepsOriginal_test()
+{
+    // A copy of an installed package dropped beside it declares the same id. Its Remove must
+    // never delete the original.
+    const QString id = QStringLiteral("org.test.duplicated");
+    const QString userDir = PluginInstaller::userPluginsDir();
+    const QString originalDir = _writePackageAs(userDir, QStringLiteral("a-original"), id);
+    const QString copyDir = _writePackageAs(userDir, QStringLiteral("b-copy"), id);
+    QVERIFY(!originalDir.isEmpty() && !copyDir.isEmpty());
+
+    QGCPluginManager manager;
+    expectLogMessage("PluginSystem.QGCPluginManager", QtWarningMsg, QRegularExpression("duplicate plugin id"));
+    manager._loadPluginsFrom({userDir});
+    verifyExpectedLogMessage();
+
+    // Only the record that owns the id offers Remove
+    int removableRows = 0;
+    for (const QVariant& item : manager.knownPlugins()) {
+        const QVariantMap row = item.toMap();
+        if (row[QStringLiteral("id")].toString() == id && row[QStringLiteral("removable")].toBool()) {
+            ++removableRows;
+        }
+    }
+    QCOMPARE(removableRows, 1);
+
+    QCOMPARE(manager.removePlugin(id), QString());
+    QVERIFY(!QFileInfo::exists(originalDir));
+    QVERIFY(QFileInfo::exists(QDir(copyDir).filePath(QStringLiteral("qgcplugin.json"))));
+
+    // The copy keeps its record: its files are still on disk
+    QCOMPARE(manager._recordStore.records().size(), 1);
+    QCOMPARE(manager._recordStore.records().first().packageDir, copyDir);
+}
+
+void QGCPluginManagerTest::_removeDotDotIdDeletesOnlyItsPackage_test()
+{
+    // A hand-dropped package may declare any id. Remove deletes its own folder, never the
+    // folder its id would name.
+    const QString userDir = PluginInstaller::userPluginsDir();
+    const QString packageDir = _writePackageAs(userDir, QStringLiteral("dotdot"), QStringLiteral(".."));
+    const QString otherDir = _writePackage(userDir, QStringLiteral("org.test.bystander"), QStringLiteral("qml"));
+    QVERIFY(!packageDir.isEmpty() && !otherDir.isEmpty());
+
+    const QString besidePlugins = QFileInfo(userDir).absolutePath();
+    QFile sentinel(QDir(besidePlugins).filePath(QStringLiteral("dotdot-sentinel.txt")));
+    QVERIFY(sentinel.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    sentinel.write("keep");
+    sentinel.close();
+    const auto removeSentinel = qScopeGuard([&sentinel] { sentinel.remove(); });
+
+    QGCPluginManager manager;
+    manager._loadPluginsFrom({userDir});
+    QVERIFY(manager._recordStore.find(QStringLiteral("..")));
+
+    QCOMPARE(manager.removePlugin(QStringLiteral("..")), QString());
+    QVERIFY(!QFileInfo::exists(packageDir));
+    QVERIFY(QFileInfo::exists(QDir(otherDir).filePath(QStringLiteral("qgcplugin.json"))));
+    QVERIFY(QFile::exists(sentinel.fileName()));
+}
+
 void QGCPluginManagerTest::_manualInstallDiscardsStagedUpdate_test()
 {
     const QString id = QStringLiteral("org.test.stagedoverridden");

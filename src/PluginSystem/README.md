@@ -141,8 +141,13 @@ A static utility backing the Plugins settings page's "Install plugin…"/"Remove
   the extracted files are never quarantined by Gatekeeper the way a browser download would
   be (01 §1.4) — a per-entry path check rejects zip-slip attempts (`../` escapes) before
   any file is written.
-- `removePlugin(id)` deletes `<user-plugins-dir>/<id>/` entirely. The caller
-  (`QGCPluginManager::removePlugin`) is responsible for deactivating the plugin first.
+  The package is extracted beside the installed copy and renamed into place, so a failed
+  reinstall leaves the installed copy whole.
+- `removePackage(packageDir)` deletes a package directory entirely, but only one directly
+  inside `<user-plugins-dir>`. It takes the record's own directory, never a path built from
+  a manifest id, which a hand-dropped package can set to `..`. The caller
+  (`QGCPluginManager::removePlugin`) is responsible for deactivating the plugin first, and
+  offers Remove only on the record that owns its id, never on a duplicate.
 - `isFileQuarantined(path)`/`stripQuarantine(path)` (macOS only) check/clear
   `com.apple.quarantine` — for plugins that arrived by some other means than
   `installFromFile()` (e.g. dropped into the plugins directory by hand) and still carry

@@ -182,9 +182,7 @@ QVariantList QGCPluginManager::knownPlugins() const
         // The raw discriminator stays available for the tooltip: two builds are told
         // apart by the whole marker, not by the minute _buildText() renders.
         info["buildMarker"] = record.buildMarker;
-        // Only a package installed under the user plugins directory can be removed
-        // through the settings page; bundle-shipped and dev-loop bare dylibs cannot.
-        info["removable"]   = !record.packageDir.isEmpty() && PluginTrustGate::isUserDirPlugin(record);
+        info["removable"]   = _isRemovable(record);
         pluginList.append(info);
     }
     return pluginList;
@@ -231,6 +229,21 @@ QString QGCPluginManager::_sourceText(const PluginLoadInfo& record) const
         return tr("Bundled");
     }
     return record.packageDir.isEmpty() ? tr("Development build") : tr("Installed");
+}
+
+bool QGCPluginManager::_isRemovable(const PluginLoadInfo& record) const
+{
+    if (record.manifest.id.isEmpty() || record.packageDir.isEmpty() || !PluginTrustGate::isUserDirPlugin(record)) {
+        return false;
+    }
+    // removePlugin() acts on the first record with the id, as _processInspected() keeps
+    // that one and marks later ones as duplicates.
+    for (const PluginLoadInfo& other : _recordStore.records()) {
+        if (other.manifest.id == record.manifest.id) {
+            return other.packageDir == record.packageDir;
+        }
+    }
+    return false;
 }
 
 QString QGCPluginManager::_buildText(const PluginLoadInfo& record) const
@@ -745,29 +758,38 @@ QString QGCPluginManager::removePlugin(const QString& pluginId)
 {
     qCDebug(QGCPluginManagerLog) << "Removing plugin:" << pluginId;
 
+    // The record that owns the id is the one the settings page offers to remove. Its own
+    // package directory is deleted, never a path built from the id.
     PluginLoadInfo* record = _recordStore.find(pluginId);
+    if (!record || !_isRemovable(*record)) {
+        const QString error = QStringLiteral("no installed package with id '%1'").arg(pluginId);
+        qCWarning(QGCPluginManagerLog) << "Remove failed:" << error;
+        return error;
+    }
+    const QString packageDir = record->packageDir;
 
     // A loaded plugin's binary must be deactivated before its files can be deleted
     // (mapped-in-process dylibs can't be removed on some platforms while active).
-    const bool wasActive = record && record->state == PluginState::Active;
+    const bool wasActive = record->state == PluginState::Active;
     if (wasActive) {
         _deactivateRecord(*record);
     }
 
-    const PluginInstallResult removeResult = PluginInstaller::removePlugin(pluginId);
+    const PluginInstallResult removeResult = PluginInstaller::removePackage(packageDir);
     if (!removeResult.success) {
         qCWarning(QGCPluginManagerLog) << "Remove failed:" << removeResult.errorString;
         // Deletion didn't happen: put the plugin back the way it was rather than
         // leaving it disabled with no recorded reason.
-        if (wasActive && record) {
+        if (wasActive) {
             _activateRecord(*record);
             _notifyRecordsChanged();
         }
         return removeResult.errorString;
     }
 
-    _recordStore.removeIf([&pluginId](const PluginLoadInfo& r) {
-        return r.manifest.id == pluginId;
+    // Only the removed package's record goes: a duplicate of the same id is still on disk.
+    _recordStore.removeIf([&packageDir](const PluginLoadInfo& r) {
+        return r.packageDir == packageDir;
     });
 
     // Removal revokes consent: a copy of the same content arriving later (by any

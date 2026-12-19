@@ -49,6 +49,8 @@ private slots:
     void _failedUpdateKeepsOldActive_test();
     void _delayedUpdateActivatesWithoutPrompt_test();
     void _removeDiscardsStagedUpdate_test();
+    void _removeDuplicateKeepsOriginal_test();
+    void _removeDotDotIdDeletesOnlyItsPackage_test();
     void _manualInstallDiscardsStagedUpdate_test();
 
     void _crashSentinelQuarantines_test();
@@ -65,4 +67,7 @@ private:
                           const QString& description = QStringLiteral("Manager fixture"));
     // Writes a tier-qml .qgcplugin zip for id at version; returns the absolute zip path.
     QString _writePackageZip(const QString& id, const QString& version);
+    // Writes a tier-qml package into the folder <parentDir>/<dirName>/ whose manifest
+    // declares id, as a hand-dropped package can; returns the package dir path.
+    QString _writePackageAs(const QString& parentDir, const QString& dirName, const QString& id);
 };

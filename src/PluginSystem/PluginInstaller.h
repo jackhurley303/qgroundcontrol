@@ -21,7 +21,7 @@ class PluginManifest;
 struct PluginInstallResult {
     bool success = false;
     QString errorString;   ///< Reason for failure; empty on success
-    QString pluginId;       ///< Manifest id of the installed/removed package
+    QString pluginId;       ///< Manifest id of the installed or updated package
 };
 
 /// @brief Installs and removes .qgcplugin packages from the user plugins directory (D8, U3.2)
@@ -47,18 +47,22 @@ public:
 
     /// @brief Install a .qgcplugin package from a zip file into the user plugins directory
     /// Reads and validates qgcplugin.json at the archive root before extracting anything;
-    /// a malformed or missing manifest is rejected without writing to disk. Extracts to
-    /// <user-plugins-dir>/<manifest.id>/, replacing any existing install of the same id.
+    /// a malformed or missing manifest is rejected without writing to disk. Extracts beside
+    /// <user-plugins-dir>/<manifest.id>/, then renames the result into place, replacing any
+    /// existing install of the same id. A failed install leaves an existing install whole.
     /// @param zipPath Absolute path to the .qgcplugin file
     /// @return Result with the installed plugin's id on success
     static PluginInstallResult installFromFile(const QString& zipPath);
 
-    /// @brief Remove an installed package by manifest id
-    /// Deletes <user-plugins-dir>/<pluginId>/ entirely. Does not touch bundle-shipped
-    /// plugins (only packages under the user plugins directory are removable this way);
-    /// the caller is responsible for deactivating the plugin first.
-    /// @param pluginId Manifest id of the package to remove
-    static PluginInstallResult removePlugin(const QString& pluginId);
+    /// @brief Remove an installed package directory
+    /// Deletes packageDir entirely, and only if it is a package directly inside the user
+    /// plugins directory: never a bundle-shipped plugin, the plugins directory itself, or a
+    /// staging directory. The path is the package's own, never one built from a manifest id,
+    /// which a hand-dropped package can set to anything. The package is renamed out of the
+    /// scan before it is deleted, so a failed remove leaves it whole. A link is removed, and
+    /// its target is left alone. The caller is responsible for deactivating the plugin first.
+    /// @param packageDir Absolute path of the package directory to remove
+    static PluginInstallResult removePackage(const QString& packageDir);
 
     /// @brief Stage an update to an installed package, to be applied at the next start
     /// A loaded plugin's binary stays mapped until the process exits, so an update is

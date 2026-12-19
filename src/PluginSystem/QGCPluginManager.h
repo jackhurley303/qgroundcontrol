@@ -131,7 +131,8 @@ public:
     QString stagePluginUpdate(const QString& pluginId, const QString& zipPath);
 
     /// Remove an installed package: deactivate it, delete its directory
-    /// (PluginInstaller::removePlugin), and drop its record.
+    /// (PluginInstaller::removePackage), and drop its record. Only the record that owns
+    /// pluginId is removable, so a duplicate of the id never removes the original.
     /// @param pluginId The manifest id of the package to remove
     /// @return Empty string on success, otherwise a human-readable error
     Q_INVOKABLE QString removePlugin(const QString& pluginId);
@@ -196,6 +197,9 @@ private:
     /// it: an installed package is removable, a dev-loop bare dylib is the build
     /// system's to replace, a bundle-shipped one is neither.
     QString _sourceText(const PluginLoadInfo& record) const;
+    /// True for a package installed under the user plugins directory whose record owns its
+    /// id. Bundle-shipped plugins, dev-loop bare dylibs and duplicates of an id are not.
+    bool _isRemovable(const PluginLoadInfo& record) const;
     /// The build marker rendered for display — its leading timestamp as a local
     /// date/time. Empty when the record has no binary whose build could be named.
     QString _buildText(const PluginLoadInfo& record) const;
