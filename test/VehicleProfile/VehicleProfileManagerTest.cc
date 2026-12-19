@@ -51,6 +51,12 @@ void VehicleProfileManagerTest::initTestCase()
     const QDir dir(tempDir.path());
     const QString watchedFile = dir.filePath(QStringLiteral("watched.txt"));
     QVERIFY(_writeInPlace(watchedFile, QByteArrayLiteral("before")));
+    // Qt on Windows does not report a write that leaves the file's modification time unchanged, as a second write in the
+    // same clock tick does. Date the first write back, so the one below always changes the time.
+    QFile firstWrite(watchedFile);
+    QVERIFY(firstWrite.open(QIODevice::ReadWrite));
+    QVERIFY(firstWrite.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime));
+    firstWrite.close();
 
     QGCFileWatcher watcher;
     watcher.setDebounceDelay(0);
