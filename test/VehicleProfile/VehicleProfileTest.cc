@@ -60,8 +60,7 @@ void VehicleProfileTest::_fullRoundTrip()
     profile.setNotes(QStringLiteral("Primary mapping vehicle"));
 
     QString importErrorString;
-    QVERIFY2(profile.importImage(_makeTestImageBytes(32, 32, QImage::Format_RGB32, Qt::red), importErrorString),
-             qPrintable(importErrorString));
+    QVERIFY2(profile.importImage(_makeTestImageBytes(32, 32, QImage::Format_RGB32, Qt::red), importErrorString), qPrintable(importErrorString));
 
     const QByteArray bytes = profile.toJson();
 
@@ -174,8 +173,7 @@ void VehicleProfileTest::_loadAcceptsMissingOptionalField()
 
     VehicleProfile profile;
     QString errorString;
-    QVERIFY2(profile.loadJson(QJsonDocument(json).toJson(QJsonDocument::Compact), errorString),
-             qPrintable(errorString));
+    QVERIFY2(profile.loadJson(QJsonDocument(json).toJson(QJsonDocument::Compact), errorString), qPrintable(errorString));
 
     QVERIFY(profile.manufacturer().isEmpty());
     QVERIFY(profile.model().isEmpty());
@@ -239,8 +237,7 @@ void VehicleProfileTest::_mavTypeRoundTripsEveryAllowedType()
 
         VehicleProfile loaded;
         QString errorString;
-        QVERIFY2(loaded.loadJson(bytes, errorString),
-                 qPrintable(QStringLiteral("mavType %1: %2").arg(mavType).arg(errorString)));
+        QVERIFY2(loaded.loadJson(bytes, errorString), qPrintable(QStringLiteral("mavType %1: %2").arg(mavType).arg(errorString)));
         QCOMPARE(loaded.mavType(), mavType);
     }
 }
@@ -296,8 +293,7 @@ void VehicleProfileTest::_firmwareRoundTripsEveryAllowedType()
 
         VehicleProfile loaded;
         QString errorString;
-        QVERIFY2(loaded.loadJson(bytes, errorString),
-                 qPrintable(QStringLiteral("firmware %1: %2").arg(firmware).arg(errorString)));
+        QVERIFY2(loaded.loadJson(bytes, errorString), qPrintable(QStringLiteral("firmware %1: %2").arg(firmware).arg(errorString)));
         QCOMPARE(loaded.flightController().firmware, firmware);
     }
 }
@@ -374,6 +370,35 @@ void VehicleProfileTest::_importImageScalesLargeImageToLongEdge()
     const QImage resultImage = reader.read();
     QVERIFY2(!resultImage.isNull(), qPrintable(reader.errorString()));
     QCOMPARE(qMax(resultImage.width(), resultImage.height()), VehicleProfile::kScaledLongEdgePx);
+}
+
+void VehicleProfileTest::_importImageLargeFileKeepsSmallLongEdge()
+{
+    // An uncompressed 1024x768 BMP is over the file size limit but under the long-edge limit:
+    // it must be re-encoded as JPEG at its own size, not scaled up to the limit.
+    QImage sourceImage(1024, 768, QImage::Format_RGB32);
+    sourceImage.fill(Qt::green);
+
+    QByteArray sourceBytes;
+    QBuffer sourceBuffer(&sourceBytes);
+    sourceBuffer.open(QIODevice::WriteOnly);
+    QVERIFY(sourceImage.save(&sourceBuffer, "BMP"));
+    sourceBuffer.close();
+    QVERIFY(sourceBytes.size() > VehicleProfile::kKeepOriginalMaxBytes);
+
+    VehicleProfile profile;
+    QString errorString;
+    QVERIFY2(profile.importImage(sourceBytes, errorString), qPrintable(errorString));
+
+    QCOMPARE(profile.image().mimeType, QStringLiteral("image/jpeg"));
+
+    QBuffer resultBuffer;
+    resultBuffer.setData(profile.image().data);
+    resultBuffer.open(QIODevice::ReadOnly);
+    QImageReader reader(&resultBuffer);
+    const QImage resultImage = reader.read();
+    QVERIFY2(!resultImage.isNull(), qPrintable(reader.errorString()));
+    QCOMPARE(resultImage.size(), sourceImage.size());
 }
 
 void VehicleProfileTest::_importImageScaledWithTransparencySavesAsPng()

@@ -11,9 +11,15 @@ import QGroundControl.Controls
 /// every field as its own staged copy and only writes VehicleProfileEntry's Q_PROPERTYs at
 /// Save - see the dialog's own comment for why.
 SettingsPage {
-    id: root
+    id:         root
+    objectName: "settingsPage_Vehicles"
 
     QGCPalette { id: qgcPal }
+
+    // The number fields accept digits and one '.', the only form parseFloat and parseInt read.
+    // A locale validator also accepts a decimal comma or a group separator, which they drop.
+    RegularExpressionValidator { id: decimalValidator; regularExpression: /[0-9]{0,9}\.?[0-9]{0,3}/ }
+    RegularExpressionValidator { id: integerValidator; regularExpression: /[0-9]{0,9}/ }
 
     // {value, text} maps from VehicleProfileManager - value is the int VehicleProfileEntry's
     // mavType / flightControllerFirmware property takes, text is the translated display
@@ -120,7 +126,7 @@ SettingsPage {
                     fillMode:               Image.PreserveAspectFit
                     mipmap:                 true
                     smooth:                 true
-                    color:                  qgcPalEdit.text
+                    color:                  qgcPalEdit.textPrimary
                     source:                 "/res/pencil.svg"
 
                     QGCPalette { id: qgcPalEdit; colorGroupEnabled: parent.enabled }
@@ -139,7 +145,7 @@ SettingsPage {
                     fillMode:               Image.PreserveAspectFit
                     mipmap:                 true
                     smooth:                 true
-                    color:                  qgcPalDelete.text
+                    color:                  qgcPalDelete.textPrimary
                     source:                 "/res/TrashDelete.svg"
 
                     QGCPalette { id: qgcPalDelete; colorGroupEnabled: parent.enabled }
@@ -255,7 +261,7 @@ SettingsPage {
 
             // Assigns every staged battery/sensor row a small integer identity that survives
             // add/remove/reorder, since the array index a row happens to sit at can change
-            // between the moment a text field's onEditingFinished closes over it and the
+            // between the moment a text field's edit handler closes over it and the
             // moment that handler actually runs (removing an earlier row reshuffles every
             // later one). _updateBattery/_removeBattery and their sensor equivalents look a
             // row up by this key, never by index, so a stale closure edits the row it meant to
@@ -778,8 +784,8 @@ SettingsPage {
                             id:                     weightField
                             objectName:             "vehicleWeightField"
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
-                            validator:              DoubleValidator { bottom: 0; decimals: 3 }
-                            onEditingFinished:      editDialog._weightKg = QGroundControl.unitsConversion.appSettingsWeightUnitsToGrams(parseFloat(text) || 0) / 1000
+                            validator:              decimalValidator
+                            onTextEdited:           editDialog._weightKg = QGroundControl.unitsConversion.appSettingsWeightUnitsToGrams(parseFloat(text) || 0) / 1000
                         }
                         QGCLabel { text: QGroundControl.unitsConversion.appSettingsWeightUnitsString }
 
@@ -788,8 +794,8 @@ SettingsPage {
                             id:                     maxPayloadField
                             objectName:             "vehicleMaxPayloadField"
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
-                            validator:              DoubleValidator { bottom: 0; decimals: 3 }
-                            onEditingFinished:      editDialog._maxPayloadKg = QGroundControl.unitsConversion.appSettingsWeightUnitsToGrams(parseFloat(text) || 0) / 1000
+                            validator:              decimalValidator
+                            onTextEdited:           editDialog._maxPayloadKg = QGroundControl.unitsConversion.appSettingsWeightUnitsToGrams(parseFloat(text) || 0) / 1000
                         }
                         QGCLabel { text: QGroundControl.unitsConversion.appSettingsWeightUnitsString }
                     }
@@ -803,8 +809,8 @@ SettingsPage {
                             id:                     maxFlightTimeField
                             objectName:             "vehicleMaxFlightTimeField"
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
-                            validator:              IntValidator { bottom: 0 }
-                            onEditingFinished:      editDialog._maxFlightTimeMinutes = parseInt(text) || 0
+                            validator:              integerValidator
+                            onTextEdited:           editDialog._maxFlightTimeMinutes = parseInt(text, 10) || 0
                         }
                         QGCLabel { text: qsTr("minutes") }
                     }
@@ -826,8 +832,8 @@ SettingsPage {
                                 objectName:             "batteryCellCountField_" + index
                                 Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 8
                                 text:                   modelData.cellCount.toString()
-                                validator:              IntValidator { bottom: 0 }
-                                onEditingFinished:      editDialog._updateBattery(modelData._key, "cellCount", parseInt(text) || 0)
+                                validator:              integerValidator
+                                onTextEdited:           editDialog._updateBattery(modelData._key, "cellCount", parseInt(text, 10) || 0)
                             }
 
                             QGCLabel { text: qsTr("Capacity") }
@@ -835,8 +841,8 @@ SettingsPage {
                                 objectName:             "batteryCapacityField_" + index
                                 Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
                                 text:                   modelData.capacityMah.toString()
-                                validator:              IntValidator { bottom: 0 }
-                                onEditingFinished:      editDialog._updateBattery(modelData._key, "capacityMah", parseInt(text) || 0)
+                                validator:              integerValidator
+                                onTextEdited:           editDialog._updateBattery(modelData._key, "capacityMah", parseInt(text, 10) || 0)
                             }
                             QGCLabel { text: qsTr("mAh") }
 

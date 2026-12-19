@@ -27,8 +27,7 @@ VehicleProfileEntry::VehicleProfileEntry(const QString& filePath, const VehicleP
 bool VehicleProfileEntry::replaceProfile(const VehicleProfile& profile)
 {
     if (profile.id() != _profile.id()) {
-        qCWarning(VehicleProfileEntryLog)
-            << "Refusing to change the id of" << _filePath << "from" << _profile.id() << "to" << profile.id();
+        qCWarning(VehicleProfileEntryLog) << "Refusing to change the id of" << _filePath << "from" << _profile.id() << "to" << profile.id();
         return false;
     }
     _profile = profile;
@@ -277,8 +276,7 @@ void VehicleProfileEntry::setNotes(const QString& notes)
 void VehicleProfileEntry::_setFlightController(const VehicleProfile::FlightController& flightController)
 {
     const VehicleProfile::FlightController current = _profile.flightController();
-    if (flightController.hardware == current.hardware && flightController.firmware == current.firmware &&
-        flightController.firmwareVersion == current.firmwareVersion) {
+    if (flightController.hardware == current.hardware && flightController.firmware == current.firmware && flightController.firmwareVersion == current.firmwareVersion) {
         return;
     }
     _profile.setFlightController(flightController);

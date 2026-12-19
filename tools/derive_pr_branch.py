@@ -263,6 +263,18 @@ _CATALOG_GUIDE_LINK = (
     "\nTo install plugins from a plugin catalog, see [Plugin Catalog](plugin_catalog.md).\n"
 )
 _CATALOG_SUMMARY_LINE = "    - [Plugin Catalog](qgc-user-guide/settings_view/plugin_catalog.md)\n"
+# The Plugins and Vehicles user guide entries. PLUGIN_SDK and VEHICLE_PROFILES are siblings that
+# both take these two index files whole, so each strips the other's entries.
+_PLUGINS_SUMMARY_LINE = "  - [Plugins](qgc-user-guide/settings_view/plugins.md)\n"
+_PLUGINS_SETTINGS_VIEW_ENTRY = (
+    "**[Plugins](plugins.md)**\n<br>Install, approve, enable, disable and remove plugins.\n\n"
+)
+_VEHICLES_SUMMARY_LINE = "  - [Vehicles](qgc-user-guide/settings_view/vehicles.md)\n"
+_VEHICLES_SETTINGS_VIEW_ENTRY = (
+    "**[Vehicles](vehicles.md)**\n"
+    "<br>Keep a library of your vehicles: frame, batteries, flight controller, sensors, registration "
+    "and an image.\n\n"
+)
 _CATALOG_TEST_FRIEND = "    friend class PluginCatalogManagerTest;\n"
 
 
@@ -678,7 +690,11 @@ PLUGIN_SDK = PRSpec(
         ("src/Settings/PluginSettings.h", (("    DEFINE_SETTINGFACT(catalogUrl)\n\n", ""),)),
         ("src/PluginSystem/QGCPluginManager.h", ((_CATALOG_TEST_FRIEND, ""),)),
         ("docs/en/qgc-user-guide/settings_view/plugins.md", ((_CATALOG_GUIDE_LINK, ""),)),
-        ("docs/en/SUMMARY.md", ((_CATALOG_SUMMARY_LINE, ""),)),
+        ("docs/en/SUMMARY.md", ((_CATALOG_SUMMARY_LINE, ""), (_VEHICLES_SUMMARY_LINE, ""))),
+        (
+            "docs/en/qgc-user-guide/settings_view/settings_view.md",
+            ((_VEHICLES_SETTINGS_VIEW_ENTRY, ""),),
+        ),
         (
             "src/Settings/PluginSettings.cc",
             (("DECLARE_SETTINGSFACT(PluginSettings, catalogUrl)\n\n", ""),),
@@ -1366,11 +1382,12 @@ WAYPOINT_MARKER_REMOVAL = PRSpec(
 # (~/.claude/offtree/qgroundcontrol/plans/archive/vehicles.md); V1 only adds the save folder itself,
 # mirroring the existing `missionDirectory` entries.
 #
-# Four of its files are also in PLUGIN_SDK, which is a sibling, not stacked with this spec:
-# `src/CMakeLists.txt`, `test/CMakeLists.txt`, `src/AppSettings/CMakeLists.txt` and
-# `SettingsPages.json`. A wholesale take pulls in PLUGIN_SDK's lines too (the Plugins page and
-# the plugin catalog's QML files), so doc_rewrites strip them, and PLUGIN_SDK strips this spec's
-# lines in turn.
+# Six of its files are also in PLUGIN_SDK, which is a sibling, not stacked with this spec:
+# `src/CMakeLists.txt`, `test/CMakeLists.txt`, `src/AppSettings/CMakeLists.txt`,
+# `SettingsPages.json`, `docs/en/SUMMARY.md` and the user guide's `settings_view.md`. A wholesale
+# take pulls in PLUGIN_SDK's lines too (the Plugins page, its user guide entries and the plugin
+# catalog's QML files), so doc_rewrites strip them, and PLUGIN_SDK strips this spec's lines in
+# turn. PLUGIN_CATALOG strips this spec's SUMMARY.md line too.
 VEHICLE_PROFILES = PRSpec(
     branch="upstream-pr-vehicle-profiles",
     source_ref="upstream/master",
@@ -1411,8 +1428,21 @@ VEHICLE_PROFILES = PRSpec(
         "src/AppSettings/VehicleProfileSettings.qml",
         "src/AppSettings/pages/SettingsPages.json",
         "src/AppSettings/CMakeLists.txt",
+        "test/VehicleProfile/VehicleProfileSettingsUITest.h",
+        "test/VehicleProfile/VehicleProfileSettingsUITest.cc",
+        "docs/en/qgc-user-guide/settings_view/vehicles.md",
+        "docs/en/qgc-user-guide/settings_view/settings_view.md",
+        "docs/en/SUMMARY.md",
     ),
     doc_rewrites=(
+        (
+            "docs/en/SUMMARY.md",
+            ((_PLUGINS_SUMMARY_LINE + _CATALOG_SUMMARY_LINE, ""),),
+        ),
+        (
+            "docs/en/qgc-user-guide/settings_view/settings_view.md",
+            ((_PLUGINS_SETTINGS_VIEW_ENTRY, ""),),
+        ),
         (
             "src/CMakeLists.txt",
             (
@@ -1548,6 +1578,7 @@ PLUGIN_CATALOG = PRSpec(
                 ),
             ),
         ),
+        ("docs/en/SUMMARY.md", ((_VEHICLES_SUMMARY_LINE, ""),)),
         # PLUGIN_SDK's upstream wording for the two READMEs, which this spec takes back whole.
         ("plugins/README.md", _PLUGINS_README_REWRITES),
         ("src/PluginSystem/README.md", _PLUGIN_SYSTEM_README_REWRITES),

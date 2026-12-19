@@ -71,6 +71,7 @@
   - [Fly View](qgc-user-guide/settings_view/fly_view.md)
   - [3D View](qgc-user-guide/settings_view/3d_view.md)
   - [Plan View](qgc-user-guide/settings_view/plan_view.md)
+  - [Vehicles](qgc-user-guide/settings_view/vehicles.md)
   - [ADSB Server](qgc-user-guide/settings_view/adsb_server.md)
   - [Comm Links](qgc-user-guide/settings_view/comm_links.md)
   - [Maps](qgc-user-guide/settings_view/maps.md)

@@ -71,7 +71,7 @@ public:
     /// The optional `image` object. `isValid()` is false when the profile has no image.
     struct Image
     {
-        QString mimeType;  ///< "image/jpeg" or "image/png"
+        QString mimeType;  ///< "image/jpeg" or "image/png"; a kept original can also be "image/bmp", "image/gif" or another type
         QByteArray data;   ///< decoded image bytes - never base64 outside the JSON file
 
         bool isValid() const { return !mimeType.isEmpty() && !data.isEmpty(); }
@@ -91,7 +91,7 @@ public:
     /// format the platform's Qt image plugins can read (PNG, JPEG, BMP and GIF at least).
     /// Keeps the original bytes unchanged when the long edge is at most
     /// kKeepOriginalMaxLongEdgePx and the file is at most kKeepOriginalMaxBytes; otherwise
-    /// scales to kScaledLongEdgePx on the long edge and saves as JPEG at
+    /// scales a long edge over kScaledLongEdgePx down to it and saves as JPEG at
     /// kScaledJpegQuality, or as PNG if the image has transparency. Returns false and
     /// fills `errorString` if `fileBytes` is not a readable image.
     bool importImage(const QByteArray& fileBytes, QString& errorString);

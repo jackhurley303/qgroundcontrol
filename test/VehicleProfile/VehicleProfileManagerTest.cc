@@ -67,8 +67,7 @@ void VehicleProfileManagerTest::initTestCase()
 
     QVERIFY(_writeInPlace(watchedFile, QByteArrayLiteral("after")));
     QVERIFY(_writeInPlace(dir.filePath(QStringLiteral("added.txt")), QByteArrayLiteral("new")));
-    _watcherNotificationsDelivered = QTest::qWaitFor([&]() { return !directorySpy.isEmpty() && !fileSpy.isEmpty(); },
-                                                     QDeadlineTimer(TestTimeout::mediumDuration()));
+    _watcherNotificationsDelivered = QTest::qWaitFor([&]() { return !directorySpy.isEmpty() && !fileSpy.isEmpty(); }, QDeadlineTimer(TestTimeout::mediumDuration()));
 }
 
 QByteArray VehicleProfileManagerTest::_vehicleJson(const QString& id, const QString& name)
@@ -100,17 +99,14 @@ void VehicleProfileManagerTest::_createNamesFileFromName_data()
     QTest::addColumn<QString>("expectedFileName");
 
     QTest::newRow("plain") << QStringLiteral("Survey Quad") << QStringLiteral("Survey Quad.vehicle");
-    QTest::newRow("unsafe characters") << QStringLiteral("a/b\\c:d*e?f\"g<h>i|j\tk")
-                                       << QStringLiteral("a_b_c_d_e_f_g_h_i_j_k.vehicle");
+    QTest::newRow("unsafe characters") << QStringLiteral("a/b\\c:d*e?f\"g<h>i|j\tk") << QStringLiteral("a_b_c_d_e_f_g_h_i_j_k.vehicle");
     QTest::newRow("edge dots and spaces") << QStringLiteral(" ..hidden. ") << QStringLiteral("hidden.vehicle");
     QTest::newRow("empty") << QString() << QStringLiteral("Vehicle.vehicle");
     QTest::newRow("only dots") << QStringLiteral("...") << QStringLiteral("Vehicle.vehicle");
     QTest::newRow("windows device name") << QStringLiteral("con") << QStringLiteral("con_.vehicle");
-    QTest::newRow("windows device name with extension")
-        << QStringLiteral("Aux.Quad") << QStringLiteral("Aux_.Quad.vehicle");
+    QTest::newRow("windows device name with extension") << QStringLiteral("Aux.Quad") << QStringLiteral("Aux_.Quad.vehicle");
     QTest::newRow("decomposed unicode") << QStringLiteral("Cafe\u0301") << QStringLiteral("Caf\u00e9.vehicle");
-    QTest::newRow("long") << QString(80, QLatin1Char('x'))
-                          << QString(50, QLatin1Char('x')) + QStringLiteral(".vehicle");
+    QTest::newRow("long") << QString(80, QLatin1Char('x')) << QString(50, QLatin1Char('x')) + QStringLiteral(".vehicle");
 }
 
 void VehicleProfileManagerTest::_createNamesFileFromName()
@@ -215,8 +211,7 @@ void VehicleProfileManagerTest::_editSavesToOwnFile()
         QVERIFY(manager.saveVehicle(entry));
     }
 
-    QCOMPARE(QDir(tempDir.path()).entryList({QStringLiteral("*.vehicle")}, QDir::Files),
-             QStringList{QStringLiteral("Mapper.vehicle")});
+    QCOMPARE(QDir(tempDir.path()).entryList({QStringLiteral("*.vehicle")}, QDir::Files), QStringList{QStringLiteral("Mapper.vehicle")});
 
     // A fresh manager reads back exactly what the edit saved.
     VehicleProfileManager reloaded(tempDir.path());
@@ -252,8 +247,7 @@ void VehicleProfileManagerTest::_renameKeepsFileName()
     QVERIFY(manager.saveVehicle(entry));
 
     QCOMPARE(entry->fileName(), QStringLiteral("Alpha.vehicle"));
-    QCOMPARE(QDir(tempDir.path()).entryList({QStringLiteral("*.vehicle")}, QDir::Files),
-             QStringList{QStringLiteral("Alpha.vehicle")});
+    QCOMPARE(QDir(tempDir.path()).entryList({QStringLiteral("*.vehicle")}, QDir::Files), QStringList{QStringLiteral("Alpha.vehicle")});
 
     VehicleProfileManager reloaded(tempDir.path());
     QCOMPARE(reloaded.vehicles()->count(), 1);
@@ -337,13 +331,11 @@ void VehicleProfileManagerTest::_revertVehicleRejectsEntryNotInList()
     QVERIFY(tempDir.isValid());
     VehicleProfileManager manager(tempDir.path());
 
-    expectLogMessage(kManagerLogCategory, QtWarningMsg,
-                     QRegularExpression(QStringLiteral("Not a vehicle in this list")));
+    expectLogMessage(kManagerLogCategory, QtWarningMsg, QRegularExpression(QStringLiteral("Not a vehicle in this list")));
     QVERIFY(!manager.revertVehicle(foreignEntry));
     verifyExpectedLogMessage();
 
-    expectLogMessage(kManagerLogCategory, QtWarningMsg,
-                     QRegularExpression(QStringLiteral("Not a vehicle in this list")));
+    expectLogMessage(kManagerLogCategory, QtWarningMsg, QRegularExpression(QStringLiteral("Not a vehicle in this list")));
     QVERIFY(!manager.revertVehicle(nullptr));
     verifyExpectedLogMessage();
 }
@@ -438,8 +430,7 @@ void VehicleProfileManagerTest::_brokenFileSkippedWithWarning()
         QSKIP("File change notifications are not delivered in this environment");
     }
 
-    QVERIFY(_writeInPlace(dir.filePath("Other.vehicle"),
-                          _vehicleJson(QStringLiteral("8f0c2d4e-0000-0000-0000-00000000000c"), "Other")));
+    QVERIFY(_writeInPlace(dir.filePath("Other.vehicle"), _vehicleJson(QStringLiteral("8f0c2d4e-0000-0000-0000-00000000000c"), "Other")));
     QTRY_COMPARE_WITH_TIMEOUT(manager.vehicles()->count(), 2, TestTimeout::mediumMs());
 
     // A file caught half-written is skipped too, and loads once the write completes. The
@@ -448,8 +439,7 @@ void VehicleProfileManagerTest::_brokenFileSkippedWithWarning()
     const QString latePath = dir.filePath("Late.vehicle");
     expectLogMessage(kManagerLogCategory, QtWarningMsg, QRegularExpression(QStringLiteral("Skipping.*Late")));
     QVERIFY(_writeInPlace(latePath, fullJson.left(fullJson.size() / 2)));
-    QVERIFY(_writeInPlace(dir.filePath("Marker.vehicle"),
-                          _vehicleJson(QStringLiteral("8f0c2d4e-0000-0000-0000-00000000000d"), "Marker")));
+    QVERIFY(_writeInPlace(dir.filePath("Marker.vehicle"), _vehicleJson(QStringLiteral("8f0c2d4e-0000-0000-0000-00000000000d"), "Marker")));
     QTRY_COMPARE_WITH_TIMEOUT(manager.vehicles()->count(), 3, TestTimeout::mediumMs());
     verifyExpectedLogMessage();
     QVERIFY(!manager.vehicleById(kIdB));
@@ -530,8 +520,7 @@ void VehicleProfileManagerTest::_duplicateIdSkipped()
     QVERIFY(_writeInPlace(dir.filePath("A Original.vehicle"), _vehicleJson(kIdA, "Original")));
     QVERIFY(_writeInPlace(dir.filePath("B Copy.vehicle"), _vehicleJson(kIdA, "Copy")));
 
-    expectLogMessage(kManagerLogCategory, QtWarningMsg,
-                     QRegularExpression(QStringLiteral("Skipping.*B Copy.*another file already has vehicle id")));
+    expectLogMessage(kManagerLogCategory, QtWarningMsg, QRegularExpression(QStringLiteral("Skipping.*B Copy.*another file already has vehicle id")));
     VehicleProfileManager manager(tempDir.path());
     verifyExpectedLogMessage();
     QCOMPARE(manager.vehicles()->count(), 1);
@@ -543,8 +532,7 @@ void VehicleProfileManagerTest::_duplicateIdSkipped()
 
     // Once the first file is gone, the id is free and the copy loads, paired with its own file.
     QVERIFY(QFile::remove(dir.filePath("A Original.vehicle")));
-    QTRY_COMPARE_WITH_TIMEOUT(manager.vehicleById(kIdA) ? manager.vehicleById(kIdA)->fileName() : QString(),
-                              QStringLiteral("B Copy.vehicle"), TestTimeout::mediumMs());
+    QTRY_COMPARE_WITH_TIMEOUT(manager.vehicleById(kIdA) ? manager.vehicleById(kIdA)->fileName() : QString(), QStringLiteral("B Copy.vehicle"), TestTimeout::mediumMs());
     QCOMPARE(manager.vehicles()->count(), 1);
 }
 
@@ -583,8 +571,7 @@ void VehicleProfileManagerTest::_followsSavePathChange()
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
     QVERIFY(QDir(tempDir.path()).mkpath(QStringLiteral("Vehicles")));
-    QVERIFY(
-        _writeInPlace(QDir(tempDir.path()).filePath("Vehicles/Elsewhere.vehicle"), _vehicleJson(kIdA, "Elsewhere")));
+    QVERIFY(_writeInPlace(QDir(tempDir.path()).filePath("Vehicles/Elsewhere.vehicle"), _vehicleJson(kIdA, "Elsewhere")));
 
     Fact* const savePathFact = appSettings->savePath();
     QVERIFY(savePathFact);

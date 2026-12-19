@@ -59,8 +59,7 @@ QString safeFileBaseName(const QString& vehicleName)
     }
 
     // Windows reserves these names with any extension too, so "Aux.Quad" is one of them.
-    static const QRegularExpression windowsDeviceName(QStringLiteral("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\.|$)"),
-                                                      QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression windowsDeviceName(QStringLiteral("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\.|$)"), QRegularExpression::CaseInsensitiveOption);
     const QRegularExpressionMatch deviceMatch = windowsDeviceName.match(baseName);
     if (deviceMatch.hasMatch()) {
         baseName.insert(deviceMatch.capturedEnd(1), QLatin1Char('_'));
@@ -119,9 +118,7 @@ void VehicleProfileManager::_followAppSettings()
 
     // Queued: AppSettings creates the new Vehicles folder in a slot connected after
     // savePathsChanged, so the folder may not exist yet when the signal arrives.
-    (void) connect(
-        appSettings, &AppSettings::savePathsChanged, this,
-        [this, appSettings]() { setFolder(appSettings->vehicleSavePath()); }, Qt::QueuedConnection);
+    (void) connect(appSettings, &AppSettings::savePathsChanged, this, [this, appSettings]() { setFolder(appSettings->vehicleSavePath()); }, Qt::QueuedConnection);
 }
 
 void VehicleProfileManager::setFolder(const QString& folder)
@@ -271,8 +268,7 @@ void VehicleProfileManager::_rescan()
     QStringList filePaths;
     if (!_folder.isEmpty()) {
         const QDir dir(_folder);
-        const QStringList fileNames =
-            dir.entryList({QStringLiteral("*.%1").arg(kFileExtension)}, QDir::Files, QDir::Name);
+        const QStringList fileNames = dir.entryList({QStringLiteral("*.%1").arg(kFileExtension)}, QDir::Files, QDir::Name);
         for (const QString& fileName : fileNames) {
             filePaths.append(dir.filePath(fileName));
         }
@@ -308,8 +304,7 @@ void VehicleProfileManager::_rescan()
         const QString filePath = entry->filePath();
         const FileState known = _knownFiles.value(filePath);
         const FileState current = _statFile(filePath);
-        if (!changedFiles.contains(filePath) && (current.size == known.size) &&
-            (current.lastModified == known.lastModified)) {
+        if (!changedFiles.contains(filePath) && (current.size == known.size) && (current.lastModified == known.lastModified)) {
             continue;
         }
 
@@ -378,8 +373,7 @@ void VehicleProfileManager::_rescan()
         }
 
         if (ids.contains(profile.id())) {
-            qCWarning(VehicleProfileManagerLog)
-                << "Skipping" << filePath << "- another file already has vehicle id" << profile.id();
+            qCWarning(VehicleProfileManagerLog) << "Skipping" << filePath << "- another file already has vehicle id" << profile.id();
             state.skippedId = profile.id();
             _knownFiles.insert(filePath, state);
             continue;
@@ -404,8 +398,7 @@ VehicleProfileManager::FileState VehicleProfileManager::_statFile(const QString&
     return state;
 }
 
-bool VehicleProfileManager::_readFile(const QString& filePath, VehicleProfile& profile, FileState& state,
-                                      QString& errorString) const
+bool VehicleProfileManager::_readFile(const QString& filePath, VehicleProfile& profile, FileState& state, QString& errorString) const
 {
     // Stat before reading: if the file changes after the stat, the next rescan sees a
     // different stat and reads it again.
@@ -446,12 +439,9 @@ QString VehicleProfileManager::_uniqueFilePath(const QString& vehicleName) const
 
     // APFS finds a file whatever its case or Unicode normal form, and NTFS whatever its case.
     // Compare the same way, or QSaveFile would replace another vehicle's file.
-    const auto nameKey = [](const QString& name) {
-        return name.normalized(QString::NormalizationForm_C).toCaseFolded();
-    };
+    const auto nameKey = [](const QString& name) { return name.normalized(QString::NormalizationForm_C).toCaseFolded(); };
     QSet<QString> takenNames;
-    const QStringList existingNames =
-        dir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    const QStringList existingNames = dir.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
     for (const QString& existingName : existingNames) {
         takenNames.insert(nameKey(existingName));
     }

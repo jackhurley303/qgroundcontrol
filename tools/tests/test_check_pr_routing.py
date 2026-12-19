@@ -512,6 +512,8 @@ class TestSharedPaths:
         )
 
     SHARED_FILES = (
+        "docs/en/SUMMARY.md",
+        "docs/en/qgc-user-guide/settings_view/settings_view.md",
         "src/AppSettings/CMakeLists.txt",
         "src/AppSettings/pages/SettingsPages.json",
         "src/CMakeLists.txt",
@@ -523,10 +525,10 @@ class TestSharedPaths:
         shared = unstacked_shared_paths(SPECS)
         assert sorted(shared) == list(self.SHARED_FILES)
         # plugin-catalog stacks on plugin-sdk, so it is a sibling of vehicle-profiles too
-        # for the two AppSettings files it takes whole.
+        # for the two AppSettings files and SUMMARY.md, which it takes whole.
         for path, owners in shared.items():
             expected = ("plugin-sdk", "vehicle-profiles")
-            if path.startswith("src/AppSettings/"):
+            if path.startswith("src/AppSettings/") or path == "docs/en/SUMMARY.md":
                 expected = ("plugin-catalog", *expected)
             elif path == "test/QmlUITests/CMakeLists.txt":
                 expected = ("plugin-sdk", "ui-test-time-limits")

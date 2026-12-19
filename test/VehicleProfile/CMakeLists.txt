@@ -9,6 +9,8 @@ target_sources(
     PRIVATE
         VehicleProfileManagerTest.cc
         VehicleProfileManagerTest.h
+        VehicleProfileSettingsUITest.cc
+        VehicleProfileSettingsUITest.h
         VehicleProfileTest.cc
         VehicleProfileTest.h
 )
@@ -17,3 +19,4 @@ target_include_directories(QGCUnitTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 add_qgc_test(VehicleProfileTest LABELS Unit Utilities)
 add_qgc_test(VehicleProfileManagerTest LABELS Unit Utilities)
+add_qgc_test(VehicleProfileSettingsUITest LABELS Integration NoSanitizer TIMEOUT 120)

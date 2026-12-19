@@ -29,6 +29,7 @@ private slots:
     void _sensorWithoutModelRoundTrips();
     void _importImageKeepsSmallImageByteForByte();
     void _importImageScalesLargeImageToLongEdge();
+    void _importImageLargeFileKeepsSmallLongEdge();
     void _importImageScaledWithTransparencySavesAsPng();
     void _importImageIndexedWithTransparencySavesAsPng();
 

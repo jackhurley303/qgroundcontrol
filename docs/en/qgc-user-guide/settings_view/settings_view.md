@@ -22,6 +22,9 @@ Use the **search bar** at the top of the settings sidebar to find any setting by
 **[Plan View](plan_view.md)**
 <br>Configure Plan View defaults: mission altitude, VTOL transition distance, and landing pattern options.
 
+**[Vehicles](vehicles.md)**
+<br>Keep a library of your vehicles: frame, batteries, flight controller, sensors, registration and an image.
+
 **[ADSB Server](adsb_server.md)**
 <br>Configure the ADS-B traffic tracking server connection for nearby aircraft display.
 

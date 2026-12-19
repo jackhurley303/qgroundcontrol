@@ -37,12 +37,9 @@ class VehicleProfileEntry : public QObject
     Q_PROPERTY(QString serialNumber READ serialNumber WRITE setSerialNumber NOTIFY profileChanged)
     Q_PROPERTY(QVariantList batteries READ batteries WRITE setBatteries NOTIFY profileChanged)
     Q_PROPERTY(QVariantList sensors READ sensors WRITE setSensors NOTIFY profileChanged)
-    Q_PROPERTY(QString flightControllerHardware READ flightControllerHardware WRITE setFlightControllerHardware NOTIFY
-                   profileChanged)
-    Q_PROPERTY(int flightControllerFirmware READ flightControllerFirmware WRITE setFlightControllerFirmware NOTIFY
-                   profileChanged)
-    Q_PROPERTY(QString flightControllerFirmwareVersion READ flightControllerFirmwareVersion WRITE
-                   setFlightControllerFirmwareVersion NOTIFY profileChanged)
+    Q_PROPERTY(QString flightControllerHardware READ flightControllerHardware WRITE setFlightControllerHardware NOTIFY profileChanged)
+    Q_PROPERTY(int flightControllerFirmware READ flightControllerFirmware WRITE setFlightControllerFirmware NOTIFY profileChanged)
+    Q_PROPERTY(QString flightControllerFirmwareVersion READ flightControllerFirmwareVersion WRITE setFlightControllerFirmwareVersion NOTIFY profileChanged)
     Q_PROPERTY(QString notes READ notes WRITE setNotes NOTIFY profileChanged)
     Q_PROPERTY(bool hasImage READ hasImage NOTIFY profileChanged)
     Q_PROPERTY(QString imageDataUrl READ imageDataUrl NOTIFY profileChanged)

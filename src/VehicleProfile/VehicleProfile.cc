@@ -463,15 +463,14 @@ bool VehicleProfile::importImage(const QByteArray& fileBytes, QString& errorStri
         return true;
     }
 
-    const QImage scaledImage =
-        sourceImage.scaled(kScaledLongEdgePx, kScaledLongEdgePx, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    const bool hasAlpha = scaledImage.hasAlphaChannel();
+    const QImage outputImage =
+        (longEdge > kScaledLongEdgePx) ? sourceImage.scaled(kScaledLongEdgePx, kScaledLongEdgePx, Qt::KeepAspectRatio, Qt::SmoothTransformation) : sourceImage;
+    const bool hasAlpha = outputImage.hasAlphaChannel();
 
     QByteArray encoded;
     QBuffer outBuffer(&encoded);
     outBuffer.open(QIODevice::WriteOnly);
-    const bool saved =
-        hasAlpha ? scaledImage.save(&outBuffer, "PNG") : scaledImage.save(&outBuffer, "JPG", kScaledJpegQuality);
+    const bool saved = hasAlpha ? outputImage.save(&outBuffer, "PNG") : outputImage.save(&outBuffer, "JPG", kScaledJpegQuality);
     outBuffer.close();
     if (!saved) {
         errorString = QObject::tr("Unable to encode scaled image");
