@@ -191,8 +191,7 @@ void LogReplayWorker::play()
 
     if (_logFile.atEnd()) {
         _resetPlaybackToBeginning();
-        _pendingUploadItems.clear();
-        _pendingUploadCount.clear();
+        _liveUploads = {};
         emit replaySeekMissionResolved({});
         _emitParamSeekReset();
     }
@@ -286,8 +285,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
         }
     }
 
-    _pendingUploadItems.clear();
-    _pendingUploadCount.clear();
+    _liveUploads = {};
 
     // A failed seek must leave the playhead where it was: playback resuming from a position
     // this function abandoned mid-way would read past log content the timelines have not
@@ -544,55 +542,8 @@ void LogReplayWorker::_recordTimelineEvent(const mavlink_message_t &msg, quint64
         return;
     }
 
-    // Only GCS uploads change the vehicle's mission; the autopilot's own copies of these
-    // messages are the readback of a mission which is already recorded.
-    if (msg.compid == MAV_COMP_ID_AUTOPILOT1) {
-        return;
-    }
-
-    switch (msg.msgid) {
-    case MAVLINK_MSG_ID_MISSION_COUNT: {
-        mavlink_mission_count_t mc{};
-        mavlink_msg_mission_count_decode(&msg, &mc);
-        const uint8_t type = mc.mission_type;
-        _timelinePendingItems.remove(type);
-        _timelinePendingCount.remove(type);
-        if (mc.count == 0) {
-            _missionTimeline[type].append(MissionSnapshot{timeUSecs, {}});
-        } else {
-            _timelinePendingCount[type] = mc.count;
-        }
-        break;
-    }
-    case MAVLINK_MSG_ID_MISSION_ITEM_INT: {
-        mavlink_mission_item_int_t item{};
-        mavlink_msg_mission_item_int_decode(&msg, &item);
-        const uint8_t type = item.mission_type;
-        if (_timelinePendingCount.contains(type)) {
-            _timelinePendingItems[type].append(item);
-            if (_timelinePendingItems[type].count() == static_cast<int>(_timelinePendingCount[type])) {
-                _missionTimeline[type].append(MissionSnapshot{timeUSecs, _timelinePendingItems.take(type)});
-                _timelinePendingCount.remove(type);
-            }
-        }
-        break;
-    }
-    case MAVLINK_MSG_ID_MISSION_CLEAR_ALL: {
-        mavlink_mission_clear_all_t clear{};
-        mavlink_msg_mission_clear_all_decode(&msg, &clear);
-        if (clear.mission_type == MAV_MISSION_TYPE_ALL) {
-            _missionTimeline[MAV_MISSION_TYPE_MISSION].append(MissionSnapshot{timeUSecs, {}});
-            _missionTimeline[MAV_MISSION_TYPE_FENCE].append(MissionSnapshot{timeUSecs, {}});
-            _missionTimeline[MAV_MISSION_TYPE_RALLY].append(MissionSnapshot{timeUSecs, {}});
-        } else {
-            _missionTimeline[clear.mission_type].append(MissionSnapshot{timeUSecs, {}});
-        }
-        _timelinePendingItems.remove(clear.mission_type);
-        _timelinePendingCount.remove(clear.mission_type);
-        break;
-    }
-    default:
-        break;
+    for (const MissionUpload& upload : _assembleMissionUpload(_timelineUploads, msg)) {
+        _missionTimeline[upload.missionType].append(MissionSnapshot{timeUSecs, upload.items});
     }
 }
 
@@ -615,77 +566,78 @@ void LogReplayWorker::_emitParamSeekReset()
 
 void LogReplayWorker::_detectReplayMissionUpload(const mavlink_message_t& msg)
 {
+    for (const MissionUpload& upload : _assembleMissionUpload(_liveUploads, msg)) {
+        qCDebug(LogReplayLinkLog) << "missionType:" << upload.missionType << "count:" << upload.items.count();
+        emit replayMissionUploaded(upload.missionType, upload.items);
+    }
+}
+
+QList<LogReplayWorker::MissionUpload> LogReplayWorker::_assembleMissionUpload(MissionUploadState& state, const mavlink_message_t& msg) const
+{
+    // Only GCS uploads to the replayed vehicle change its mission. The autopilot's own copies
+    // of these messages are the readback of a mission which is already recorded.
+    if (msg.compid == MAV_COMP_ID_AUTOPILOT1) {
+        return {};
+    }
+
     switch (msg.msgid) {
     case MAVLINK_MSG_ID_MISSION_COUNT: {
-        mavlink_mission_count_t mc{};
-        mavlink_msg_mission_count_decode(&msg, &mc);
-        qCDebug(LogReplayLinkLog) << "MISSION_COUNT sysid=" << msg.sysid << "compid=" << msg.compid
-                                  << "mission_type=" << mc.mission_type << "count=" << mc.count;
-        const uint8_t type = mc.mission_type;
-        if (msg.compid != MAV_COMP_ID_AUTOPILOT1 && mc.count > 0) {
-            _pendingUploadItems[type].clear();
-            _pendingUploadCount[type] = mc.count;
-        } else if (msg.compid != MAV_COMP_ID_AUTOPILOT1 && mc.count == 0) {
-            emit replayMissionUploaded(type, {});
+        mavlink_mission_count_t missionCount{};
+        mavlink_msg_mission_count_decode(&msg, &missionCount);
+        if (missionCount.target_system != _vehicleSysId) {
+            return {};
         }
-        break;
+        const uint8_t type = missionCount.mission_type;
+        state.items.remove(type);
+        state.counts.remove(type);
+        if (missionCount.count == 0) {
+            return {MissionUpload{type, {}}};
+        }
+        state.counts[type] = missionCount.count;
+        return {};
     }
     case MAVLINK_MSG_ID_MISSION_ITEM_INT: {
         mavlink_mission_item_int_t item{};
         mavlink_msg_mission_item_int_decode(&msg, &item);
-        qCDebug(LogReplayLinkLog) << "MISSION_ITEM_INT sysid=" << msg.sysid << "compid=" << msg.compid
-                                  << "mission_type=" << item.mission_type << "seq=" << item.seq;
         const uint8_t type = item.mission_type;
-        if (msg.compid != MAV_COMP_ID_AUTOPILOT1 && _pendingUploadCount.contains(type)) {
-            _pendingUploadItems[type].append(item);
-            const int buffered = _pendingUploadItems[type].count();
-            const int expected = static_cast<int>(_pendingUploadCount[type]);
-            if (buffered == expected) {
-                qCDebug(LogReplayLinkLog) << "replayMissionUploaded type=" << type << "count=" << buffered;
-                emit replayMissionUploaded(type, _pendingUploadItems[type]);
-                _pendingUploadItems.remove(type);
-                _pendingUploadCount.remove(type);
-            }
+        if ((item.target_system != _vehicleSysId) || !state.counts.contains(type)) {
+            return {};
         }
-        break;
+        QList<mavlink_mission_item_int_t>& items = state.items[type];
+        if (item.seq < items.count()) {
+            items[item.seq] = item;
+        } else if (item.seq == items.count()) {
+            items.append(item);
+        } else {
+            // The vehicle asks again for the item it is missing
+            return {};
+        }
+        if (items.count() < state.counts[type]) {
+            return {};
+        }
+        state.counts.remove(type);
+        return {MissionUpload{type, state.items.take(type)}};
     }
     case MAVLINK_MSG_ID_MISSION_CLEAR_ALL: {
         mavlink_mission_clear_all_t clear{};
         mavlink_msg_mission_clear_all_decode(&msg, &clear);
-        if (msg.compid == MAV_COMP_ID_AUTOPILOT1) break;
-        qCDebug(LogReplayLinkLog) << "MISSION_CLEAR_ALL sysid=" << msg.sysid
-                                  << "compid=" << msg.compid
-                                  << "mission_type=" << clear.mission_type;
-        const auto emitClear = [this](uint8_t type) {
-            _pendingUploadItems.remove(type);
-            _pendingUploadCount.remove(type);
-            emit replayMissionUploaded(static_cast<int>(type), {});
-        };
-        if (clear.mission_type == MAV_MISSION_TYPE_ALL) {
-            emitClear(MAV_MISSION_TYPE_MISSION);
-            emitClear(MAV_MISSION_TYPE_FENCE);
-            emitClear(MAV_MISSION_TYPE_RALLY);
-        } else {
-            emitClear(clear.mission_type);
+        if (clear.target_system != _vehicleSysId) {
+            return {};
         }
-        break;
-    }
-    case MAVLINK_MSG_ID_MISSION_ACK: {
-        mavlink_mission_ack_t ack{};
-        mavlink_msg_mission_ack_decode(&msg, &ack);
-        qCDebug(LogReplayLinkLog) << "MISSION_ACK sysid=" << msg.sysid << "compid=" << msg.compid
-                                  << "mission_type=" << ack.mission_type << "result=" << ack.type;
-        break;
-    }
-    case MAVLINK_MSG_ID_MISSION_REQUEST_INT: {
-        mavlink_mission_request_int_t req{};
-        mavlink_msg_mission_request_int_decode(&msg, &req);
-        qCDebug(LogReplayLinkLog) << "MISSION_REQUEST_INT sysid=" << msg.sysid << "compid=" << msg.compid
-                                  << "mission_type=" << req.mission_type << "seq=" << req.seq;
-        break;
+        QList<MissionUpload> cleared;
+        if (clear.mission_type == MAV_MISSION_TYPE_ALL) {
+            cleared = {MissionUpload{MAV_MISSION_TYPE_MISSION, {}}, MissionUpload{MAV_MISSION_TYPE_FENCE, {}}, MissionUpload{MAV_MISSION_TYPE_RALLY, {}}};
+        } else {
+            cleared = {MissionUpload{clear.mission_type, {}}};
+        }
+        for (const MissionUpload& upload : cleared) {
+            state.items.remove(upload.missionType);
+            state.counts.remove(upload.missionType);
+        }
+        return cleared;
     }
     default:
-        break;
+        return {};
     }
 }
 
@@ -774,10 +726,8 @@ bool LogReplayWorker::_loadLogFile()
     // no matter how large it is.
     _missionTimeline.clear();
     _paramTimelineByKey.clear();
-    _pendingUploadItems.clear();
-    _pendingUploadCount.clear();
-    _timelinePendingItems.clear();
-    _timelinePendingCount.clear();
+    _liveUploads = {};
+    _timelineUploads = {};
     _timelineLastParamValue.clear();
     _timelineScannedThroughPos = 0;
     _timelineCoverageUSecs = 0;

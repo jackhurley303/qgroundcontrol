@@ -640,6 +640,81 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
     worker.disconnectFromLog();
 }
 
+void LogReplayLinkTest::_testMissionUploadAssembly_data()
+{
+    QTest::addColumn<int>("missionType");
+    QTest::addColumn<int>("repeatSeq");
+    QTest::addColumn<int>("targetSysId");
+    QTest::addColumn<bool>("expectUpload");
+
+    const int sysId = SyntheticTlog::kSysId;
+    QTest::newRow("mission") << static_cast<int>(MAV_MISSION_TYPE_MISSION) << -1 << sysId << true;
+    QTest::newRow("fence") << static_cast<int>(MAV_MISSION_TYPE_FENCE) << -1 << sysId << true;
+    QTest::newRow("rally") << static_cast<int>(MAV_MISSION_TYPE_RALLY) << -1 << sysId << true;
+    QTest::newRow("item sent twice") << static_cast<int>(MAV_MISSION_TYPE_MISSION) << 1 << sysId << true;
+    QTest::newRow("another vehicle") << static_cast<int>(MAV_MISSION_TYPE_MISSION) << -1 << (sysId + 1) << false;
+}
+
+void LogReplayLinkTest::_testMissionUploadAssembly()
+{
+    // Playback and the seek timeline assemble a GCS upload the same way: one item per seq
+    // for any mission type, and only for an upload to the replayed vehicle. An item sent
+    // again after a lost packet must replace itself rather than end the upload early.
+    QFETCH(int, missionType);
+    QFETCH(int, repeatSeq);
+    QFETCH(int, targetSysId);
+    QFETCH(bool, expectUpload);
+
+    SyntheticTlog builder;
+    (void) builder.flight(0, 3).missionUpload(1.5, 3, static_cast<uint8_t>(missionType), repeatSeq, static_cast<uint8_t>(targetSysId));
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    QSignalSpy atEndSpy(&worker, &LogReplayWorker::playbackAtEnd);
+    QSignalSpy uploadSpy(&worker, &LogReplayWorker::replayMissionUploaded);
+    QSignalSpy missionSpy(&worker, &LogReplayWorker::replaySeekMissionResolved);
+
+    worker.connectToLog();
+    worker.setPlaybackSpeed(10);
+    worker.beginStream();
+    QTRY_VERIFY_WITH_TIMEOUT(atEndSpy.count() == 1, TestTimeout::mediumMs());
+
+    uint32_t landed = 0;
+    _seekTo(worker, 100.0, timeSpy, landed);
+    const MissionItemsByType resolved = missionSpy.last().first().value<MissionItemsByType>();
+
+    if (!expectUpload) {
+        QCOMPARE(uploadSpy.count(), 0);
+        QVERIFY(resolved.isEmpty());
+        worker.disconnectFromLog();
+        return;
+    }
+
+    const auto seqs = [](const QList<mavlink_mission_item_int_t>& items) {
+        QList<int> result;
+        for (const mavlink_mission_item_int_t& item : items) {
+            result.append(item.seq);
+        }
+        return result;
+    };
+    const QList<int> expectedSeqs{0, 1, 2};
+
+    QCOMPARE(uploadSpy.count(), 1);
+    QCOMPARE(uploadSpy.first().at(0).toInt(), missionType);
+    QCOMPARE(seqs(uploadSpy.first().at(1).value<QList<mavlink_mission_item_int_t>>()), expectedSeqs);
+    QCOMPARE(seqs(resolved.value(missionType)), expectedSeqs);
+
+    worker.disconnectFromLog();
+}
+
 void LogReplayLinkTest::_testTruncatedLogFails_data()
 {
     QTest::addColumn<int>("cBytes");

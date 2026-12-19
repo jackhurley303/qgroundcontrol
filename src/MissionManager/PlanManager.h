@@ -3,6 +3,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QTimer>
 
+#include "MAVLinkLib.h"
 #include "MissionItem.h"
 #include "QGCMAVLink.h"
 
@@ -42,15 +43,9 @@ public:
     ///     Signals removeAllComplete when done
     void removeAll(void);
 
-    /// Directly injects a complete set of raw MAVLink items (e.g. from a tlog replay upload).
-    /// Converts, takes ownership, and emits newMissionItemsAvailable.
+    /// Replaces the items with a complete set from a log replay upload, converted as a
+    /// download from the vehicle converts them, and emits newMissionItemsAvailable.
     void loadItemsFromReplay(const QList<mavlink_mission_item_int_t>& rawItems);
-
-    /// Converts a raw MAVLink MISSION_ITEM_INT struct to a MissionItem.
-    /// Caller takes ownership of the returned object.
-    static MissionItem* missionItemFromMavlinkInt(const mavlink_mission_item_int_t& raw,
-                                                  bool sendHomePositionToVehicle,
-                                                  QObject* parent);
 
     /// Error codes returned in error signal
     typedef enum

@@ -80,21 +80,22 @@ SyntheticTlog &SyntheticTlog::paramValue(double atSecs, const QString &paramId, 
     return *this;
 }
 
-SyntheticTlog &SyntheticTlog::missionUpload(double atSecs, int itemCount, uint8_t missionType)
+SyntheticTlog& SyntheticTlog::missionUpload(double atSecs, int itemCount, uint8_t missionType, int repeatSeq, uint8_t targetSysId)
 {
     mavlink_message_t count{};
-    (void) mavlink_msg_mission_count_pack(kSysId, kGcsCompId, &count, kSysId, MAV_COMP_ID_AUTOPILOT1,
-                                          static_cast<uint16_t>(itemCount), missionType, 0);
+    (void) mavlink_msg_mission_count_pack(kSysId, kGcsCompId, &count, targetSysId, MAV_COMP_ID_AUTOPILOT1, static_cast<uint16_t>(itemCount), missionType, 0);
     _append(atSecs, count);
 
+    int cSent = 0;
     for (int i = 0; i < itemCount; i++) {
         mavlink_message_t item{};
-        (void) mavlink_msg_mission_item_int_pack(kSysId, kGcsCompId, &item, kSysId, MAV_COMP_ID_AUTOPILOT1,
-                                                 static_cast<uint16_t>(i), MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
-                                                 MAV_CMD_NAV_WAYPOINT, 0, 1, 0, 0, 0, 0,
-                                                 475000000 + (i * 1000), 85000000, 50, missionType);
+        (void) mavlink_msg_mission_item_int_pack(kSysId, kGcsCompId, &item, targetSysId, MAV_COMP_ID_AUTOPILOT1, static_cast<uint16_t>(i), MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                                                 MAV_CMD_NAV_WAYPOINT, 0, 1, 0, 0, 0, 0, 475000000 + (i * 1000), 85000000, 50, missionType);
         // Spread within the same second so the items follow their count in stream order.
-        _append(atSecs + ((i + 1) * 0.001), item);
+        _append(atSecs + (++cSent * 0.001), item);
+        if (i == repeatSeq) {
+            _append(atSecs + (++cSent * 0.001), item);
+        }
     }
 
     return *this;

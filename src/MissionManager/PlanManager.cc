@@ -42,6 +42,33 @@ double missionItemIntXYToParam(MAV_CMD command, MAV_FRAME frame, int32_t value)
     return frame == MAV_FRAME_MISSION ? static_cast<double>(value) : static_cast<double>(value) * 1e-7;
 }
 
+MissionItem* missionItemFromMavlinkInt(const mavlink_mission_item_int_t& missionItem, bool sendHomePositionToVehicle, QObject* parent)
+{
+    const MAV_CMD command = static_cast<MAV_CMD>(missionItem.command);
+    MAV_FRAME frame = static_cast<MAV_FRAME>(missionItem.frame);
+    const double param5 = missionItemIntXYToParam(command, frame, missionItem.x);
+    const double param6 = missionItemIntXYToParam(command, frame, missionItem.y);
+
+    // We don't support editing ALT_INT frames so change on the way in.
+    if (frame == MAV_FRAME_GLOBAL_INT) {
+        frame = MAV_FRAME_GLOBAL;
+    } else if (frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
+        frame = MAV_FRAME_GLOBAL_RELATIVE_ALT;
+    } else if (frame == MAV_FRAME_GLOBAL_TERRAIN_ALT_INT) {
+        frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
+    }
+
+    MissionItem* const item = new MissionItem(missionItem.seq, command, frame, missionItem.param1, missionItem.param2, missionItem.param3, missionItem.param4, param5, param6,
+                                              missionItem.z, missionItem.autocontinue, missionItem.current, parent);
+
+    if (item->command() == MAV_CMD_DO_JUMP && !sendHomePositionToVehicle) {
+        // Home is in position 0
+        item->setParam1((int) item->param1() + 1);
+    }
+
+    return item;
+}
+
 }  // namespace
 
 PlanManager::PlanManager(Vehicle* vehicle, MAV_MISSION_TYPE planType)
@@ -392,51 +419,19 @@ void PlanManager::_requestNextMissionItem(void)
 
 void PlanManager::_handleMissionItem(const mavlink_message_t& message)
 {
-    MAV_CMD command;
-    MAV_FRAME frame;
-    MAV_MISSION_TYPE missionType;
-    double param1;
-    double param2;
-    double param3;
-    double param4;
-    double param5;
-    double param6;
-    double param7;
-    bool autoContinue;
-    bool isCurrentItem;
-    int seq;
-
     mavlink_mission_item_int_t missionItem;
     mavlink_msg_mission_item_int_decode(&message, &missionItem);
 
-    command = (MAV_CMD) missionItem.command;
-    frame = (MAV_FRAME) missionItem.frame;
-    missionType = (MAV_MISSION_TYPE) missionItem.mission_type;
-    param1 = missionItem.param1;
-    param2 = missionItem.param2;
-    param3 = missionItem.param3;
-    param4 = missionItem.param4;
-    param5 = missionItemIntXYToParam(command, frame, missionItem.x);
-    param6 = missionItemIntXYToParam(command, frame, missionItem.y);
-    param7 = (double) missionItem.z;
-    autoContinue = missionItem.autocontinue;
-    isCurrentItem = missionItem.current;
-    seq = missionItem.seq;
+    const MAV_CMD command = (MAV_CMD) missionItem.command;
+    const MAV_MISSION_TYPE missionType = (MAV_MISSION_TYPE) missionItem.mission_type;
+    const bool isCurrentItem = missionItem.current;
+    const int seq = missionItem.seq;
 
     // Check the mission_type field. It can happen that we receive a late duplicate message for a
     // different mission_type request.
     if (missionType != _planType) {
         qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionItem %1 dropping spurious item seq:command:missionType").arg(_planTypeString()) << seq << command << missionType;
         return;
-    }
-
-    // We don't support editing ALT_INT frames so change on the way in.
-    if (frame == MAV_FRAME_GLOBAL_INT) {
-        frame = MAV_FRAME_GLOBAL;
-    } else if (frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-        frame = MAV_FRAME_GLOBAL_RELATIVE_ALT;
-    } else if (frame == MAV_FRAME_GLOBAL_TERRAIN_ALT_INT) {
-        frame = MAV_FRAME_GLOBAL_TERRAIN_ALT;
     }
 
     bool ardupilotHomePositionUpdate = false;
@@ -453,7 +448,8 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
                             << ardupilotHomePositionUpdate;
 
     if (ardupilotHomePositionUpdate) {
-        QGeoCoordinate newHomePosition(param5, param6, param7);
+        const MAV_FRAME frame = (MAV_FRAME) missionItem.frame;
+        QGeoCoordinate newHomePosition(missionItemIntXYToParam(command, frame, missionItem.x), missionItemIntXYToParam(command, frame, missionItem.y), missionItem.z);
         _vehicle->_setHomePosition(newHomePosition);
         return;
     }
@@ -461,14 +457,7 @@ void PlanManager::_handleMissionItem(const mavlink_message_t& message)
     if (_itemIndicesToRead.contains(seq)) {
         _itemIndicesToRead.removeOne(seq);
 
-        MissionItem* item = new MissionItem(seq, command, frame, param1, param2, param3, param4, param5, param6, param7, autoContinue, isCurrentItem, this);
-
-        if (item->command() == MAV_CMD_DO_JUMP && !_vehicle->firmwarePlugin()->sendHomePositionToVehicle()) {
-            // Home is in position 0
-            item->setParam1((int) item->param1() + 1);
-        }
-
-        _missionItems.append(item);
+        _missionItems.append(missionItemFromMavlinkInt(missionItem, _vehicle->firmwarePlugin()->sendHomePositionToVehicle(), this));
     } else {
         qCDebug(PlanManagerLog) << QStringLiteral("_handleMissionItem %1 mission item received item index which was not requested, disregrarding:").arg(_planTypeString()) << seq;
         // We have to put the ack timeout back since it was removed above
@@ -494,48 +483,16 @@ void PlanManager::_clearMissionItems(void)
 
 void PlanManager::loadItemsFromReplay(const QList<mavlink_mission_item_int_t>& rawItems)
 {
-    qCDebug(PlanManagerLog) << QStringLiteral("loadItemsFromReplay %1 count:").arg(_planTypeString()) << rawItems.count() << "inProgress:" << inProgress();
-    if (inProgress()) return;
+    qCDebug(PlanManagerLog) << _planTypeString() << "count:" << rawItems.count() << "inProgress:" << inProgress();
+    if (inProgress()) {
+        return;
+    }
     _clearAndDeleteMissionItems();
-    const bool sendHome = _vehicle->firmwarePlugin()->sendHomePositionToVehicle();
-    for (const mavlink_mission_item_int_t& raw : rawItems) {
-        _missionItems.append(missionItemFromMavlinkInt(raw, sendHome, this));
+    const bool sendHomePositionToVehicle = _vehicle->firmwarePlugin()->sendHomePositionToVehicle();
+    for (const mavlink_mission_item_int_t& rawItem : rawItems) {
+        _missionItems.append(missionItemFromMavlinkInt(rawItem, sendHomePositionToVehicle, this));
     }
-    qCDebug(PlanManagerLog) << QStringLiteral("loadItemsFromReplay %1 emitting newMissionItemsAvailable, itemCount:").arg(_planTypeString()) << _missionItems.count();
     emit newMissionItemsAvailable(false);
-}
-
-MissionItem* PlanManager::missionItemFromMavlinkInt(
-    const mavlink_mission_item_int_t& raw, bool sendHomePositionToVehicle, QObject* parent)
-{
-    MAV_FRAME frame = static_cast<MAV_FRAME>(raw.frame);
-    if (frame == MAV_FRAME_GLOBAL_INT) {
-        frame = MAV_FRAME_GLOBAL;
-    } else if (frame == MAV_FRAME_GLOBAL_RELATIVE_ALT_INT) {
-        frame = MAV_FRAME_GLOBAL_RELATIVE_ALT;
-    }
-
-    const double param5 = (raw.frame == MAV_FRAME_MISSION)
-        ? static_cast<double>(raw.x) : static_cast<double>(raw.x) * 1e-7;
-    const double param6 = (raw.frame == MAV_FRAME_MISSION)
-        ? static_cast<double>(raw.y) : static_cast<double>(raw.y) * 1e-7;
-
-    MissionItem* item = new MissionItem(
-        raw.seq,
-        static_cast<MAV_CMD>(raw.command),
-        frame,
-        raw.param1, raw.param2, raw.param3, raw.param4,
-        param5, param6,
-        static_cast<double>(raw.z),
-        raw.autocontinue,
-        raw.current,
-        parent);
-
-    if (item->command() == MAV_CMD_DO_JUMP && !sendHomePositionToVehicle) {
-        item->setParam1(static_cast<int>(item->param1()) + 1);
-    }
-
-    return item;
 }
 
 void PlanManager::_handleMissionRequest(const mavlink_message_t& message)

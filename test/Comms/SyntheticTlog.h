@@ -38,8 +38,8 @@ public:
     SyntheticTlog &paramValue(double atSecs, const QString &paramId, float value,
                               uint8_t paramType = MAV_PARAM_TYPE_REAL32);
     /// A complete GCS mission upload: MISSION_COUNT followed by itemCount MISSION_ITEM_INTs.
-    SyntheticTlog &missionUpload(double atSecs, int itemCount,
-                                 uint8_t missionType = MAV_MISSION_TYPE_MISSION);
+    /// Item repeatSeq is sent twice, as when the vehicle asks again after a lost packet.
+    SyntheticTlog& missionUpload(double atSecs, int itemCount, uint8_t missionType = MAV_MISSION_TYPE_MISSION, int repeatSeq = -1, uint8_t targetSysId = kSysId);
 
     QByteArray bytes() const;
 

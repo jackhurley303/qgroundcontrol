@@ -161,6 +161,22 @@ private:
     void _resetPlaybackToBeginning();
     void _signalCurrentLogTimeSecs();
     void _detectReplayMissionUpload(const mavlink_message_t &msg);
+
+    /// GCS mission uploads in progress, keyed by MAV_MISSION_TYPE
+    struct MissionUploadState
+    {
+        QMap<uint8_t, QList<mavlink_mission_item_int_t>> items;
+        QMap<uint8_t, uint16_t> counts;
+    };
+    struct MissionUpload
+    {
+        uint8_t missionType;
+        QList<mavlink_mission_item_int_t> items;  ///< empty = cleared
+    };
+    /// Folds msg into the uploads in progress. Items are placed by seq, so an item the GCS
+    /// sends again after a lost packet replaces itself rather than adding a copy.
+    ///     @return Each mission type whose upload or clear msg completed
+    QList<MissionUpload> _assembleMissionUpload(MissionUploadState& state, const mavlink_message_t& msg) const;
     /// Folds one message into the mission and parameter timelines. Called from every
     /// forward read of the log - bootstrap, playback and the seek replay pass - so the
     /// timelines cost no file reads of their own. Messages at or before the furthest
@@ -201,9 +217,7 @@ private:
 
     static constexpr size_t kTimestamp = sizeof(quint64);
 
-    // Live playback upload detection state
-    QMap<uint8_t, QList<mavlink_mission_item_int_t>> _pendingUploadItems;
-    QMap<uint8_t, uint16_t>                          _pendingUploadCount;
+    MissionUploadState _liveUploads;
 
     // Timeline of mission state changes, keyed by MAV_MISSION_TYPE
     QMap<uint8_t, QList<MissionSnapshot>> _missionTimeline;
@@ -215,12 +229,11 @@ private:
 
     // Incremental timeline scan state. The position high water mark is what makes the
     // scan free: it is exact where a timestamp comparison would not be, since several
-    // messages can share a microsecond. The mission accumulators persist across reads
-    // so an upload split by the high water mark still completes.
+    // messages can share a microsecond. The upload state persists across reads so an
+    // upload split by the high water mark still completes.
     qint64  _timelineScannedThroughPos = 0;
     quint64 _timelineCoverageUSecs = 0;
-    QMap<uint8_t, QList<mavlink_mission_item_int_t>> _timelinePendingItems;
-    QMap<uint8_t, uint16_t>                          _timelinePendingCount;
+    MissionUploadState _timelineUploads;
     QMap<uint8_t, QMap<QPair<int,QString>, float>>   _timelineLastParamValue;
 };
 

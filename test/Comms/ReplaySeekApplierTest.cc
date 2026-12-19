@@ -1,5 +1,8 @@
 #include "ReplaySeekApplierTest.h"
 
+#include <cmath>
+#include <limits>
+
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtTest/QSignalSpy>
@@ -9,6 +12,7 @@
 #include "LinkManager.h"
 #include "LogReplayLink.h"
 #include "MAVLinkLib.h"
+#include "MissionManager/MissionItem.h"
 #include "MissionManager/MissionManager.h"
 #include "MultiVehicleManager.h"
 #include "ReplaySeekApplier.h"
@@ -299,6 +303,35 @@ void ReplaySeekApplierTest::_seekKeepsRebuiltFlightPath_test()
     const double flightTimeSecs = completeSpy.last().at(1).toDouble();
     QVERIFY(flightTimeSecs > 0.0);
     QCOMPARE(_replayVehicle->getFact(QStringLiteral("flightTime"))->rawValue().toDouble(), flightTimeSecs);
+}
+
+void ReplaySeekApplierTest::_replayItemsConvertAsDownload_test()
+{
+    // Replayed upload items must become the same MissionItems a download from the vehicle
+    // gives: a terrain frame becomes the editable frame, and an unset actuator is NaN.
+    _connectMockLink();
+
+    mavlink_mission_item_int_t terrain = _makeWaypoint(0);
+    terrain.frame = MAV_FRAME_GLOBAL_TERRAIN_ALT_INT;
+    terrain.x = 475000000;
+    terrain.y = 85000000;
+    terrain.z = 30;
+
+    mavlink_mission_item_int_t actuator{};
+    actuator.seq = 1;
+    actuator.command = MAV_CMD_DO_SET_ACTUATOR;
+    actuator.frame = MAV_FRAME_MISSION;
+    actuator.x = std::numeric_limits<int32_t>::max();
+    actuator.y = 5000000;
+
+    vehicle()->missionManager()->loadItemsFromReplay({terrain, actuator});
+
+    const QList<MissionItem*>& items = vehicle()->missionManager()->missionItems();
+    QCOMPARE(items.count(), 2);
+    QCOMPARE(items[0]->frame(), MAV_FRAME_GLOBAL_TERRAIN_ALT);
+    QCOMPARE(items[0]->param5(), 47.5);
+    QVERIFY(std::isnan(items[1]->param5()));
+    QCOMPARE(items[1]->param6(), 0.5);
 }
 
 UT_REGISTER_TEST(ReplaySeekApplierTest, TestLabel::Integration, TestLabel::Vehicle)

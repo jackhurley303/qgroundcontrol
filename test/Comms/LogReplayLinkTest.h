@@ -33,6 +33,8 @@ private slots:
     void _testRestartFromEndResolvesInitialValues();
     void _testSeekOntoRepeatedTimestamp();
     void _testSeekRebuildsLastFlight();
+    void _testMissionUploadAssembly_data();
+    void _testMissionUploadAssembly();
     void _testTruncatedLogFails_data();
     void _testTruncatedLogFails();
 

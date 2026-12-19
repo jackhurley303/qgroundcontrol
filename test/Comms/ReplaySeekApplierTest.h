@@ -25,6 +25,7 @@ private slots:
     void _seekParamResolvedSkipsUnsupportedType_test();
     void _seekParamResolvedIgnoresOtherVehicle_test();
     void _seekKeepsRebuiltFlightPath_test();
+    void _replayItemsConvertAsDownload_test();
 
 private:
     /// Starts a replay of tlog with the stream deferred, and waits for its vehicle
