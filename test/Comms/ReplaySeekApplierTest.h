@@ -19,6 +19,7 @@ private slots:
 
     void _missionUploadAppliesItems_test();
     void _seekMissionResolvedRestoresWithoutPlanFile_test();
+    void _seekMissionResolvedReloadsPlanFile_test();
     void _seekParamResolvedSetsAndResets_test();
     void _seekParamResolvedSkipsUnsupportedType_test();
     void _seekParamResolvedIgnoresOtherVehicle_test();

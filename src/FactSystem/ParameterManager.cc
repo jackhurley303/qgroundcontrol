@@ -39,10 +39,10 @@ QMap<quint32, QString> ParameterManager::_replayParamFileRegistry;
 void ParameterManager::registerReplayParamFile(quint32 vehicleId, const QString& filePath)
 {
     if (filePath.isEmpty()) {
-        qCDebug(ParameterManagerLog) << "registerReplayParamFile: clearing entry for vehicle" << vehicleId;
+        qCDebug(ParameterManagerLog) << "clearing entry for vehicle" << vehicleId;
         _replayParamFileRegistry.remove(vehicleId);
     } else {
-        qCDebug(ParameterManagerLog) << "registerReplayParamFile: vehicle" << vehicleId << "->" << filePath;
+        qCDebug(ParameterManagerLog) << "vehicle" << vehicleId << "->" << filePath;
         _replayParamFileRegistry[vehicleId] = filePath;
     }
 }
@@ -694,7 +694,7 @@ void ParameterManager::_startParameterDownload(uint8_t componentId)
         if (_logReplay) {
             const QString replayParamFile = _replayParamFileRegistry.take(_vehicle->id());
             if (!replayParamFile.isEmpty()) {
-                qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "refreshAllParameters: loading replay params from" << replayParamFile;
+                qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "loading replay params from" << replayParamFile;
                 _loadReplayParamsFromFile(replayParamFile);
                 return;
             }
@@ -1668,10 +1668,10 @@ void ParameterManager::_loadOfflineEditingParams()
 
 void ParameterManager::_loadReplayParamsFromFile(const QString& filePath)
 {
-    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "_loadReplayParamsFromFile: opening" << filePath;
+    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "opening" << filePath;
     QFile f(filePath);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        qCWarning(ParameterManagerLog) << "_loadReplayParamsFromFile: cannot open" << filePath;
+        qCWarning(ParameterManagerLog) << "cannot open" << filePath;
         _parametersReady = true;
         _missingParameters = true;
         _initialLoadComplete = true;
@@ -1686,14 +1686,18 @@ void ParameterManager::_loadReplayParamsFromFile(const QString& filePath)
     QTextStream stream(&f);
     while (!stream.atEnd()) {
         const QString line = stream.readLine().trimmed();
-        if (line.isEmpty() || line.startsWith('#')) continue;
+        if (line.isEmpty() || line.startsWith('#')) {
+            continue;
+        }
         const QStringList fields = line.split('\t');
-        if (fields.size() >= 5) rows.append(fields);
+        if (fields.size() >= 5) {
+            rows.append(fields);
+        }
     }
     f.close();
 
     const int total = rows.size();
-    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "_loadReplayParamsFromFile: parsed" << total << "parameter rows";
+    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "parsed" << total << "parameter rows";
     if (total == 0) {
         _parametersReady = true;
         _missingParameters = false;
@@ -1705,24 +1709,38 @@ void ParameterManager::_loadReplayParamsFromFile(const QString& filePath)
 
     // Second pass: create Facts directly (same pattern as _loadOfflineEditingParams)
     for (int i = 0; i < total; ++i) {
-        const QStringList& fields                = rows[i];
-        const int componentId                    = fields[1].toInt();
-        const QString paramName                  = fields[2];
-        const QString valStr                     = fields[3];
-        const MAV_PARAM_TYPE paramType           = static_cast<MAV_PARAM_TYPE>(fields[4].toUInt());
+        const QStringList& fields = rows[i];
+        const int componentId = fields[1].toInt();
+        const QString paramName = fields[2];
+        const QString valStr = fields[3];
+        const MAV_PARAM_TYPE paramType = static_cast<MAV_PARAM_TYPE>(fields[4].toUInt());
         const FactMetaData::ValueType_t factType = mavTypeToFactType(paramType);
 
         QVariant paramValue;
         switch (paramType) {
-        case MAV_PARAM_TYPE_REAL32:  paramValue = QVariant(valStr.toFloat());                break;
-        case MAV_PARAM_TYPE_UINT32:  paramValue = QVariant(valStr.toUInt());                 break;
-        case MAV_PARAM_TYPE_UINT16:  paramValue = QVariant((quint16)valStr.toUInt());        break;
-        case MAV_PARAM_TYPE_INT16:   paramValue = QVariant((qint16)valStr.toInt());          break;
-        case MAV_PARAM_TYPE_UINT8:   paramValue = QVariant((quint8)valStr.toUInt());         break;
-        case MAV_PARAM_TYPE_INT8:    paramValue = QVariant((qint8)valStr.toUInt());          break;
+        case MAV_PARAM_TYPE_REAL32:
+            paramValue = QVariant(valStr.toFloat());
+            break;
+        case MAV_PARAM_TYPE_UINT32:
+            paramValue = QVariant(valStr.toUInt());
+            break;
+        case MAV_PARAM_TYPE_UINT16:
+            paramValue = QVariant((quint16) valStr.toUInt());
+            break;
+        case MAV_PARAM_TYPE_INT16:
+            paramValue = QVariant((qint16) valStr.toInt());
+            break;
+        case MAV_PARAM_TYPE_UINT8:
+            paramValue = QVariant((quint8) valStr.toUInt());
+            break;
+        case MAV_PARAM_TYPE_INT8:
+            paramValue = QVariant((qint8) valStr.toInt());
+            break;
         default:
             [[fallthrough]];
-        case MAV_PARAM_TYPE_INT32:   paramValue = QVariant(valStr.toInt());                  break;
+        case MAV_PARAM_TYPE_INT32:
+            paramValue = QVariant(valStr.toInt());
+            break;
         }
 
         Fact* fact = nullptr;
@@ -1741,8 +1759,7 @@ void ParameterManager::_loadReplayParamsFromFile(const QString& filePath)
         _setLoadProgress(static_cast<double>(i + 1) / total);
     }
 
-    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "_loadReplayParamsFromFile: loaded" << total
-                                 << "facts into" << _mapCompId2FactMap.keys().count() << "components"
+    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "loaded" << total << "facts into" << _mapCompId2FactMap.keys().count() << "components"
                                  << "defaultComponentId:" << _vehicle->defaultComponentId()
                                  << "hasDefaultComponent:" << _mapCompId2FactMap.contains(_vehicle->defaultComponentId());
     // _waitingReadParamIndexMap is empty (never populated for replay load) so the

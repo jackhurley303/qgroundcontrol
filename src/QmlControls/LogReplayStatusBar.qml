@@ -88,6 +88,10 @@ Rectangle {
             property bool manualUpdate: false
 
             function updatePercentComplete(percentComplete) {
+                // Playback must not move the handle while the user holds it
+                if (pressed) {
+                    return
+                }
                 manualUpdate = true
                 value = percentComplete
                 manualUpdate = false

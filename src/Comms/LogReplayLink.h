@@ -7,7 +7,6 @@
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QMap>
 #include <QtCore/QPair>
-#include <QtCore/QSet>
 #include <QtPositioning/QGeoCoordinate>
 #include <QtQmlIntegration/QtQmlIntegration>
 
@@ -20,23 +19,25 @@ class QTimer;
 Q_DECLARE_METATYPE(QList<mavlink_mission_item_int_t>)
 using MissionItemsByType = QMap<int, QList<mavlink_mission_item_int_t>>;
 Q_DECLARE_METATYPE(MissionItemsByType)
+/// A flight path split where live playback clears the path on the map
+using FlightPathSegments = QList<QList<QGeoCoordinate>>;
 
 /// Resolved parameter value emitted by replaySeekParamResolved.
 /// When resetToInitial is true the target precedes the parameter's first recorded value,
 /// so the receiver should revert it to its initial value. rawValue and paramType then
 /// carry that first recorded value, which is what a receiver with no separate params file
 /// has to revert to.
-struct ParamSeekValue {
-    int     compId         = 0;
+struct ParamSeekValue
+{
+    int compId = 0;
     QString paramId;
-    float   rawValue       = 0.0f;
-    uint8_t paramType      = 0;        ///< MAV_PARAM_TYPE
-    bool    resetToInitial = false;
+    float rawValue = 0.0f;
+    uint8_t paramType = 0;  ///< MAV_PARAM_TYPE
+    bool resetToInitial = false;
 };
 Q_DECLARE_METATYPE(QList<ParamSeekValue>)
 
 Q_DECLARE_LOGGING_CATEGORY(LogReplayLinkLog)
-
 
 /*===========================================================================*/
 
@@ -117,7 +118,9 @@ signals:
     void seekStarted();
     /// Emitted last after a seek, with the flight path and flight time of the last armed
     /// span up to the seek point. Both are empty if the vehicle never armed before it.
-    void seekReplayComplete(QList<QGeoCoordinate> flightPath, double flightTimeSecs);
+    /// The path starts a new segment at each mission upload, which clears the live path;
+    /// the map shows the last segment and the flight distance counts them all.
+    void seekReplayComplete(FlightPathSegments flightPath, double flightTimeSecs);
     void playbackSpeedChanged(qreal speed);
     /// Emitted when the tlog contains a complete GCS→vehicle mission upload sequence
     /// (MISSION_COUNT + all MISSION_ITEM_INT from a non-autopilot compid). missionType is MAV_MISSION_TYPE.
@@ -149,10 +152,12 @@ private:
     quint64 _findLastTimestamp();
     quint64 _readNextMavlinkMessage(QByteArray& bytes);
     quint64 _readNextMavlinkMessage(QByteArray& bytes, mavlink_message_t& outMsg);
-    /// Reads up to and including the first autopilot HEARTBEAT, HIGH_LATENCY or HIGH_LATENCY2,
-    /// which bootstraps vehicle creation without starting the full stream.
-    ///     @return true if that heartbeat was reached and playback can stream on from there
-    bool _readUntilHeartbeat();
+    /// Reads up to and including the first message which makes MultiVehicleManager create a
+    /// vehicle, which bootstraps vehicle creation without starting the full stream.
+    ///     @return true if that message was reached and playback can stream on from there
+    bool _readUntilVehicleCreated();
+    /// true if MultiVehicleManager creates a vehicle from msg
+    static bool _createsVehicle(const mavlink_message_t& msg);
     /// true if msg comes from the autopilot of the vehicle the bootstrap created
     bool _isFromReplayVehicle(const mavlink_message_t& msg) const;
     /// Holds off new connections and live telemetry logging from connect to disconnect
@@ -160,7 +165,7 @@ private:
     bool _loadLogFile();
     void _resetPlaybackToBeginning();
     void _signalCurrentLogTimeSecs();
-    void _detectReplayMissionUpload(const mavlink_message_t &msg);
+    void _detectReplayMissionUpload(const mavlink_message_t& msg);
 
     /// GCS mission uploads in progress, keyed by MAV_MISSION_TYPE
     struct MissionUploadState
@@ -182,17 +187,19 @@ private:
     /// timelines cost no file reads of their own. Messages at or before the furthest
     /// point already scanned are ignored, making repeated and backward seeks free.
     ///     @param timeUSecs Timestamp of msg itself, not of the message which follows it
-    void _recordTimelineEvent(const mavlink_message_t &msg, quint64 timeUSecs);
+    void _recordTimelineEvent(const mavlink_message_t& msg, quint64 timeUSecs);
     void _emitParamSeekReset();
 
-    struct MissionSnapshot {
+    struct MissionSnapshot
+    {
         quint64 timeUSecs;
         QList<mavlink_mission_item_int_t> items;  // empty = cleared
     };
 
-    struct ParamTimelineEntry {
+    struct ParamTimelineEntry
+    {
         quint64 timeUSecs;
-        float   rawValue;
+        float rawValue;
         uint8_t paramType;
     };
 
@@ -225,16 +232,16 @@ private:
     // Timeline of parameter value changes.
     // Outer key: sysId. Inner key: (compId, paramId). Value: chronologically sorted entries.
     // Only records actual value changes (initial download flood filtered out).
-    QMap<uint8_t, QMap<QPair<int,QString>, QList<ParamTimelineEntry>>> _paramTimelineByKey;
+    QMap<uint8_t, QMap<QPair<int, QString>, QList<ParamTimelineEntry>>> _paramTimelineByKey;
 
     // Incremental timeline scan state. The position high water mark is what makes the
     // scan free: it is exact where a timestamp comparison would not be, since several
     // messages can share a microsecond. The upload state persists across reads so an
     // upload split by the high water mark still completes.
-    qint64  _timelineScannedThroughPos = 0;
+    qint64 _timelineScannedThroughPos = 0;
     quint64 _timelineCoverageUSecs = 0;
     MissionUploadState _timelineUploads;
-    QMap<uint8_t, QMap<QPair<int,QString>, float>>   _timelineLastParamValue;
+    QMap<uint8_t, QMap<QPair<int, QString>, float>> _timelineLastParamValue;
 };
 
 /*===========================================================================*/
@@ -266,7 +273,7 @@ signals:
     void playbackPercentCompleteChanged(qreal percentComplete);
     void currentLogTimeSecs(uint32_t secs);
     void seekStarted();
-    void seekReplayComplete(QList<QGeoCoordinate> flightPath, double flightTimeSecs);
+    void seekReplayComplete(FlightPathSegments flightPath, double flightTimeSecs);
     void playbackSpeedChanged(qreal speed);
     void replayMissionUploaded(int missionType, QList<mavlink_mission_item_int_t> items);
     void replaySeekMissionResolved(QMap<int, QList<mavlink_mission_item_int_t>> resolvedByType);

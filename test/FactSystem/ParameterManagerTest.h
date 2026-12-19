@@ -49,6 +49,7 @@ private slots:
     void _bulkRefreshRetrySucceeds();
     void _bulkRefreshAllRetriesExhausted();
     void _replaySeekAppliesWithoutParamsFile();
+    void _replayParamsFileGivesInitialValues();
 
 private:
     void _ignoreParamResponseTimeouts();

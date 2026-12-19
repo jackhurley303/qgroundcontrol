@@ -27,12 +27,9 @@ ReplaySeekApplier::ReplaySeekApplier(LogReplayLink* link)
     : QObject(link)
     , _link(link)
 {
-    (void) connect(_link, &LogReplayLink::replayMissionUploaded,
-                    this, &ReplaySeekApplier::_onReplayMissionUploaded);
-    (void) connect(_link, &LogReplayLink::replaySeekMissionResolved,
-                    this, &ReplaySeekApplier::_onSeekMissionResolved);
-    (void) connect(_link, &LogReplayLink::replaySeekParamResolved,
-                    this, &ReplaySeekApplier::_onSeekParamResolved);
+    (void) connect(_link, &LogReplayLink::replayMissionUploaded, this, &ReplaySeekApplier::_onReplayMissionUploaded);
+    (void) connect(_link, &LogReplayLink::replaySeekMissionResolved, this, &ReplaySeekApplier::_onSeekMissionResolved);
+    (void) connect(_link, &LogReplayLink::replaySeekParamResolved, this, &ReplaySeekApplier::_onSeekParamResolved);
 }
 
 Vehicle* ReplaySeekApplier::_replayVehicle() const
@@ -49,46 +46,53 @@ Vehicle* ReplaySeekApplier::_replayVehicle() const
     return nullptr;
 }
 
+static PlanManager* _planManagerFor(Vehicle* vehicle, int missionType)
+{
+    switch (static_cast<MAV_MISSION_TYPE>(missionType)) {
+    case MAV_MISSION_TYPE_MISSION:
+        return vehicle->missionManager();
+    case MAV_MISSION_TYPE_FENCE:
+        return vehicle->geoFenceManager();
+    case MAV_MISSION_TYPE_RALLY:
+        return vehicle->rallyPointManager();
+    default:
+        return nullptr;
+    }
+}
+
 void ReplaySeekApplier::_onReplayMissionUploaded(int missionType, QList<mavlink_mission_item_int_t> rawItems)
 {
     Vehicle* vehicle = _replayVehicle();
-    if (!vehicle) return;
-
-    switch (static_cast<MAV_MISSION_TYPE>(missionType)) {
-    case MAV_MISSION_TYPE_MISSION: vehicle->missionManager()->loadItemsFromReplay(rawItems); break;
-    case MAV_MISSION_TYPE_FENCE:   vehicle->geoFenceManager()->loadItemsFromReplay(rawItems); break;
-    case MAV_MISSION_TYPE_RALLY:   vehicle->rallyPointManager()->loadItemsFromReplay(rawItems); break;
-    default:
-        qCWarning(ReplaySeekApplierLog) << "_onReplayMissionUploaded: unknown missionType=" << missionType;
+    if (!vehicle) {
         return;
     }
+
+    PlanManager* const planManager = _planManagerFor(vehicle, missionType);
+    if (!planManager) {
+        qCWarning(ReplaySeekApplierLog) << "unknown missionType:" << missionType;
+        return;
+    }
+    planManager->loadItemsFromReplay(rawItems);
     _tlogSnapshotAppliedTypes.insert(missionType);
     _planFileAppliedTypes.remove(missionType);
     _lastAppliedByType[missionType] = rawItems;
 }
 
-static bool _missionItemEqual(const mavlink_mission_item_int_t& a,
-                               const mavlink_mission_item_int_t& b)
+static bool _missionItemEqual(const mavlink_mission_item_int_t& a, const mavlink_mission_item_int_t& b)
 {
-    return a.command      == b.command
-        && a.frame        == b.frame
-        && a.param1       == b.param1
-        && a.param2       == b.param2
-        && a.param3       == b.param3
-        && a.param4       == b.param4
-        && a.x            == b.x
-        && a.y            == b.y
-        && a.z            == b.z
-        && a.autocontinue == b.autocontinue
-        && a.mission_type == b.mission_type;
+    return a.command == b.command && a.frame == b.frame && a.param1 == b.param1 && a.param2 == b.param2 && a.param3 == b.param3 && a.param4 == b.param4 && a.x == b.x &&
+        a.y == b.y && a.z == b.z && a.autocontinue == b.autocontinue && a.mission_type == b.mission_type;
 }
 
-static bool _missionItemListsEqual(const QList<mavlink_mission_item_int_t>& a,
-                                    const QList<mavlink_mission_item_int_t>& b)
+static bool _missionItemListsEqual(const QList<mavlink_mission_item_int_t>& a, const QList<mavlink_mission_item_int_t>& b)
 {
-    if (a.size() != b.size()) return false;
+    if (a.size() != b.size()) {
+        return false;
+    }
     for (int i = 0; i < a.size(); ++i) {
-        if (!_missionItemEqual(a[i], b[i])) return false;
+        if (!_missionItemEqual(a[i], b[i])) {
+            return false;
+        }
     }
     return true;
 }
@@ -96,7 +100,9 @@ static bool _missionItemListsEqual(const QList<mavlink_mission_item_int_t>& a,
 void ReplaySeekApplier::_onSeekMissionResolved(QMap<int, QList<mavlink_mission_item_int_t>> resolvedByType)
 {
     Vehicle* vehicle = _replayVehicle();
-    if (!vehicle) return;
+    if (!vehicle) {
+        return;
+    }
     const quint32 sysId = vehicle->id();
     const bool hasPlanFile = !Vehicle::peekReplayPlanFile(sysId).isEmpty();
 
@@ -108,12 +114,7 @@ void ReplaySeekApplier::_onSeekMissionResolved(QMap<int, QList<mavlink_mission_i
             if (!hasPlanFile) {
                 // Only reload if not already empty — avoids clearing+rebuilding an already-empty list
                 if (!_lastAppliedByType.contains(t) || !_lastAppliedByType[t].isEmpty()) {
-                    switch (t) {
-                    case MAV_MISSION_TYPE_MISSION: vehicle->missionManager()->loadItemsFromReplay({}); break;
-                    case MAV_MISSION_TYPE_FENCE:   vehicle->geoFenceManager()->loadItemsFromReplay({}); break;
-                    case MAV_MISSION_TYPE_RALLY:   vehicle->rallyPointManager()->loadItemsFromReplay({}); break;
-                    default: break;
-                    }
+                    _planManagerFor(vehicle, t)->loadItemsFromReplay({});
                     _lastAppliedByType[t] = {};
                 }
             }
@@ -125,9 +126,7 @@ void ReplaySeekApplier::_onSeekMissionResolved(QMap<int, QList<mavlink_mission_i
         // already current from vehicle startup — requestPlanReload is not needed.
         bool needsPlanReload = false;
         for (int t : {MAV_MISSION_TYPE_MISSION, MAV_MISSION_TYPE_FENCE, MAV_MISSION_TYPE_RALLY}) {
-            if (!resolvedByType.contains(t)
-                    && !_planFileAppliedTypes.contains(t)
-                    && _tlogSnapshotAppliedTypes.contains(t)) {
+            if (!resolvedByType.contains(t) && !_planFileAppliedTypes.contains(t) && _tlogSnapshotAppliedTypes.contains(t)) {
                 needsPlanReload = true;
                 break;
             }
@@ -151,12 +150,11 @@ void ReplaySeekApplier::_onSeekMissionResolved(QMap<int, QList<mavlink_mission_i
         if (_lastAppliedByType.contains(type) && _missionItemListsEqual(_lastAppliedByType[type], items)) {
             continue;
         }
-        switch (type) {
-        case MAV_MISSION_TYPE_MISSION: vehicle->missionManager()->loadItemsFromReplay(items); break;
-        case MAV_MISSION_TYPE_FENCE:   vehicle->geoFenceManager()->loadItemsFromReplay(items); break;
-        case MAV_MISSION_TYPE_RALLY:   vehicle->rallyPointManager()->loadItemsFromReplay(items); break;
-        default: break;
+        PlanManager* const planManager = _planManagerFor(vehicle, type);
+        if (!planManager) {
+            continue;
         }
+        planManager->loadItemsFromReplay(items);
         _tlogSnapshotAppliedTypes.insert(type);
         _planFileAppliedTypes.remove(type);
         _lastAppliedByType[type] = items;
@@ -180,28 +178,37 @@ static QVariant _decodeParamValue(float rawValue, uint8_t paramType)
     mavlink_param_union_t pu;
     pu.param_float = rawValue;
     switch (static_cast<MAV_PARAM_TYPE>(paramType)) {
-    case MAV_PARAM_TYPE_REAL32: return QVariant(pu.param_float);
-    case MAV_PARAM_TYPE_UINT32: return QVariant(static_cast<quint32>(pu.param_uint32));
-    case MAV_PARAM_TYPE_INT32:  return QVariant(static_cast<qint32>(pu.param_int32));
-    case MAV_PARAM_TYPE_UINT16: return QVariant(static_cast<quint16>(pu.param_uint16));
-    case MAV_PARAM_TYPE_INT16:  return QVariant(static_cast<qint16>(pu.param_int16));
-    case MAV_PARAM_TYPE_UINT8:  return QVariant(static_cast<quint8>(pu.param_uint8));
-    case MAV_PARAM_TYPE_INT8:   return QVariant(static_cast<qint8>(pu.param_int8));
-    default:                    return QVariant();
+    case MAV_PARAM_TYPE_REAL32:
+        return QVariant(pu.param_float);
+    case MAV_PARAM_TYPE_UINT32:
+        return QVariant(static_cast<quint32>(pu.param_uint32));
+    case MAV_PARAM_TYPE_INT32:
+        return QVariant(static_cast<qint32>(pu.param_int32));
+    case MAV_PARAM_TYPE_UINT16:
+        return QVariant(static_cast<quint16>(pu.param_uint16));
+    case MAV_PARAM_TYPE_INT16:
+        return QVariant(static_cast<qint16>(pu.param_int16));
+    case MAV_PARAM_TYPE_UINT8:
+        return QVariant(static_cast<quint8>(pu.param_uint8));
+    case MAV_PARAM_TYPE_INT8:
+        return QVariant(static_cast<qint8>(pu.param_int8));
+    default:
+        return QVariant();
     }
 }
 
 void ReplaySeekApplier::_onSeekParamResolved(quint32 sysId, QList<ParamSeekValue> resolved)
 {
     Vehicle* vehicle = _replayVehicle();
-    if (!vehicle || vehicle->id() != sysId) return;
+    if (!vehicle || vehicle->id() != sysId) {
+        return;
+    }
 
     ParameterManager* pm = vehicle->parameterManager();
     for (const ParamSeekValue& sv : resolved) {
         const QVariant value = _decodeParamValue(sv.rawValue, sv.paramType);
         if (!value.isValid()) {
-            qCWarning(ReplaySeekApplierLog) << "_onSeekParamResolved: unsupported MAV_PARAM_TYPE"
-                                            << sv.paramType << "for" << sv.paramId;
+            qCWarning(ReplaySeekApplierLog) << "unsupported MAV_PARAM_TYPE" << sv.paramType << "for" << sv.paramId;
             continue;
         }
         const MAV_PARAM_TYPE paramType = static_cast<MAV_PARAM_TYPE>(sv.paramType);

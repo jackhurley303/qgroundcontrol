@@ -779,9 +779,15 @@ REPLAY_FIDELITY = PRSpec(
         "transfer, and ParameterManager sets the parameters without sending anything. A "
         "parameter whose first recorded change comes after the seek point goes back to the "
         "value it held first.",
-        "While a replay runs, live telemetry logging and new connections are held off. The "
-        "replay slider seeks when the handle is released, not on every step of a drag. "
-        "LinkManager exposes the active replay link as activeLogReplayLink.",
+        "A seek applies only to the vehicle on the replay link, never to a live vehicle. A "
+        "caller can register a params file (ParameterManager::registerReplayParamFile) and a "
+        "plan file (Vehicle::registerReplayPlanFile) that give the state before the first "
+        "recorded change.",
+        "For the whole replay session, paused included, live telemetry logging and new "
+        "connections are held off. A log that holds only HIGH_LATENCY or HIGH_LATENCY2 "
+        "messages also starts a replay. The replay slider seeks when the handle is released, "
+        "not on every step of a drag, and playback does not move a held handle. LinkManager "
+        "exposes the active replay link as activeLogReplayLink.",
     ),
     include_paths=(
         "src/Comms/LogReplayLink.h",
@@ -812,6 +818,12 @@ REPLAY_FIDELITY = PRSpec(
         "test/Comms/CMakeLists.txt",
         "test/FactSystem/ParameterManagerTest.h",
         "test/FactSystem/ParameterManagerTest.cc",
+    ),
+    doc_rewrites=(
+        (
+            "src/FactSystem/ParameterManager.h",
+            (("    friend class QGCParameterDiffServiceImpl;\n", ""),),
+        ),
     ),
 )
 

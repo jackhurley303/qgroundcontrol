@@ -1669,9 +1669,14 @@ void Vehicle::_updateFlightTime()
     _flightTimeFact.setRawValue(_flightTimeOffset + (double) _flightTimer.elapsed() / 1000.0 * _replayPlaybackSpeed);
 }
 
-void Vehicle::_onSeekReplayComplete(const QList<QGeoCoordinate>& flightPath, double flightTimeSecs)
+void Vehicle::_onSeekReplayComplete(const QList<QList<QGeoCoordinate>>& flightPath, double flightTimeSecs)
 {
-    _flightDistanceFact.setRawValue(_trajectoryPoints->bulkLoad(flightPath));
+    // Each load replaces the last, so the map shows the final segment
+    double distance = 0.0;
+    for (const QList<QGeoCoordinate>& segment : flightPath) {
+        distance += _trajectoryPoints->bulkLoad(segment);
+    }
+    _flightDistanceFact.setRawValue(distance);
     _flightTimeOffset = flightTimeSecs;
     _flightTimer.restart();
     _flightTimeUpdater.stop();

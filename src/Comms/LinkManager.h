@@ -79,7 +79,7 @@ public:
     QList<SharedLinkInterfacePtr> links();
     QStringList linkTypeStrings() const;
     bool mavlinkSupportForwardingEnabled() const { return _mavlinkSupportForwardingEnabled; }
-    LogReplayLink *activeLogReplayLink() const;
+    LogReplayLink* activeLogReplayLink() const;
 
     void loadLinkConfigurationList();
     void saveLinkConfigurationList();

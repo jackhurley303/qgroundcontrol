@@ -25,23 +25,26 @@ public:
 
     /// Armed HEARTBEAT + GLOBAL_POSITION_INT at each whole second in [fromSecs, toSecs), on a
     /// track heading north from kTrackStartLat by kTrackLatStepPerSec each second.
-    SyntheticTlog &flight(int fromSecs, int toSecs);
+    SyntheticTlog& flight(int fromSecs, int toSecs);
     /// The same as flight(), with the vehicle disarmed.
     SyntheticTlog& ground(int fromSecs, int toSecs);
     /// HIGH_LATENCY2 alone at each whole second in [fromSecs, toSecs), as a satellite link records.
     SyntheticTlog& highLatency2(int fromSecs, int toSecs);
+    /// One HEARTBEAT from the autopilot component of system sysId, of MAV_TYPE mavType.
+    SyntheticTlog& heartbeat(double atSecs, uint8_t sysId, uint8_t mavType);
     /// One GLOBAL_POSITION_INT, in degrees * 1e7, from the autopilot of system sysId.
     SyntheticTlog& position(double atSecs, int32_t lat, int32_t lon, uint8_t sysId = kSysId);
     /// cMessages HEARTBEATs all sharing one timestamp, as a real log carries whenever
     /// several frames arrive in a single link read - timestamps are stamped per read, at
     /// millisecond resolution, so runs of identical timestamps are the norm rather than an
     /// edge case.
-    SyntheticTlog &heartbeatBurst(double atSecs, int cMessages);
-    SyntheticTlog &paramValue(double atSecs, const QString &paramId, float value,
-                              uint8_t paramType = MAV_PARAM_TYPE_REAL32);
+    SyntheticTlog& heartbeatBurst(double atSecs, int cMessages);
+    SyntheticTlog& paramValue(double atSecs, const QString& paramId, float value, uint8_t paramType = MAV_PARAM_TYPE_REAL32);
     /// A complete GCS mission upload: MISSION_COUNT followed by itemCount MISSION_ITEM_INTs.
     /// Item repeatSeq is sent twice, as when the vehicle asks again after a lost packet.
     SyntheticTlog& missionUpload(double atSecs, int itemCount, uint8_t missionType = MAV_MISSION_TYPE_MISSION, int repeatSeq = -1, uint8_t targetSysId = kSysId);
+    /// A GCS MISSION_CLEAR_ALL for missionType, which may be MAV_MISSION_TYPE_ALL.
+    SyntheticTlog& missionClearAll(double atSecs, uint8_t missionType, uint8_t targetSysId = kSysId);
 
     QByteArray bytes() const;
 
@@ -65,7 +68,7 @@ public:
     static constexpr int32_t kTrackLon = 85000000;
 
 private:
-    void _append(double atSecs, const mavlink_message_t &msg);
+    void _append(double atSecs, const mavlink_message_t& msg);
     SyntheticTlog& _track(int fromSecs, int toSecs, bool armed);
 
     quint64 _baseTimeUSecs;

@@ -1199,8 +1199,7 @@ void ParameterManagerTest::_replaySeekAppliesWithoutParamsFile()
     QSignalSpy spyVehicle(vehicleMgr, &MultiVehicleManager::activeVehicleAvailableChanged);
     // A replayed vehicle answers no component-information request, so the metadata fetch
     // its creation kicks off always gives up. Incidental to this test.
-    ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg,
-                     QRegularExpression(QStringLiteral("failed to load metadata")));
+    ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
     LogReplayLink* const link = LinkManager::instance()->startLogReplay(logFile, true /* deferStreamStart */);
     QVERIFY(link);
     QVERIFY_SIGNAL_WAIT(spyVehicle, TestTimeout::mediumMs());
@@ -1229,6 +1228,67 @@ void ParameterManagerTest::_replaySeekAppliesWithoutParamsFile()
     paramManager->setParamFromReplaySeek(MAV_COMP_ID_AUTOPILOT1, paramId, QVariant(3.0f), MAV_PARAM_TYPE_REAL32);
     QCOMPARE(paramManager->getParameter(MAV_COMP_ID_AUTOPILOT1, paramId), fact);
     QCOMPARE(fact->rawValue().toFloat(), 3.0f);
+
+    QSignalSpy spyGone(vehicleMgr, &MultiVehicleManager::activeVehicleChanged);
+    link->disconnect();
+    (void) UnitTest::waitForSignal(spyGone, TestTimeout::mediumMs(), QStringLiteral("activeVehicleChanged"));
+}
+
+// A params file registered before the replay starts gives every parameter its value at the
+// start of the log, so a seek back past a parameter's first recorded change restores the
+// file value rather than the first value the log happened to show.
+void ParameterManagerTest::_replayParamsFileGivesInitialValues()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    const QString paramsFile = tempDir.filePath(QStringLiteral("replay.params"));
+    QFile params(paramsFile);
+    QVERIFY(params.open(QFile::WriteOnly | QFile::Text));
+    params.write("# sysid\tcompid\tname\tvalue\ttype\n");
+    params.write(QStringLiteral("1\t%1\tREPLAY_FILE_INT32\t5\t%2\n").arg(static_cast<int>(MAV_COMP_ID_AUTOPILOT1)).arg(static_cast<int>(MAV_PARAM_TYPE_INT32)).toUtf8());
+    params.write(QStringLiteral("1\t%1\tREPLAY_FILE_INT8\t-3\t%2\n").arg(static_cast<int>(MAV_COMP_ID_AUTOPILOT1)).arg(static_cast<int>(MAV_PARAM_TYPE_INT8)).toUtf8());
+    params.close();
+
+    const QString logFile = tempDir.filePath(QStringLiteral("replayparams.tlog"));
+    QFile file(logFile);
+    QVERIFY(file.open(QFile::WriteOnly));
+    const QByteArray tlog = SyntheticTlog::canonicalFlight();
+    QCOMPARE(file.write(tlog), static_cast<qint64>(tlog.size()));
+    file.close();
+
+    ParameterManager::registerReplayParamFile(SyntheticTlog::kSysId, paramsFile);
+    const auto clearRegistration = qScopeGuard([] { ParameterManager::registerReplayParamFile(SyntheticTlog::kSysId, QString()); });
+
+    MultiVehicleManager* const vehicleMgr = MultiVehicleManager::instance();
+    QSignalSpy spyVehicle(vehicleMgr, &MultiVehicleManager::activeVehicleAvailableChanged);
+    ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
+    // With parameters loaded the vehicle runs its setup check, which the file cannot satisfy.
+    const QRegularExpression setupIncomplete(QStringLiteral("Configuration tasks remain before this vehicle is ready to fly"));
+    expectAppMessage(setupIncomplete);
+    LogReplayLink* const link = LinkManager::instance()->startLogReplay(logFile, true /* deferStreamStart */);
+    QVERIFY(link);
+    QVERIFY_SIGNAL_WAIT(spyVehicle, TestTimeout::mediumMs());
+
+    Vehicle* const vehicle = vehicleMgr->activeVehicle();
+    QVERIFY(vehicle);
+    ParameterManager* const paramManager = vehicle->parameterManager();
+    QVERIFY(paramManager);
+    QTRY_VERIFY_WITH_TIMEOUT(paramManager->parameterExists(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("REPLAY_FILE_INT32")), TestTimeout::mediumMs());
+
+    Fact* const intFact = paramManager->getParameter(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("REPLAY_FILE_INT32"));
+    QCOMPARE(intFact->rawValue().toInt(), 5);
+    Fact* const int8Fact = paramManager->getParameter(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("REPLAY_FILE_INT8"));
+    QCOMPARE(int8Fact->rawValue().toInt(), -3);
+
+    // The file value wins over the initial value the log offers.
+    paramManager->setParamFromReplaySeek(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("REPLAY_FILE_INT32"), QVariant(9), MAV_PARAM_TYPE_INT32);
+    QCOMPARE(intFact->rawValue().toInt(), 9);
+    paramManager->resetParamToReplayInitial(MAV_COMP_ID_AUTOPILOT1, QStringLiteral("REPLAY_FILE_INT32"), QVariant(1), MAV_PARAM_TYPE_INT32);
+    QCOMPARE(intFact->rawValue().toInt(), 5);
+
+    QVERIFY(_waitForAppMessage(setupIncomplete));
+    verifyExpectedLogMessage();
 
     QSignalSpy spyGone(vehicleMgr, &MultiVehicleManager::activeVehicleChanged);
     link->disconnect();

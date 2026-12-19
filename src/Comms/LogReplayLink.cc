@@ -15,7 +15,7 @@
 
 QGC_LOGGING_CATEGORY(LogReplayLinkLog, "Comms.LogReplayLink")
 
-static const bool _missionItemListRegistered = []{
+static const bool _missionItemListRegistered = [] {
     qRegisterMetaType<QList<mavlink_mission_item_int_t>>();
     qRegisterMetaType<QMap<int, QList<mavlink_mission_item_int_t>>>();
     qRegisterMetaType<QList<ParamSeekValue>>();
@@ -141,7 +141,7 @@ void LogReplayWorker::connectToLog()
     // Read messages until the first message which creates the vehicle. This bootstraps
     // vehicle creation on the main thread (params + plan init) without starting the
     // full tlog stream.
-    if (!_readUntilHeartbeat()) {
+    if (!_readUntilVehicleCreated()) {
         // Empty or truncated log: release the hold so the app is not left
         // refusing new connections for a session which never starts.
         _setHostReplaySuspended(false);
@@ -230,7 +230,7 @@ void LogReplayWorker::beginStream()
     emit playbackStarted();
 }
 
-bool LogReplayWorker::_readUntilHeartbeat()
+bool LogReplayWorker::_readUntilVehicleCreated()
 {
     while (!_logFile.atEnd()) {
         QByteArray bytes;
@@ -248,15 +248,45 @@ bool LogReplayWorker::_readUntilHeartbeat()
 
         _logCurrentTimeUSecs = nextTimeUSecs;
 
-        // The messages which make MultiVehicleManager create a vehicle
-        const bool createsVehicle = (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT) || (msg.msgid == MAVLINK_MSG_ID_HIGH_LATENCY) || (msg.msgid == MAVLINK_MSG_ID_HIGH_LATENCY2);
-        if (createsVehicle && (msg.compid == MAV_COMP_ID_AUTOPILOT1)) {
+        if (_createsVehicle(msg)) {
             _vehicleSysId = msg.sysid;
             return true;
         }
     }
 
     return false;
+}
+
+bool LogReplayWorker::_createsVehicle(const mavlink_message_t& msg)
+{
+    // The same rules as MultiVehicleManager::_vehicleHeartbeatInfo
+    if ((msg.compid != MAV_COMP_ID_AUTOPILOT1) || (msg.sysid == 0)) {
+        return false;
+    }
+
+    uint8_t vehicleType = MAV_TYPE_GENERIC;
+    switch (msg.msgid) {
+    case MAVLINK_MSG_ID_HEARTBEAT:
+        vehicleType = mavlink_msg_heartbeat_get_type(&msg);
+        break;
+    case MAVLINK_MSG_ID_HIGH_LATENCY2:
+        vehicleType = mavlink_msg_high_latency2_get_type(&msg);
+        break;
+    case MAVLINK_MSG_ID_HIGH_LATENCY:
+        break;
+    default:
+        return false;
+    }
+
+    switch (vehicleType) {
+    case MAV_TYPE_GCS:
+    case MAV_TYPE_ONBOARD_CONTROLLER:
+    case MAV_TYPE_GIMBAL:
+    case MAV_TYPE_ADSB:
+        return false;
+    default:
+        return true;
+    }
 }
 
 bool LogReplayWorker::_isFromReplayVehicle(const mavlink_message_t& msg) const
@@ -269,8 +299,9 @@ void LogReplayWorker::setPlaybackSpeed(qreal playbackSpeed)
     _playbackSpeed = playbackSpeed;
     _playbackStartTimeMSecs = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     _playbackStartLogTimeUSecs = _logCurrentTimeUSecs;
-    if (_readTickTimer->isActive())
+    if (_readTickTimer->isActive()) {
         _readTickTimer->start(1);
+    }
     emit playbackSpeedChanged(playbackSpeed);
 }
 
@@ -346,6 +377,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     mavlink_reset_channel_status(_mavlinkChannel);
 
     QByteArray lastHeartbeatBytes;
+    QByteArray lastHighLatencyBytes;
     QByteArray lastPositionBytes;
     QByteArray lastAttitudeBytes;
     QByteArray lastMissionCurrentBytes;
@@ -354,8 +386,11 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
 
     // The flight path and flight time follow Vehicle's live rules: both restart when the
     // vehicle arms and stop growing when it disarms, so after landing they describe the
-    // last flight.
-    QList<QGeoCoordinate> flightPath;
+    // last flight. A mission upload clears the live path but not the flight distance, so
+    // it starts a new segment here. HIGH_LATENCY and HIGH_LATENCY2 set the armed state
+    // without starting the path or the flight timer, so they add nothing to either.
+    FlightPathSegments flightPath{{}};
+    MissionUploadState pathUploads;
     quint64 currentMsgTimeUSecs = _logStartTimeUSecs;
     bool armed = false;
     quint64 armedSinceUSecs = 0;
@@ -366,8 +401,17 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
         mavlink_message_t msg{};
         const quint64 nextTimeUSecs = _readNextMavlinkMessage(bytes, msg);
         _recordTimelineEvent(msg, currentMsgTimeUSecs);
+        for (const MissionUpload& upload : _assembleMissionUpload(pathUploads, msg)) {
+            if ((upload.missionType == MAV_MISSION_TYPE_MISSION) && !flightPath.last().isEmpty()) {
+                flightPath.append(QList<QGeoCoordinate>());
+            }
+        }
         if (_isFromReplayVehicle(msg)) {
             switch (msg.msgid) {
+            case MAVLINK_MSG_ID_HIGH_LATENCY:
+            case MAVLINK_MSG_ID_HIGH_LATENCY2:
+                lastHighLatencyBytes = bytes;
+                break;
             case MAVLINK_MSG_ID_HEARTBEAT: {
                 mavlink_heartbeat_t heartbeat{};
                 mavlink_msg_heartbeat_decode(&msg, &heartbeat);
@@ -375,7 +419,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
                 if (nowArmed && !armed) {
                     armedSinceUSecs = currentMsgTimeUSecs;
                     lastFlightUSecs = 0;
-                    flightPath.clear();
+                    flightPath = {{}};
                 } else if (!nowArmed && armed) {
                     lastFlightUSecs = currentMsgTimeUSecs - armedSinceUSecs;
                 }
@@ -388,7 +432,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
                 mavlink_msg_global_position_int_decode(&msg, &position);
                 // ArduPilot sends 0/0 when it has no position, as Vehicle::_handleGlobalPositionInt notes
                 if (armed && ((position.lat != 0) || (position.lon != 0))) {
-                    flightPath.append(QGeoCoordinate(position.lat / 1e7, position.lon / 1e7, position.alt / 1000.0));
+                    flightPath.last().append(QGeoCoordinate(position.lat / 1e7, position.lon / 1e7, position.alt / 1000.0));
                 }
                 lastPositionBytes = bytes;
                 break;
@@ -425,6 +469,9 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     if (!lastHeartbeatBytes.isEmpty()) {
         emit dataReceived(lastHeartbeatBytes);
     }
+    if (!lastHighLatencyBytes.isEmpty()) {
+        emit dataReceived(lastHighLatencyBytes);
+    }
     if (!lastAttitudeBytes.isEmpty()) {
         emit dataReceived(lastAttitudeBytes);
     }
@@ -441,8 +488,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     QMap<int, QList<mavlink_mission_item_int_t>> resolved;
     for (auto it = _missionTimeline.constBegin(); it != _missionTimeline.constEnd(); ++it) {
         const auto& snapshots = it.value();
-        auto ub = std::upper_bound(snapshots.begin(), snapshots.end(), targetTimeUSecs,
-            [](quint64 t, const MissionSnapshot& s) { return t < s.timeUSecs; });
+        auto ub = std::upper_bound(snapshots.begin(), snapshots.end(), targetTimeUSecs, [](quint64 t, const MissionSnapshot& s) { return t < s.timeUSecs; });
         if (ub != snapshots.begin()) {
             --ub;
             resolved[static_cast<int>(it.key())] = ub->items;
@@ -457,21 +503,20 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
         for (auto keyIt = sysIt.value().constBegin(); keyIt != sysIt.value().constEnd(); ++keyIt) {
             const auto& entries = keyIt.value();
             ParamSeekValue sv;
-            sv.compId  = keyIt.key().first;
+            sv.compId = keyIt.key().first;
             sv.paramId = keyIt.key().second;
-            auto ub = std::upper_bound(entries.begin(), entries.end(), targetTimeUSecs,
-                [](quint64 t, const ParamTimelineEntry& e) { return t < e.timeUSecs; });
+            auto ub = std::upper_bound(entries.begin(), entries.end(), targetTimeUSecs, [](quint64 t, const ParamTimelineEntry& e) { return t < e.timeUSecs; });
             if (ub != entries.begin()) {
                 --ub;
-                sv.rawValue       = ub->rawValue;
-                sv.paramType      = ub->paramType;
+                sv.rawValue = ub->rawValue;
+                sv.paramType = ub->paramType;
                 sv.resetToInitial = false;
             } else {
                 // Nothing recorded yet at the target, so the first value the log holds is
                 // the best stock initial available - carried along for a receiver which has
                 // no params file to revert to.
-                sv.rawValue       = entries.first().rawValue;
-                sv.paramType      = entries.first().paramType;
+                sv.rawValue = entries.first().rawValue;
+                sv.paramType = entries.first().paramType;
                 sv.resetToInitial = true;
             }
             paramResolved.append(sv);
@@ -509,7 +554,7 @@ void LogReplayWorker::_resetPlaybackToBeginning()
     _logCurrentTimeUSecs = _logStartTimeUSecs;
 }
 
-void LogReplayWorker::_recordTimelineEvent(const mavlink_message_t &msg, quint64 timeUSecs)
+void LogReplayWorker::_recordTimelineEvent(const mavlink_message_t& msg, quint64 timeUSecs)
 {
     const qint64 pos = _logFile.pos();
     if (pos <= _timelineScannedThroughPos) {
@@ -522,14 +567,13 @@ void LogReplayWorker::_recordTimelineEvent(const mavlink_message_t &msg, quint64
     if (msg.msgid == MAVLINK_MSG_ID_PARAM_VALUE) {
         mavlink_param_value_t pv{};
         mavlink_msg_param_value_decode(&msg, &pv);
-        const QString paramId = QString::fromLatin1(pv.param_id,
-            static_cast<qsizetype>(qstrnlen(pv.param_id, sizeof(pv.param_id))));
+        const QString paramId = QString::fromLatin1(pv.param_id, static_cast<qsizetype>(qstrnlen(pv.param_id, sizeof(pv.param_id))));
         if (paramId.isEmpty()) {
             return;
         }
 
-        const QPair<int,QString> key{static_cast<int>(msg.compid), paramId};
-        auto &sysLastValue = _timelineLastParamValue[msg.sysid];
+        const QPair<int, QString> key{static_cast<int>(msg.compid), paramId};
+        auto& sysLastValue = _timelineLastParamValue[msg.sysid];
         const auto it = sysLastValue.find(key);
         if ((it != sysLastValue.end()) && (it.value() == pv.param_value)) {
             return;  // unchanged — skip (filters out initial download flood duplicates)
@@ -552,9 +596,8 @@ void LogReplayWorker::_emitParamSeekReset()
         QList<ParamSeekValue> resetList;
         resetList.reserve(sysIt.value().size());
         for (auto keyIt = sysIt.value().constBegin(); keyIt != sysIt.value().constEnd(); ++keyIt) {
-            const ParamTimelineEntry &first = keyIt.value().first();
-            resetList.append(ParamSeekValue{keyIt.key().first, keyIt.key().second,
-                                            first.rawValue, first.paramType, true});
+            const ParamTimelineEntry& first = keyIt.value().first();
+            resetList.append(ParamSeekValue{keyIt.key().first, keyIt.key().second, first.rawValue, first.paramType, true});
         }
         if (!resetList.isEmpty()) {
             emit replaySeekParamResolved(sysId, resetList);
@@ -757,7 +800,7 @@ quint64 LogReplayWorker::_readNextMavlinkMessage(QByteArray& bytes)
     return _readNextMavlinkMessage(bytes, dummy);
 }
 
-quint64 LogReplayWorker::_readNextMavlinkMessage(QByteArray &bytes, mavlink_message_t &outMsg)
+quint64 LogReplayWorker::_readNextMavlinkMessage(QByteArray& bytes, mavlink_message_t& outMsg)
 {
     bytes.clear();
 

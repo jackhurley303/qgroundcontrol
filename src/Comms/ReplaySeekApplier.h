@@ -9,12 +9,12 @@
 
 #pragma once
 
-#include "LogReplayLink.h"
-#include "MAVLinkLib.h"
-
 #include <QtCore/QMap>
 #include <QtCore/QObject>
 #include <QtCore/QSet>
+
+#include "LogReplayLink.h"
+#include "MAVLinkLib.h"
 
 class Vehicle;
 
@@ -22,12 +22,11 @@ class Vehicle;
  * @brief Host-side consumer of a LogReplayLink's typed replay signals.
  *
  * Applies tlog-snapshot mission items and parameter seeks directly to the
- * active vehicle, keyed off host-owned state only (MultiVehicleManager,
+ * vehicle on its link, keyed off host-owned state only (MultiVehicleManager,
  * Vehicle::peekReplayPlanFile(), ParameterManager's cached replay initials).
  * Created as a child of every LogReplayLink at the single creation point in
  * LinkManager::createConnectedLink() so its per-session bookkeeping resets
- * with the link by construction. No SDK surface change: the signals it
- * consumes never cross the plugin boundary.
+ * with the link by construction.
  */
 class ReplaySeekApplier : public QObject
 {
@@ -44,7 +43,7 @@ private:
 
     LogReplayLink* _link = nullptr;
 
-    QMap<int, QList<mavlink_mission_item_int_t>> _lastAppliedByType;     ///< Last tlog-snapshot items applied, keyed by MAV_MISSION_TYPE
-    QSet<int>                                    _planFileAppliedTypes;  ///< Types currently showing plan-file state (requestPlanReload was last applied)
-    QSet<int>                                    _tlogSnapshotAppliedTypes; ///< Types that have ever had a tlog snapshot applied this session
+    QMap<int, QList<mavlink_mission_item_int_t>> _lastAppliedByType;  ///< Last tlog-snapshot items applied, keyed by MAV_MISSION_TYPE
+    QSet<int> _planFileAppliedTypes;                                  ///< Types currently showing plan-file state (requestPlanReload was last applied)
+    QSet<int> _tlogSnapshotAppliedTypes;                              ///< Types that have ever had a tlog snapshot applied this session
 };

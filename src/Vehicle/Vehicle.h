@@ -924,7 +924,7 @@ private:
     void _writeCsvLine();
     void _flightTimerStart();
     void _flightTimerStop();
-    void _onSeekReplayComplete(const QList<QGeoCoordinate>& flightPath, double flightTimeSecs);
+    void _onSeekReplayComplete(const QList<QList<QGeoCoordinate>>& flightPath, double flightTimeSecs);
     void _onReplayPlaybackPaused();
     void _onReplayPlaybackStarted();
     void _onReplayPlaybackSpeedChanged(qreal speed);
@@ -1373,10 +1373,10 @@ private:
 
     std::unique_ptr<MAVLinkEventManager> _eventManager;
 
-/*---------------------------------------------------------------------------*/
-/*===========================================================================*/
-/*                         Replay Plan Registry                               */
-/*===========================================================================*/
+    /*---------------------------------------------------------------------------*/
+    /*===========================================================================*/
+    /*                         Replay Plan Registry                               */
+    /*===========================================================================*/
 public:
     static void registerReplayPlanFile(quint32 vehicleId, const QString& planFilePath);
     static QString peekReplayPlanFile(quint32 vehicleId);

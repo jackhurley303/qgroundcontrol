@@ -207,8 +207,8 @@ void LogReplayLinkTest::_testStreamStartsWhenNotDeferred()
 
 void LogReplayLinkTest::_testDeferredStreamLifecycle()
 {
-    // deferStreamStart lets a caller (e.g. a plugin driving replay through the host
-    // services) initialize against the bootstrapped vehicle before playback runs.
+    // deferStreamStart lets a caller initialize against the bootstrapped vehicle before
+    // playback runs.
     const quint64 baseTimeUSecs = 1700000000000000ULL;
     const QString filename = _writeLogFile(buildTlogBytes(5, baseTimeUSecs));
     QVERIFY(!filename.isEmpty());
@@ -261,8 +261,7 @@ void LogReplayLinkTest::_testDeferredStreamLifecycle()
     worker.disconnectFromLog();
 }
 
-void LogReplayLinkTest::_seekTo(LogReplayWorker& worker, qreal percentComplete, QSignalSpy& timeSpy,
-                                uint32_t& landedSecs)
+void LogReplayLinkTest::_seekTo(LogReplayWorker& worker, qreal percentComplete, QSignalSpy& timeSpy, uint32_t& landedSecs)
 {
     timeSpy.clear();
     worker.movePlayhead(percentComplete);
@@ -321,8 +320,7 @@ void LogReplayLinkTest::_testTimelineBuiltIncrementally()
 
 void LogReplayLinkTest::_testSeekResolvesMissionState()
 {
-    // Mission state at a seek target is whatever the last GCS upload before it left, with
-    // no plugin involved in either recording or resolving it.
+    // Mission state at a seek target is whatever the last GCS upload before it left.
     const QString filename = _writeLogFile(SyntheticTlog::canonicalFlight());
     QVERIFY(!filename.isEmpty());
 
@@ -338,9 +336,7 @@ void LogReplayLinkTest::_testSeekResolvesMissionState()
 
     worker.connectToLog();
 
-    const auto resolvedMission = [&missionSpy]() {
-        return missionSpy.last().first().value<MissionItemsByType>();
-    };
+    const auto resolvedMission = [&missionSpy]() { return missionSpy.last().first().value<MissionItemsByType>(); };
 
     // Before the first upload: no mission events yet, so no type resolves.
     uint32_t landed = 0;
@@ -390,9 +386,7 @@ void LogReplayLinkTest::_testSeekResolvesParamState()
 
     worker.connectToLog();
 
-    const auto resolvedParams = [&paramSpy]() {
-        return paramSpy.last().at(1).value<QList<ParamSeekValue>>();
-    };
+    const auto resolvedParams = [&paramSpy]() { return paramSpy.last().at(1).value<QList<ParamSeekValue>>(); };
 
     // Between the two PARAM_A changes, and before PARAM_C is ever seen.
     uint32_t landed = 0;
@@ -457,9 +451,7 @@ void LogReplayLinkTest::_testRestartFromEndResolvesInitialValues()
     // Playing on from the end rewinds to the start, which must revert every parameter the
     // session changed - and carry the same stock initial value a seek to the start does.
     SyntheticTlog tlog;
-    (void) tlog.flight(0, 3)
-               .paramValue(0.1, QStringLiteral("PARAM_A"), 1.0f)
-               .paramValue(1.5, QStringLiteral("PARAM_A"), 5.0f);
+    (void) tlog.flight(0, 3).paramValue(0.1, QStringLiteral("PARAM_A"), 1.0f).paramValue(1.5, QStringLiteral("PARAM_A"), 5.0f);
     const QString filename = _writeLogFile(tlog.bytes());
     QVERIFY(!filename.isEmpty());
 
@@ -532,8 +524,7 @@ void LogReplayLinkTest::_testSeekToStartAndPastEnd()
     QCOMPARE(errorSpy.count(), 0);
     QVERIFY(landed > SyntheticTlog::kParamAChange2Secs);
     QCOMPARE(missionSpy.last().first().value<MissionItemsByType>().value(MAV_MISSION_TYPE_MISSION).count(), 3);
-    const ParamSeekValue* atEnd = findResolvedParam(paramSpy.last().at(1).value<QList<ParamSeekValue>>(),
-                                                    QStringLiteral("PARAM_A"));
+    const ParamSeekValue* atEnd = findResolvedParam(paramSpy.last().at(1).value<QList<ParamSeekValue>>(), QStringLiteral("PARAM_A"));
     QVERIFY(atEnd);
     QCOMPARE(atEnd->rawValue, 9.0f);
 
@@ -575,8 +566,7 @@ void LogReplayLinkTest::_testSeekOntoRepeatedTimestamp()
     QCOMPARE(landed, 5u);
 
     QCOMPARE(paramSpy.count(), 1);
-    const ParamSeekValue* burstParam = findResolvedParam(paramSpy.last().at(1).value<QList<ParamSeekValue>>(),
-                                                         QStringLiteral("BURST_PARAM"));
+    const ParamSeekValue* burstParam = findResolvedParam(paramSpy.last().at(1).value<QList<ParamSeekValue>>(), QStringLiteral("BURST_PARAM"));
     QVERIFY(burstParam);
     QVERIFY(!burstParam->resetToInitial);
     QCOMPARE(burstParam->rawValue, 42.0f);
@@ -609,7 +599,11 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
 
     worker.connectToLog();
 
-    const auto flightPath = [&completeSpy]() { return completeSpy.last().at(0).value<QList<QGeoCoordinate>>(); };
+    // No mission upload in this log, so the path is one segment
+    const auto flightPath = [&completeSpy]() {
+        const FlightPathSegments segments = completeSpy.last().at(0).value<FlightPathSegments>();
+        return (segments.count() == 1) ? segments.first() : QList<QGeoCoordinate>{QGeoCoordinate()};
+    };
     const auto flightTimeSecs = [&completeSpy]() { return completeSpy.last().at(1).toDouble(); };
     const double trackStartLat = SyntheticTlog::kTrackStartLat / 1e7;
     const double armedLat = (SyntheticTlog::kTrackStartLat + (5 * SyntheticTlog::kTrackLatStepPerSec)) / 1e7;
@@ -637,6 +631,41 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
     QCOMPARE(path.count(), 10);
     QCOMPARE(path.first().latitude(), armedLat);
     QCOMPARE(flightTimeSecs(), 10.0);
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testSeekSplitsPathAtMissionUpload()
+{
+    // A mission upload clears the live flight path but keeps the flight distance, so a seek
+    // splits the path there. A fence upload leaves the path alone.
+    SyntheticTlog builder;
+    (void) builder.flight(0, 20).missionUpload(10.5, 2).missionUpload(5.5, 2, MAV_MISSION_TYPE_FENCE);
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    QSignalSpy completeSpy(&worker, &LogReplayWorker::seekReplayComplete);
+
+    worker.connectToLog();
+
+    uint32_t landed = 0;
+    _seekTo(worker, 95.0, timeSpy, landed);
+    QVERIFY(landed > 11);
+
+    const FlightPathSegments segments = completeSpy.last().at(0).value<FlightPathSegments>();
+    QCOMPARE(segments.count(), 2);
+    const double latAtUpload = (SyntheticTlog::kTrackStartLat + (10 * SyntheticTlog::kTrackLatStepPerSec)) / 1e7;
+    QCOMPARE(segments.first().first().latitude(), SyntheticTlog::kTrackStartLat / 1e7);
+    QCOMPARE(segments.first().last().latitude(), latAtUpload);
+    QVERIFY(segments.last().first().latitude() > latAtUpload);
 
     worker.disconnectFromLog();
 }
@@ -716,6 +745,78 @@ void LogReplayLinkTest::_testMissionUploadAssembly()
     worker.disconnectFromLog();
 }
 
+void LogReplayLinkTest::_testMissionClearAssembly_data()
+{
+    QTest::addColumn<bool>("clearAll");
+    QTest::addColumn<int>("missionType");
+    QTest::addColumn<int>("targetSysId");
+    QTest::addColumn<QList<int>>("expectedTypes");
+
+    const int sysId = SyntheticTlog::kSysId;
+    const int mission = MAV_MISSION_TYPE_MISSION;
+    const int fence = MAV_MISSION_TYPE_FENCE;
+    const int rally = MAV_MISSION_TYPE_RALLY;
+    QTest::newRow("count 0") << false << mission << sysId << QList<int>{mission};
+    QTest::newRow("clear all mission") << true << mission << sysId << QList<int>{mission};
+    QTest::newRow("clear all fence") << true << fence << sysId << QList<int>{fence};
+    QTest::newRow("clear all types") << true << static_cast<int>(MAV_MISSION_TYPE_ALL) << sysId << QList<int>{mission, fence, rally};
+    QTest::newRow("clear all another vehicle") << true << mission << (sysId + 1) << QList<int>{};
+}
+
+void LogReplayLinkTest::_testMissionClearAssembly()
+{
+    // An upload of no items and a MISSION_CLEAR_ALL both leave the vehicle with no items of
+    // that type, and a clear of MAV_MISSION_TYPE_ALL does so for every type.
+    QFETCH(bool, clearAll);
+    QFETCH(int, missionType);
+    QFETCH(int, targetSysId);
+    QFETCH(QList<int>, expectedTypes);
+
+    SyntheticTlog builder;
+    (void) builder.flight(0, 3);
+    if (clearAll) {
+        (void) builder.missionClearAll(1.5, static_cast<uint8_t>(missionType), static_cast<uint8_t>(targetSysId));
+    } else {
+        (void) builder.missionUpload(1.5, 0, static_cast<uint8_t>(missionType), -1, static_cast<uint8_t>(targetSysId));
+    }
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    QSignalSpy atEndSpy(&worker, &LogReplayWorker::playbackAtEnd);
+    QSignalSpy uploadSpy(&worker, &LogReplayWorker::replayMissionUploaded);
+    QSignalSpy missionSpy(&worker, &LogReplayWorker::replaySeekMissionResolved);
+
+    worker.connectToLog();
+    worker.setPlaybackSpeed(10);
+    worker.beginStream();
+    QTRY_VERIFY_WITH_TIMEOUT(atEndSpy.count() == 1, TestTimeout::mediumMs());
+
+    QList<int> uploadedTypes;
+    for (const QList<QVariant>& upload : uploadSpy) {
+        uploadedTypes.append(upload.at(0).toInt());
+        QVERIFY(upload.at(1).value<QList<mavlink_mission_item_int_t>>().isEmpty());
+    }
+    QCOMPARE(uploadedTypes, expectedTypes);
+
+    uint32_t landed = 0;
+    _seekTo(worker, 100.0, timeSpy, landed);
+    const MissionItemsByType resolved = missionSpy.last().first().value<MissionItemsByType>();
+    QCOMPARE(resolved.keys(), expectedTypes);
+    for (const QList<mavlink_mission_item_int_t>& items : resolved) {
+        QVERIFY(items.isEmpty());
+    }
+
+    worker.disconnectFromLog();
+}
+
 void LogReplayLinkTest::_testHostHoldLastsWholeSession()
 {
     // New connections and live telemetry logging stay held off from connect to disconnect.
@@ -773,6 +874,87 @@ void LogReplayLinkTest::_testHighLatencyLogBootstraps()
     QCOMPARE(dataSpy.count(), 1);
     QCOMPARE(atEndSpy.count(), 0);
     QVERIFY(LinkManager::instance()->connectionsSuspended());
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testHighLatencySeekRestoresState()
+{
+    // A seek in a high latency log sends its last HIGH_LATENCY2 again, which carries the
+    // position and armed state. Live playback starts no flight path or flight timer from
+    // these messages, so the seek rebuilds neither.
+    SyntheticTlog builder;
+    (void) builder.highLatency2(0, 10);
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    QSignalSpy completeSpy(&worker, &LogReplayWorker::seekReplayComplete);
+
+    worker.connectToLog();
+
+    QSignalSpy dataSpy(&worker, &LogReplayWorker::dataReceived);
+    uint32_t landed = 0;
+    _seekTo(worker, 50.0, timeSpy, landed);
+    QVERIFY(landed > 0);
+
+    QList<uint32_t> msgIds;
+    for (const QList<QVariant>& data : dataSpy) {
+        const QByteArray bytes = data.first().toByteArray();
+        mavlink_message_t frame{};
+        mavlink_status_t frameStatus{};
+        mavlink_message_t msg{};
+        mavlink_status_t status{};
+        for (const char c : bytes) {
+            if (mavlink_frame_char_buffer(&frame, &frameStatus, static_cast<uint8_t>(c), &msg, &status) == MAVLINK_FRAMING_OK) {
+                msgIds.append(msg.msgid);
+            }
+        }
+    }
+    QCOMPARE(msgIds, QList<uint32_t>{MAVLINK_MSG_ID_HIGH_LATENCY2});
+
+    const FlightPathSegments segments = completeSpy.last().at(0).value<FlightPathSegments>();
+    QCOMPARE(segments.count(), 1);
+    QVERIFY(segments.first().isEmpty());
+    QCOMPARE(completeSpy.last().at(1).toDouble(), 0.0);
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testBootstrapSkipsNonVehicle()
+{
+    // MultiVehicleManager creates no vehicle for a ground station or another non-vehicle
+    // type, so the bootstrap must read on to the heartbeat which does create one.
+    SyntheticTlog builder;
+    (void) builder.heartbeat(0, SyntheticTlog::kSysId + 1, MAV_TYPE_GCS).flight(1, 5);
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy dataSpy(&worker, &LogReplayWorker::dataReceived);
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    QSignalSpy completeSpy(&worker, &LogReplayWorker::seekReplayComplete);
+
+    worker.connectToLog();
+    QCOMPARE(dataSpy.count(), 2);
+
+    // The path belongs to the system the bootstrap chose
+    uint32_t landed = 0;
+    _seekTo(worker, 95.0, timeSpy, landed);
+    QVERIFY(!completeSpy.last().at(0).value<FlightPathSegments>().first().isEmpty());
 
     worker.disconnectFromLog();
 }

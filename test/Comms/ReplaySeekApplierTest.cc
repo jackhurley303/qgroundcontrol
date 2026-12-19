@@ -5,6 +5,7 @@
 
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
+#include <QtPositioning/QGeoCoordinate>
 #include <QtTest/QSignalSpy>
 
 #include "FactSystem/Fact.h"
@@ -38,6 +39,8 @@ mavlink_mission_item_int_t _makeWaypoint(int seq)
 
 void ReplaySeekApplierTest::cleanup()
 {
+    Vehicle::registerReplayPlanFile(SyntheticTlog::kSysId, QString());
+
     if (_replayLink) {
         _replayLink->disconnect();
         QTRY_VERIFY_WITH_TIMEOUT(!_replayVehicle, TestTimeout::mediumMs());
@@ -114,6 +117,34 @@ void ReplaySeekApplierTest::_seekMissionResolvedRestoresWithoutPlanFile_test()
     QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), 0);
 }
 
+void ReplaySeekApplierTest::_seekMissionResolvedReloadsPlanFile_test()
+{
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+
+    // The plan file holds the mission at the start of the log. Only its path matters here:
+    // the reload request goes to the Plan View, which reads the file itself.
+    Vehicle::registerReplayPlanFile(_replayVehicle->id(), _tempDir.filePath(QStringLiteral("replay.plan")));
+    QSignalSpy reloadSpy(_replayLink.data(), &LogReplayLink::replayPlanReloadRequested);
+
+    // The plan file is still what the vehicle shows, so a seek before any upload asks for nothing.
+    const MissionItemsByType noUploads;
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekMissionResolved", Q_ARG(MissionItemsByType, noUploads)));
+    QCOMPARE(reloadSpy.count(), 0);
+
+    MissionItemsByType uploaded;
+    uploaded[MAV_MISSION_TYPE_MISSION] = {_makeWaypoint(0), _makeWaypoint(1)};
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekMissionResolved", Q_ARG(MissionItemsByType, uploaded)));
+    QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), 2);
+    QCOMPARE(reloadSpy.count(), 0);
+
+    // Seeking back before the upload restores the plan file, once.
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekMissionResolved", Q_ARG(MissionItemsByType, noUploads)));
+    QCOMPARE(reloadSpy.count(), 1);
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekMissionResolved", Q_ARG(MissionItemsByType, noUploads)));
+    QCOMPARE(reloadSpy.count(), 1);
+}
+
 void ReplaySeekApplierTest::_seekParamResolvedSetsAndResets_test()
 {
     // An integer parameter travels as the raw bytes of the float field, so the value must be
@@ -187,8 +218,7 @@ void ReplaySeekApplierTest::_seekIgnoresLiveVehicle_test()
     seekValue.paramId = QStringLiteral("BAT1_V_CHARGED");
     seekValue.rawValue = 12.5f;
     seekValue.paramType = MAV_PARAM_TYPE_REAL32;
-    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id()),
-                                      Q_ARG(QList<ParamSeekValue>, {seekValue})));
+    QVERIFY(QMetaObject::invokeMethod(&link, "replaySeekParamResolved", Q_ARG(quint32, vehicle()->id()), Q_ARG(QList<ParamSeekValue>, {seekValue})));
 
     QCOMPARE(fact->rawValue(), before);
 }
@@ -236,8 +266,18 @@ void ReplaySeekApplierTest::_seekKeepsRebuiltFlightPath_test()
     QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), 2);
     const TrajectoryPoints* const trajectory = _replayVehicle->property("trajectoryPoints").value<TrajectoryPoints*>();
     QVERIFY(trajectory);
-    QVERIFY(trajectory->list().count() > 0);
-    QVERIFY(_replayVehicle->flightDistance()->rawValue().toDouble() > 0.0);
+    const QVariantList points = trajectory->list();
+    QVERIFY(points.count() > 0);
+
+    // The map shows the path since the mission upload at t=5.5, and the flight distance
+    // also counts the path flown before it.
+    const double uploadLat = (SyntheticTlog::kTrackStartLat + (5 * SyntheticTlog::kTrackLatStepPerSec)) / 1e7;
+    QVERIFY(points.first().value<QGeoCoordinate>().latitude() > uploadLat);
+    double shownDistance = 0.0;
+    for (int i = 1; i < points.count(); i++) {
+        shownDistance += points[i - 1].value<QGeoCoordinate>().distanceTo(points[i].value<QGeoCoordinate>());
+    }
+    QVERIFY(_replayVehicle->flightDistance()->rawValue().toDouble() > (shownDistance + 1.0));
     const double flightTimeSecs = completeSpy.last().at(1).toDouble();
     QVERIFY(flightTimeSecs > 0.0);
     QCOMPARE(_replayVehicle->getFact(QStringLiteral("flightTime"))->rawValue().toDouble(), flightTimeSecs);

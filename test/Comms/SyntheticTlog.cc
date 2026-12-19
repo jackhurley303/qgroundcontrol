@@ -1,15 +1,14 @@
 #include "SyntheticTlog.h"
 
-#include <QtCore/QtEndian>
-
 #include <algorithm>
+
+#include <QtCore/QtEndian>
 
 SyntheticTlog::SyntheticTlog(quint64 baseTimeUSecs)
     : _baseTimeUSecs(baseTimeUSecs)
-{
-}
+{}
 
-void SyntheticTlog::_append(double atSecs, const mavlink_message_t &msg)
+void SyntheticTlog::_append(double atSecs, const mavlink_message_t& msg)
 {
     uint8_t buffer[MAVLINK_MAX_PACKET_LEN]{};
     const int cBuffer = mavlink_msg_to_send_buffer(buffer, &msg);
@@ -18,7 +17,7 @@ void SyntheticTlog::_append(double atSecs, const mavlink_message_t &msg)
     _events.append({timeUSecs, QByteArray(reinterpret_cast<const char*>(buffer), cBuffer)});
 }
 
-SyntheticTlog &SyntheticTlog::flight(int fromSecs, int toSecs)
+SyntheticTlog& SyntheticTlog::flight(int fromSecs, int toSecs)
 {
     return _track(fromSecs, toSecs, true /* armed */);
 }
@@ -55,6 +54,15 @@ SyntheticTlog& SyntheticTlog::highLatency2(int fromSecs, int toSecs)
     return *this;
 }
 
+SyntheticTlog& SyntheticTlog::heartbeat(double atSecs, uint8_t sysId, uint8_t mavType)
+{
+    mavlink_message_t msg{};
+    (void) mavlink_msg_heartbeat_pack(sysId, MAV_COMP_ID_AUTOPILOT1, &msg, mavType, MAV_AUTOPILOT_GENERIC, 0, 0, MAV_STATE_ACTIVE);
+    _append(atSecs, msg);
+
+    return *this;
+}
+
 SyntheticTlog& SyntheticTlog::position(double atSecs, int32_t lat, int32_t lon, uint8_t sysId)
 {
     mavlink_message_t position{};
@@ -64,29 +72,26 @@ SyntheticTlog& SyntheticTlog::position(double atSecs, int32_t lat, int32_t lon, 
     return *this;
 }
 
-SyntheticTlog &SyntheticTlog::heartbeatBurst(double atSecs, int cMessages)
+SyntheticTlog& SyntheticTlog::heartbeatBurst(double atSecs, int cMessages)
 {
     for (int i = 0; i < cMessages; i++) {
         mavlink_message_t heartbeat{};
-        (void) mavlink_msg_heartbeat_pack(kSysId, MAV_COMP_ID_AUTOPILOT1, &heartbeat, MAV_TYPE_QUADROTOR,
-                                          MAV_AUTOPILOT_PX4, MAV_MODE_FLAG_SAFETY_ARMED, 0, MAV_STATE_ACTIVE);
+        (void) mavlink_msg_heartbeat_pack(kSysId, MAV_COMP_ID_AUTOPILOT1, &heartbeat, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, MAV_MODE_FLAG_SAFETY_ARMED, 0, MAV_STATE_ACTIVE);
         _append(atSecs, heartbeat);
     }
 
     return *this;
 }
 
-SyntheticTlog &SyntheticTlog::paramValue(double atSecs, const QString &paramId, float value, uint8_t paramType)
+SyntheticTlog& SyntheticTlog::paramValue(double atSecs, const QString& paramId, float value, uint8_t paramType)
 {
     // The pack call copies all 16 bytes of param_id, so a shorter name needs a zero-padded buffer.
     char paramIdBuffer[16]{};
     const QByteArray paramIdBytes = paramId.toLatin1();
-    (void) std::copy_n(paramIdBytes.constData(), std::min<qsizetype>(paramIdBytes.size(), sizeof(paramIdBuffer)),
-                       paramIdBuffer);
+    (void) std::copy_n(paramIdBytes.constData(), std::min<qsizetype>(paramIdBytes.size(), sizeof(paramIdBuffer)), paramIdBuffer);
 
     mavlink_message_t msg{};
-    (void) mavlink_msg_param_value_pack(kSysId, MAV_COMP_ID_AUTOPILOT1, &msg, paramIdBuffer,
-                                        value, paramType, 1, 0);
+    (void) mavlink_msg_param_value_pack(kSysId, MAV_COMP_ID_AUTOPILOT1, &msg, paramIdBuffer, value, paramType, 1, 0);
     _append(atSecs, msg);
 
     return *this;
@@ -113,16 +118,22 @@ SyntheticTlog& SyntheticTlog::missionUpload(double atSecs, int itemCount, uint8_
     return *this;
 }
 
+SyntheticTlog& SyntheticTlog::missionClearAll(double atSecs, uint8_t missionType, uint8_t targetSysId)
+{
+    mavlink_message_t clear{};
+    (void) mavlink_msg_mission_clear_all_pack(kSysId, kGcsCompId, &clear, targetSysId, MAV_COMP_ID_AUTOPILOT1, missionType);
+    _append(atSecs, clear);
+
+    return *this;
+}
+
 QByteArray SyntheticTlog::bytes() const
 {
     QList<QPair<quint64, QByteArray>> ordered = _events;
-    std::stable_sort(ordered.begin(), ordered.end(),
-                     [](const QPair<quint64, QByteArray> &a, const QPair<quint64, QByteArray> &b) {
-                         return a.first < b.first;
-                     });
+    std::stable_sort(ordered.begin(), ordered.end(), [](const QPair<quint64, QByteArray>& a, const QPair<quint64, QByteArray>& b) { return a.first < b.first; });
 
     QByteArray tlog;
-    for (const QPair<quint64, QByteArray> &event : ordered) {
+    for (const QPair<quint64, QByteArray>& event : ordered) {
         const quint64 timestampUSecs = qToBigEndian<quint64>(event.first);
         (void) tlog.append(reinterpret_cast<const char*>(&timestampUSecs), sizeof(timestampUSecs));
         (void) tlog.append(event.second);

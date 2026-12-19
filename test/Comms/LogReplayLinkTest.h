@@ -13,8 +13,7 @@ class QSignalSpy;
 /// resolution. Logs with uninterpretable trailing bytes (e.g. not closed cleanly due to
 /// crash/power loss) must still replay (issue #14210). The deferred-stream tests cover the
 /// playback lifecycle a caller drives itself via beginStream(). The timeline tests drive
-/// the worker directly against a synthetic log with a known event schedule, with no plugin
-/// present, since seek state resolution must work for any consumer.
+/// the worker directly against a synthetic log with a known event schedule.
 class LogReplayLinkTest : public UnitTest
 {
     Q_OBJECT
@@ -33,10 +32,15 @@ private slots:
     void _testRestartFromEndResolvesInitialValues();
     void _testSeekOntoRepeatedTimestamp();
     void _testSeekRebuildsLastFlight();
+    void _testSeekSplitsPathAtMissionUpload();
     void _testMissionUploadAssembly_data();
     void _testMissionUploadAssembly();
+    void _testMissionClearAssembly_data();
+    void _testMissionClearAssembly();
     void _testHostHoldLastsWholeSession();
     void _testHighLatencyLogBootstraps();
+    void _testHighLatencySeekRestoresState();
+    void _testBootstrapSkipsNonVehicle();
     void _testTruncatedLogFails_data();
     void _testTruncatedLogFails();
 
@@ -48,8 +52,7 @@ private:
     /// landed rather than off the requested percent. Fails the test if the seek reported no
     /// landing at all, rather than handing back a sentinel which would satisfy the callers'
     /// range checks.
-    static void _seekTo(LogReplayWorker& worker, qreal percentComplete, QSignalSpy& timeSpy,
-                        uint32_t& landedSecs);
+    static void _seekTo(LogReplayWorker& worker, qreal percentComplete, QSignalSpy& timeSpy, uint32_t& landedSecs);
 
     QTemporaryDir _tempDir;
 };
