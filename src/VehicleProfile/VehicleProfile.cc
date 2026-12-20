@@ -1,5 +1,8 @@
 #include "VehicleProfile.h"
 
+#include <cmath>
+#include <limits>
+
 #include <QtCore/QBuffer>
 #include <QtCore/QIODevice>
 #include <QtCore/QJsonArray>
@@ -174,6 +177,14 @@ QString mimeTypeForImageReaderFormat(const QByteArray& format)
     return QStringLiteral("image/%1").arg(QString::fromLatin1(lower));
 }
 
+/// QJsonValue::toInt() returns the default for 32.5, so a fraction in a file would load as 0.
+int roundedInt(const QJsonValue& value)
+{
+    const double rounded = std::round(value.toDouble(0.0));
+    const bool fits = (rounded >= std::numeric_limits<int>::min()) && (rounded <= std::numeric_limits<int>::max());
+    return fits ? static_cast<int>(rounded) : 0;
+}
+
 }  // namespace
 
 VehicleProfile::VehicleProfile()
@@ -287,8 +298,8 @@ bool VehicleProfile::loadJson(const QByteArray& bytes, QString& errorString)
                 return false;
             }
             Battery battery;
-            battery.cellCount = batteryJson.value(kBatteryCellCountKey).toInt(0);
-            battery.capacityMah = batteryJson.value(kBatteryCapacityMahKey).toInt(0);
+            battery.cellCount = roundedInt(batteryJson.value(kBatteryCellCountKey));
+            battery.capacityMah = roundedInt(batteryJson.value(kBatteryCapacityMahKey));
             batteries.append(battery);
         }
     }
@@ -371,7 +382,7 @@ bool VehicleProfile::loadJson(const QByteArray& bytes, QString& errorString)
     _mavType = parsedMavType;
     _weightKg = json.value(kWeightKgKey).toDouble(0.0);
     _maxPayloadKg = json.value(kMaxPayloadKgKey).toDouble(0.0);
-    _maxFlightTimeMinutes = json.value(kMaxFlightTimeMinutesKey).toInt(0);
+    _maxFlightTimeMinutes = roundedInt(json.value(kMaxFlightTimeMinutesKey));
     _registrationNumber = json.value(kRegistrationNumberKey).toString();
     _serialNumber = json.value(kSerialNumberKey).toString();
     _batteries = batteries;

@@ -151,8 +151,15 @@ void VehicleProfileManagerTest::_createAddsSuffixOnNameClash()
     QCOMPARE(third->fileName(), QStringLiteral("Quad (3).vehicle"));
     QCOMPARE(lowerCase->fileName(), QStringLiteral("quad (4).vehicle"));
 
-    QCOMPARE(QDir(tempDir.path()).entryList({QStringLiteral("*.vehicle")}, QDir::Files).size(), 4);
-    QCOMPARE(manager.vehicles()->count(), 4);
+    // A name that looks like a QString::arg() marker must not swallow the suffix
+    VehicleProfileEntry* const marker = manager.createVehicle(QStringLiteral("Quad %1"));
+    VehicleProfileEntry* const secondMarker = manager.createVehicle(QStringLiteral("Quad %1"));
+    QVERIFY(marker && secondMarker);
+    QCOMPARE(marker->fileName(), QStringLiteral("Quad %1.vehicle"));
+    QCOMPARE(secondMarker->fileName(), QStringLiteral("Quad %1 (2).vehicle"));
+
+    QCOMPARE(QDir(tempDir.path()).entryList({QStringLiteral("*.vehicle")}, QDir::Files).size(), 6);
+    QCOMPARE(manager.vehicles()->count(), 6);
     QVERIFY(first->id() != second->id());
     QVERIFY(second->id() != third->id());
 }
@@ -340,7 +347,7 @@ void VehicleProfileManagerTest::_revertVehicleRejectsEntryNotInList()
     verifyExpectedLogMessage();
 }
 
-void VehicleProfileManagerTest::_revertVehicleFailsWhenFileUnreadable()
+void VehicleProfileManagerTest::_revertVehicleWorksWhenFileUnreadable()
 {
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
@@ -358,21 +365,16 @@ void VehicleProfileManagerTest::_revertVehicleFailsWhenFileUnreadable()
 
     // A file that no longer parses.
     QVERIFY(_writeInPlace(entry->filePath(), QByteArrayLiteral("{ this is not json")));
-    expectLogMessage(kManagerLogCategory, QtWarningMsg, QRegularExpression(QStringLiteral("Unable to revert")));
-    QVERIFY(!manager.revertVehicle(entry));
-    verifyExpectedLogMessage();
-    QCOMPARE(profileSpy.count(), 0);
-    QCOMPARE(entry->notes(), QStringLiteral("unsaved note"));
-    QCOMPARE(entry->weightKg(), 9.0);
+    QVERIFY(manager.revertVehicle(entry));
+    QCOMPARE(profileSpy.count(), 1);
+    QCOMPARE(entry->notes(), QStringLiteral("saved note"));
+    QCOMPARE(entry->weightKg(), 3.0);
 
     // A file that is gone. The manager has not rescanned yet, so the entry is still listed.
+    entry->setNotes(QStringLiteral("unsaved note"));
     QVERIFY(QFile::remove(entry->filePath()));
-    expectLogMessage(kManagerLogCategory, QtWarningMsg, QRegularExpression(QStringLiteral("Unable to revert")));
-    QVERIFY(!manager.revertVehicle(entry));
-    verifyExpectedLogMessage();
-    QCOMPARE(profileSpy.count(), 0);
-    QCOMPARE(entry->notes(), QStringLiteral("unsaved note"));
-    QCOMPARE(entry->weightKg(), 9.0);
+    QVERIFY(manager.revertVehicle(entry));
+    QCOMPARE(entry->notes(), QStringLiteral("saved note"));
     QCOMPARE(manager.vehicles()->count(), 1);
 }
 

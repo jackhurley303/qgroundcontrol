@@ -23,26 +23,29 @@ class VehicleProfileEntry : public QObject
     QML_ELEMENT
     QML_UNCREATABLE("Created by VehicleProfileManager")
 
-    Q_PROPERTY(QString id READ id CONSTANT)
-    Q_PROPERTY(QString fileName READ fileName CONSTANT)
-    Q_PROPERTY(QString name READ name WRITE setName NOTIFY profileChanged)
-    Q_PROPERTY(QString manufacturer READ manufacturer WRITE setManufacturer NOTIFY profileChanged)
-    Q_PROPERTY(QString model READ model WRITE setModel NOTIFY profileChanged)
-    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY profileChanged)
-    Q_PROPERTY(int mavType READ mavType WRITE setMavType NOTIFY profileChanged)
-    Q_PROPERTY(double weightKg READ weightKg WRITE setWeightKg NOTIFY profileChanged)
-    Q_PROPERTY(double maxPayloadKg READ maxPayloadKg WRITE setMaxPayloadKg NOTIFY profileChanged)
-    Q_PROPERTY(int maxFlightTimeMinutes READ maxFlightTimeMinutes WRITE setMaxFlightTimeMinutes NOTIFY profileChanged)
-    Q_PROPERTY(QString registrationNumber READ registrationNumber WRITE setRegistrationNumber NOTIFY profileChanged)
-    Q_PROPERTY(QString serialNumber READ serialNumber WRITE setSerialNumber NOTIFY profileChanged)
-    Q_PROPERTY(QVariantList batteries READ batteries WRITE setBatteries NOTIFY profileChanged)
-    Q_PROPERTY(QVariantList sensors READ sensors WRITE setSensors NOTIFY profileChanged)
-    Q_PROPERTY(QString flightControllerHardware READ flightControllerHardware WRITE setFlightControllerHardware NOTIFY profileChanged)
-    Q_PROPERTY(int flightControllerFirmware READ flightControllerFirmware WRITE setFlightControllerFirmware NOTIFY profileChanged)
-    Q_PROPERTY(QString flightControllerFirmwareVersion READ flightControllerFirmwareVersion WRITE setFlightControllerFirmwareVersion NOTIFY profileChanged)
-    Q_PROPERTY(QString notes READ notes WRITE setNotes NOTIFY profileChanged)
-    Q_PROPERTY(bool hasImage READ hasImage NOTIFY profileChanged)
-    Q_PROPERTY(QString imageDataUrl READ imageDataUrl NOTIFY profileChanged)
+    // clang-format off
+    Q_PROPERTY(QString      id                              READ id                              CONSTANT)
+    Q_PROPERTY(QString      fileName                        READ fileName                        CONSTANT)
+
+    Q_PROPERTY(QString      name                            READ name                            WRITE setName                            NOTIFY profileChanged)
+    Q_PROPERTY(QString      manufacturer                    READ manufacturer                    WRITE setManufacturer                    NOTIFY profileChanged)
+    Q_PROPERTY(QString      model                           READ model                           WRITE setModel                           NOTIFY profileChanged)
+    Q_PROPERTY(bool         active                          READ active                          WRITE setActive                          NOTIFY profileChanged)
+    Q_PROPERTY(int          mavType                         READ mavType                         WRITE setMavType                         NOTIFY profileChanged)
+    Q_PROPERTY(double       weightKg                        READ weightKg                        WRITE setWeightKg                        NOTIFY profileChanged)
+    Q_PROPERTY(double       maxPayloadKg                    READ maxPayloadKg                    WRITE setMaxPayloadKg                    NOTIFY profileChanged)
+    Q_PROPERTY(int          maxFlightTimeMinutes            READ maxFlightTimeMinutes            WRITE setMaxFlightTimeMinutes            NOTIFY profileChanged)
+    Q_PROPERTY(QString      registrationNumber              READ registrationNumber              WRITE setRegistrationNumber              NOTIFY profileChanged)
+    Q_PROPERTY(QString      serialNumber                    READ serialNumber                    WRITE setSerialNumber                    NOTIFY profileChanged)
+    Q_PROPERTY(QVariantList batteries                       READ batteries                       WRITE setBatteries                       NOTIFY profileChanged)
+    Q_PROPERTY(QVariantList sensors                         READ sensors                         WRITE setSensors                         NOTIFY profileChanged)
+    Q_PROPERTY(QString      flightControllerHardware        READ flightControllerHardware        WRITE setFlightControllerHardware        NOTIFY profileChanged)
+    Q_PROPERTY(int          flightControllerFirmware        READ flightControllerFirmware        WRITE setFlightControllerFirmware        NOTIFY profileChanged)
+    Q_PROPERTY(QString      flightControllerFirmwareVersion READ flightControllerFirmwareVersion WRITE setFlightControllerFirmwareVersion NOTIFY profileChanged)
+    Q_PROPERTY(QString      notes                           READ notes                           WRITE setNotes                           NOTIFY profileChanged)
+    Q_PROPERTY(bool         hasImage                        READ hasImage                                                                 NOTIFY profileChanged)
+    Q_PROPERTY(QString      imageDataUrl                    READ imageDataUrl                                                             NOTIFY profileChanged)
+    // clang-format on
 
 public:
     VehicleProfileEntry(const QString& filePath, const VehicleProfile& profile, QObject* parent = nullptr);
@@ -55,6 +58,12 @@ public:
     /// Returns false and changes nothing if `profile` has a different id, so an entry's id
     /// never changes.
     bool replaceProfile(const VehicleProfile& profile);
+
+    /// Records the current fields as what the file holds, after a save.
+    void markSaved() { _savedProfile = _profile; }
+
+    /// Discards every edit made since the profile was last loaded or saved.
+    void revertToSaved();
 
     /// Reads the image file at `imagePath` (a local path or a file: URL) and applies the
     /// VehicleProfile image rule. Returns false and logs a warning if the file cannot be read
@@ -149,4 +158,5 @@ private:
 
     const QString _filePath;
     VehicleProfile _profile;
+    VehicleProfile _savedProfile;  ///< As last loaded from or saved to the file
 };

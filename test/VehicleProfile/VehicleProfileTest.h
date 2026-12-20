@@ -25,6 +25,7 @@ private slots:
     void _loadRejectsUnknownStatus();
     void _loadRejectsUnknownFirmware();
     void _firmwareRoundTripsEveryAllowedType();
+    void _fractionsInWholeNumberFieldsAreRounded();
     void _dualBatteryRoundTrips();
     void _sensorWithoutModelRoundTrips();
     void _importImageKeepsSmallImageByteForByte();

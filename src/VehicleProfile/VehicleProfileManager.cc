@@ -178,6 +178,7 @@ bool VehicleProfileManager::saveVehicle(VehicleProfileEntry* entry)
         return false;
     }
     _knownFiles.insert(entry->filePath(), state);
+    entry->markSaved();
 
     _sortEntries();
     return true;
@@ -211,19 +212,8 @@ bool VehicleProfileManager::revertVehicle(VehicleProfileEntry* entry)
         return false;
     }
 
-    // Read-only, deliberately: entry's file already holds what _knownFiles last saw (nothing
-    // wrote to it since), so this must not insert into _knownFiles - there is nothing to
-    // update, and doing so anyway would be the only way this could make a later rescan see a
-    // spurious outside change.
-    VehicleProfile profile;
-    FileState state;
-    QString errorString;
-    if (!_readFile(entry->filePath(), profile, state, errorString)) {
-        qCWarning(VehicleProfileManagerLog) << "Unable to revert" << entry->filePath() << "-" << errorString;
-        return false;
-    }
-
-    return entry->replaceProfile(profile);
+    entry->revertToSaved();
+    return true;
 }
 
 QVariantList VehicleProfileManager::mavTypes()
@@ -448,7 +438,7 @@ QString VehicleProfileManager::_uniqueFilePath(const QString& vehicleName) const
 
     QString fileName = QStringLiteral("%1.%2").arg(baseName, kFileExtension);
     for (int suffix = 2; takenNames.contains(nameKey(fileName)); ++suffix) {
-        fileName = QStringLiteral("%1 (%2).%3").arg(baseName).arg(suffix).arg(kFileExtension);
+        fileName = QStringLiteral("%1 (%2).%3").arg(baseName, QString::number(suffix), kFileExtension);
     }
     return dir.filePath(fileName);
 }

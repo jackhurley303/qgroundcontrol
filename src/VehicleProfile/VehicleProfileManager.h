@@ -33,8 +33,11 @@ class VehicleProfileManager : public QObject
     Q_MOC_INCLUDE("QmlObjectListModel.h")
     Q_MOC_INCLUDE("VehicleProfileEntry.h")
 
+    // clang-format off
     Q_PROPERTY(QmlObjectListModel* vehicles READ vehicles CONSTANT)
-    Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
+
+    Q_PROPERTY(QString             folder   READ folder   NOTIFY folderChanged)
+    // clang-format on
 
 public:
     /// Loads every `.vehicle` file in `folder`. There is deliberately no default constructor:
@@ -61,12 +64,10 @@ public:
     /// on failure.
     Q_INVOKABLE bool deleteVehicle(VehicleProfileEntry* entry);
 
-    /// Discards every unsaved edit on `entry` by reading its own file back from disk, the way
-    /// a rescan reloads a file changed outside QGC. Used to undo a partly-applied edit (for
-    /// example a Save that wrote its staged fields to the entry, then failed to write the file)
-    /// when the user cancels instead of retrying. Returns false and logs a warning, changing
-    /// nothing, if `entry` is not in this list or its file cannot be read. Read-only: never
-    /// touches the file, so it never changes what the next rescan sees.
+    /// Discards every unsaved edit on `entry`: its fields go back to what was last loaded from
+    /// or saved to its file. Used to undo a Save that wrote its staged fields to the entry and
+    /// then failed to write the file. Does not read the file, so it works when the file cannot
+    /// be read. Returns false and logs a warning if `entry` is not in this list.
     Q_INVOKABLE bool revertVehicle(VehicleProfileEntry* entry);
 
     /// Returns the entry with this id, or nullptr.

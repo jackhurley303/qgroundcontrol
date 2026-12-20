@@ -23,7 +23,7 @@ private slots:
     void _deleteRemovesFile();
     void _revertVehicleDiscardsUnsavedEdits();
     void _revertVehicleRejectsEntryNotInList();
-    void _revertVehicleFailsWhenFileUnreadable();
+    void _revertVehicleWorksWhenFileUnreadable();
     void _ownSaveIsNotAnOutsideChange();
     void _brokenFileSkippedWithWarning();
     void _outsideAddAppears();

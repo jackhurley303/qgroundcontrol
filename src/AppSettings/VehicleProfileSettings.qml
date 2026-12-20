@@ -30,6 +30,12 @@ SettingsPage {
 
     property bool _showInactive: false
 
+    // A vehicle name for a label which may show rich text. The tag makes the label treat the text
+    // as rich, so it always decodes the escapes.
+    function _boldEscaped(text) {
+        return "<b>" + text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</b>"
+    }
+
     function _textForValue(options, value) {
         for (var i = 0; i < options.length; i++) {
             if (options[i].value === value) {
@@ -98,6 +104,7 @@ SettingsPage {
                     fillMode:               Image.PreserveAspectFit
                     visible:                object.hasImage
                     source:                 object.hasImage ? object.imageDataUrl : ""
+                    sourceSize.height:      ScreenTools.minTouchPixels * Screen.devicePixelRatio
                     objectName:             "vehicleThumbnail_" + object.id
                 }
 
@@ -107,6 +114,7 @@ SettingsPage {
 
                     QGCLabel {
                         Layout.fillWidth:   true
+                        textFormat:         Text.PlainText
                         text:               object.name
                         objectName:         "vehicleNameLabel_" + object.id
                     }
@@ -156,7 +164,7 @@ SettingsPage {
                         onClicked:  QGroundControl.showMessageDialog(
                                         root,
                                         qsTr("Delete Vehicle"),
-                                        qsTr("Are you sure you want to delete '%1'? This deletes its file from disk.").arg(object.name),
+                                        qsTr("Are you sure you want to delete '%1'? This deletes its file from disk.").arg(root._boldEscaped(object.name)),
                                         Dialog.Ok | Dialog.Cancel,
                                         function () {
                                             if (!VehicleProfileManager.deleteVehicle(object)) {
@@ -200,17 +208,9 @@ SettingsPage {
     Component {
         id: vehicleEditDialogComponent
 
-        // Every field here is staged on the dialog itself (the _xxx properties below) and
-        // only copied onto editingEntry, then written to disk, when the user clicks Save
-        // (onAccepted). Nothing here ever binds a field's displayed value to editingEntry
-        // directly: VehicleProfileEntry shares one profileChanged signal across every
-        // property, so a live binding on one field re-fires on every OTHER field's write and
-        // reverts whatever the user is mid-typing.
-        // A plain Cancel (nothing was ever staged onto editingEntry) still needs no undo. A
-        // Cancel AFTER a failed Save is different: by the time Save can fail, the image
-        // and/or the staged fields may already have landed on editingEntry in memory, even
-        // though the write to disk did not happen - onAccepted/onRejected below cover that
-        // case with _needsRevertOnCancel and VehicleProfileManager.revertVehicle().
+        // Every field is staged in the _xxx properties below and copied to editingEntry only on
+        // Save. No field binds to editingEntry: all its properties share one profileChanged
+        // signal, so a write to one field would reset what the user types in another.
         QGCPopupDialog {
             id:                     editDialog
             objectName:             "vehicleEditDialog"
@@ -218,13 +218,8 @@ SettingsPage {
             buttons:                Dialog.Save | Dialog.Cancel
             acceptButtonEnabled:    nameField.text.length > 0
 
-            // Set by vehicleEditDialogFactory.open(). null means "add a new vehicle" - no
-            // VehicleProfileManager.createVehicle() call has happened yet, and Save makes
-            // one. Once editingEntry is a real entry (either passed in to edit an existing
-            // vehicle, or created by this dialog's own Save), it can still go null if the
-            // file it backs is removed from under it - an outside change, or the save path
-            // changing - because VehicleProfileManager drops the entry of a file that is gone;
-            // the countChanged Connections below closes the dialog outright when that happens.
+            // null while adding a vehicle, until Save creates one. VehicleProfileManager drops
+            // the entry if its file goes away, and the Connections below then close the dialog.
             property var editingEntry: null
 
             // True only until this dialog's own Save creates the entry. Sets isNew back to
@@ -238,13 +233,8 @@ SettingsPage {
             // write.
             property bool _applyingSave: false
 
-            // Set when a Save on an EXISTING vehicle (editingEntry was passed in, not created
-            // by this dialog) writes some staged fields and/or the staged image onto the
-            // entry and then fails on a later step - the entry is left with unsaved edits in
-            // memory even though onAccepted returns without closing. Cancel checks this and
-            // calls VehicleProfileManager.revertVehicle() to put the file's own values back,
-            // so a later Save cannot persist edits the user already cancelled once. A failed
-            // Save on a NEW vehicle does not use this flag - see onAccepted.
+            // Set when a failed Save left staged values on the entry. Cancel then reverts the
+            // entry, so a later Save cannot write edits the user cancelled.
             property bool _needsRevertOnCancel: false
 
             // Set when a failed Save on a new vehicle could not delete the file its own
@@ -549,17 +539,10 @@ SettingsPage {
                     }
                     return
                 }
-                // Bracketed the same way onAccepted's own writes are, so the Connections
-                // above treats this as our own change and does not reload over it or show the
-                // "changed on disk" message for a revert we asked for ourselves.
+                // Our own change, so the Connections above must not report it as an outside one
                 _applyingSave = true
-                var reverted = VehicleProfileManager.revertVehicle(editingEntry)
+                VehicleProfileManager.revertVehicle(editingEntry)
                 _applyingSave = false
-                if (!reverted) {
-                    preventClose = true
-                    QGroundControl.showMessageDialog(editDialog, qsTr("Edit Vehicle"), qsTr("Unable to read this vehicle file to discard the unsaved edits. Save to keep the edits, or Cancel to try again."), Dialog.Ok)
-                    return
-                }
                 _needsRevertOnCancel = false
             }
 
@@ -678,6 +661,7 @@ SettingsPage {
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 6
                             Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 6
                             fillMode:               Image.PreserveAspectFit
+                            sourceSize.height:      ScreenTools.defaultFontPixelHeight * 6 * Screen.devicePixelRatio
                             visible:                editDialog._hasImageToShow()
                             source:                 editDialog._pendingImagePath.length > 0
                                                         ? editDialog._imagePreviewSource(editDialog._pendingImagePath)
@@ -687,19 +671,7 @@ SettingsPage {
                         ColumnLayout {
                             Layout.fillWidth: true
 
-                            // The image is staged like every other field: Import and Clear only
-                            // record which one the user asked for (_pendingImagePath /
-                            // _pendingClearImage below); onAccepted is the only place that calls
-                            // entry.importImage() / clearImage(), after createVehicle in Add mode
-                            // and alongside every other staged write. importImage() takes a file
-                            // path rather than bytes, so the path itself is the staged value -
-                            // there is nothing to decode until Save.
-                            //
-                            // The "Browse..." button opens the platform's native file picker
-                            // (QGCFileDialog -> QtQuick.Dialogs FileDialog on desktop), which UI
-                            // automation cannot reach or drive. The path field plus "Import"
-                            // button is the reachable route: paste or type a path, then Import -
-                            // no native dialog involved.
+                            // Import and Clear only stage the edit, like every other field.
                             RowLayout {
                                 Layout.fillWidth: true
 
@@ -785,6 +757,7 @@ SettingsPage {
                             objectName:             "vehicleWeightField"
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
                             validator:              decimalValidator
+                            numericValuesOnly:      true
                             onTextEdited:           editDialog._weightKg = QGroundControl.unitsConversion.appSettingsWeightUnitsToGrams(parseFloat(text) || 0) / 1000
                         }
                         QGCLabel { text: QGroundControl.unitsConversion.appSettingsWeightUnitsString }
@@ -795,6 +768,7 @@ SettingsPage {
                             objectName:             "vehicleMaxPayloadField"
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
                             validator:              decimalValidator
+                            numericValuesOnly:      true
                             onTextEdited:           editDialog._maxPayloadKg = QGroundControl.unitsConversion.appSettingsWeightUnitsToGrams(parseFloat(text) || 0) / 1000
                         }
                         QGCLabel { text: QGroundControl.unitsConversion.appSettingsWeightUnitsString }
@@ -810,6 +784,7 @@ SettingsPage {
                             objectName:             "vehicleMaxFlightTimeField"
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
                             validator:              integerValidator
+                            numericValuesOnly:      true
                             onTextEdited:           editDialog._maxFlightTimeMinutes = parseInt(text, 10) || 0
                         }
                         QGCLabel { text: qsTr("minutes") }
@@ -833,6 +808,7 @@ SettingsPage {
                                 Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 8
                                 text:                   modelData.cellCount.toString()
                                 validator:              integerValidator
+                                numericValuesOnly:      true
                                 onTextEdited:           editDialog._updateBattery(modelData._key, "cellCount", parseInt(text, 10) || 0)
                             }
 
@@ -842,6 +818,7 @@ SettingsPage {
                                 Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 10
                                 text:                   modelData.capacityMah.toString()
                                 validator:              integerValidator
+                                numericValuesOnly:      true
                                 onTextEdited:           editDialog._updateBattery(modelData._key, "capacityMah", parseInt(text, 10) || 0)
                             }
                             QGCLabel { text: qsTr("mAh") }

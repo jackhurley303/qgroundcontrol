@@ -22,6 +22,7 @@ VehicleProfileEntry::VehicleProfileEntry(const QString& filePath, const VehicleP
     : QObject(parent)
     , _filePath(filePath)
     , _profile(profile)
+    , _savedProfile(profile)
 {}
 
 bool VehicleProfileEntry::replaceProfile(const VehicleProfile& profile)
@@ -31,8 +32,15 @@ bool VehicleProfileEntry::replaceProfile(const VehicleProfile& profile)
         return false;
     }
     _profile = profile;
+    _savedProfile = profile;
     emit profileChanged();
     return true;
+}
+
+void VehicleProfileEntry::revertToSaved()
+{
+    _profile = _savedProfile;
+    emit profileChanged();
 }
 
 bool VehicleProfileEntry::importImage(const QString& imagePath)

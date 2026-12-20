@@ -1,6 +1,7 @@
 #include "VehicleProfileTest.h"
 
 #include <QtCore/QBuffer>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtGui/QImageReader>
@@ -296,6 +297,27 @@ void VehicleProfileTest::_firmwareRoundTripsEveryAllowedType()
         QVERIFY2(loaded.loadJson(bytes, errorString), qPrintable(QStringLiteral("firmware %1: %2").arg(firmware).arg(errorString)));
         QCOMPARE(loaded.flightController().firmware, firmware);
     }
+}
+
+void VehicleProfileTest::_fractionsInWholeNumberFieldsAreRounded()
+{
+    // Another tool may write a fraction. It must not load as 0, and neither may it overflow.
+    VehicleProfile profile;
+    profile.setName(QStringLiteral("Fractions"));
+    profile.setMaxFlightTimeMinutes(1);
+    profile.setBatteries({VehicleProfile::Battery()});
+
+    QJsonObject json = QJsonDocument::fromJson(profile.toJson()).object();
+    json[QStringLiteral("maxFlightTimeMinutes")] = 32.5;
+    json[QStringLiteral("batteries")] = QJsonArray{QJsonObject{{QStringLiteral("cellCount"), 5.9}, {QStringLiteral("capacityMah"), 1e12}}};
+
+    VehicleProfile loaded;
+    QString errorString;
+    QVERIFY2(loaded.loadJson(QJsonDocument(json).toJson(), errorString), qPrintable(errorString));
+    QCOMPARE(loaded.maxFlightTimeMinutes(), 33);
+    QCOMPARE(loaded.batteries().size(), 1);
+    QCOMPARE(loaded.batteries().first().cellCount, 6);
+    QCOMPARE(loaded.batteries().first().capacityMah, 0);
 }
 
 void VehicleProfileTest::_dualBatteryRoundTrips()
