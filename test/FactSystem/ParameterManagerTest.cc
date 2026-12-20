@@ -1200,6 +1200,9 @@ void ParameterManagerTest::_replaySeekAppliesWithoutParamsFile()
     // A replayed vehicle answers no component-information request, so the metadata fetch
     // its creation kicks off always gives up. Incidental to this test.
     ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
+    // Nothing answers a request for the replayed vehicle's modes either
+    ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg, QRegularExpression(QStringLiteral("Giving up sending command after max retries: .*AVAILABLE_MODES")));
+    ignoreLogMessage("Vehicle.StandardModes", QtWarningMsg, QRegularExpression(QStringLiteral("Failed to retrieve available modes")));
     LogReplayLink* const link = LinkManager::instance()->startLogReplay(logFile, true /* deferStreamStart */);
     QVERIFY(link);
     QVERIFY_SIGNAL_WAIT(spyVehicle, TestTimeout::mediumMs());

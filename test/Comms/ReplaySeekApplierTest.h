@@ -18,6 +18,9 @@ private slots:
     void cleanup() override;
 
     void _missionUploadAppliesItems_test();
+    void _missionUploadMarksSameIndexAgain_test();
+    void _unreadableLogReleasesLink_test();
+    void _stopBeforeConnectReleasesLink_test();
     void _seekMissionResolvedRestoresWithoutPlanFile_test();
     void _seekMissionResolvedReloadsPlanFile_test();
     void _seekParamResolvedSetsAndResets_test();
@@ -35,6 +38,8 @@ private slots:
 private:
     /// Starts a replay of tlog with the stream deferred, and waits for its vehicle
     void _startReplay(const QByteArray& tlog);
+    /// Writes tlog to a file named after the test function. Returns an empty name on failure.
+    QString _writeLogFile(const QByteArray& tlog);
     /// Emits one parameter seek resolution on the replay link. value is the parameter's raw
     /// bits, as the float field of PARAM_VALUE carries them.
     void _resolveParam(quint32 sysId, const QString& paramId, int32_t value, uint8_t paramType, bool resetToInitial);

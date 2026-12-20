@@ -839,7 +839,8 @@ REPLAY_FIDELITY = PRSpec(
         "connections are held off. A log that holds only HIGH_LATENCY or HIGH_LATENCY2 "
         "messages also starts a replay. The replay slider seeks when the handle is released, "
         "not on every step of a drag, and playback does not move a held handle. LinkManager "
-        "exposes the active replay link as activeLogReplayLink.",
+        "exposes the active replay link as activeLogReplayLink. A log that cannot be read, or a "
+        "replay stopped before it connects, now releases its link.",
     ),
     include_paths=(
         "src/Comms/LogReplayLink.h",

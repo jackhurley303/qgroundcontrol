@@ -139,7 +139,6 @@ private slots:
     void _linkConnected();
     void _linkDisconnected();
     void _communicationError(const QString& title, const QString& error);
-    void _logReplayLinkDisconnected();
 
 private:
     QmlObjectListModel* _qmlLinkConfigurations();

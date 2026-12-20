@@ -120,11 +120,14 @@ void LogReplayWorker::connectToLog()
 
     if (MultiVehicleManager::instance()->activeVehicle()) {
         emit errorOccurred(tr("You must close all connections prior to replaying a log."));
+        emit disconnected();
         return;
     }
 
     if (!_loadLogFile()) {
-        disconnectFromLog();
+        // LinkManager keeps the link until it reports a disconnect, and disconnectFromLog()
+        // reports none for a link which never connected
+        emit disconnected();
         return;
     }
 
@@ -947,9 +950,9 @@ bool LogReplayLink::_connect()
 
 void LogReplayLink::disconnect()
 {
-    if (isConnected()) {
-        (void) QMetaObject::invokeMethod(_worker, "disconnectFromLog", Qt::QueuedConnection);
-    }
+    _disconnectRequested = true;
+    // Queued even when not connected: the connect may still be waiting in the worker's queue
+    (void) QMetaObject::invokeMethod(_worker, "disconnectFromLog", Qt::QueuedConnection);
 }
 
 void LogReplayLink::_onConnected()
@@ -973,6 +976,11 @@ void LogReplayLink::_onErrorOccurred(const QString& errorString)
 
 void LogReplayLink::_onDataReceived(const QByteArray& data)
 {
+    if (_disconnectRequested) {
+        // Data queued before the stop must not create a vehicle after it
+        return;
+    }
+
     emit bytesReceived(this, data);
 }
 

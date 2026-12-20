@@ -328,7 +328,6 @@ bool LinkManager::createConnectedLink(SharedLinkConfigurationPtr& config)
 
     if (LogReplayLink* const replayLink = qobject_cast<LogReplayLink*>(link.get())) {
         _activeLogReplayLink = replayLink;
-        (void) connect(replayLink, &LogReplayLink::disconnected, this, &LinkManager::_logReplayLinkDisconnected);
         emit activeLogReplayLinkChanged();
     }
 
@@ -374,17 +373,6 @@ void LinkManager::_communicationError(const QString& title, const QString& error
 LogReplayLink* LinkManager::activeLogReplayLink() const
 {
     return _activeLogReplayLink;
-}
-
-void LinkManager::_logReplayLinkDisconnected()
-{
-    LogReplayLink* const link = qobject_cast<LogReplayLink*>(sender());
-
-    // Guard against a stale clear if a newer replay link already replaced this one
-    if (link && (link == _activeLogReplayLink)) {
-        _activeLogReplayLink.clear();
-        emit activeLogReplayLinkChanged();
-    }
 }
 
 SharedLinkInterfacePtr LinkManager::mavlinkForwardingLink()
@@ -475,6 +463,18 @@ void LinkManager::_linkDisconnected()
     (void) disconnect(link, &LinkInterface::disconnected, this, &LinkManager::_linkDisconnected);
 
     link->_freeMavlinkChannel();
+
+    if (LogReplayLink* const replayLink = qobject_cast<LogReplayLink*>(link)) {
+        // A newer replay may have replaced this one already
+        if (replayLink == _activeLogReplayLink) {
+            _activeLogReplayLink.clear();
+            emit activeLogReplayLinkChanged();
+        }
+
+        // A replay which created no vehicle has no other owner. Keep it until the slots which
+        // run after this one have seen the disconnect.
+        (void) QMetaObject::invokeMethod(this, [linkToCleanup]() {}, Qt::QueuedConnection);
+    }
 }
 
 SharedLinkInterfacePtr LinkManager::sharedLinkInterfacePointerForLink(const LinkInterface* link)

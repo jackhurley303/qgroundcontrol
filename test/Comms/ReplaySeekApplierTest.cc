@@ -50,14 +50,20 @@ void ReplaySeekApplierTest::cleanup()
     VehicleTestManualConnect::cleanup();
 }
 
-void ReplaySeekApplierTest::_startReplay(const QByteArray& tlog)
+QString ReplaySeekApplierTest::_writeLogFile(const QByteArray& tlog)
 {
-    QVERIFY(_tempDir.isValid());
     const QString logFile = _tempDir.filePath(QStringLiteral("%1.tlog").arg(QTest::currentTestFunction()));
     QFile file(logFile);
-    QVERIFY(file.open(QFile::WriteOnly));
-    QCOMPARE(file.write(tlog), static_cast<qint64>(tlog.size()));
-    file.close();
+    if (!_tempDir.isValid() || !file.open(QFile::WriteOnly) || (file.write(tlog) != tlog.size())) {
+        return QString();
+    }
+    return logFile;
+}
+
+void ReplaySeekApplierTest::_startReplay(const QByteArray& tlog)
+{
+    const QString logFile = _writeLogFile(tlog);
+    QVERIFY(!logFile.isEmpty());
 
     MultiVehicleManager* const vehicleMgr = MultiVehicleManager::instance();
     QSignalSpy spyVehicle(vehicleMgr, &MultiVehicleManager::activeVehicleAvailableChanged);
@@ -101,6 +107,69 @@ void ReplaySeekApplierTest::_missionUploadAppliesItems_test()
 
     QCOMPARE(availableSpy.count(), 1);
     QCOMPARE(_replayVehicle->missionManager()->missionItems().count(), items.count());
+}
+
+void ReplaySeekApplierTest::_missionUploadMarksSameIndexAgain_test()
+{
+    // An upload replaces the items, so the current one must be marked again even when the
+    // vehicle reports the same index after it
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+
+    mavlink_message_t missionCurrent{};
+    (void) mavlink_msg_mission_current_pack(SyntheticTlog::kSysId, MAV_COMP_ID_AUTOPILOT1, &missionCurrent, 1, 2, MISSION_STATE_ACTIVE, 1, 0, 0, 0);
+    QSignalSpy indexSpy(_replayVehicle->missionManager(), &MissionManager::currentIndexChanged);
+    emit _replayVehicle->mavlinkMessageReceived(missionCurrent);
+    QCOMPARE(indexSpy.count(), 1);
+
+    const QList<mavlink_mission_item_int_t> items{_makeWaypoint(0), _makeWaypoint(1)};
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replayMissionUploaded", Q_ARG(int, MAV_MISSION_TYPE_MISSION), Q_ARG(QList<mavlink_mission_item_int_t>, items)));
+
+    indexSpy.clear();
+    emit _replayVehicle->mavlinkMessageReceived(missionCurrent);
+    QCOMPARE(indexSpy.count(), 1);
+    QCOMPARE(indexSpy.first().first().toInt(), 1);
+}
+
+void ReplaySeekApplierTest::_unreadableLogReleasesLink_test()
+{
+    const QString logFile = _writeLogFile(QByteArray(100, '\0'));
+    QVERIFY(!logFile.isEmpty());
+
+    LinkManager* const linkManager = LinkManager::instance();
+    ignoreLogMessage("Comms.LogReplayLink", QtWarningMsg, QRegularExpression(QStringLiteral("No complete MAVLink message found")));
+    expectLogMessage("Comms.LogReplayLink", QtWarningMsg, QRegularExpression(QStringLiteral("corrupt or empty")));
+    expectAppMessage(QRegularExpression(QStringLiteral("corrupt or empty")));
+    const QPointer<LogReplayLink> link = linkManager->startLogReplay(logFile, true /* deferStreamStart */);
+    QVERIFY(link);
+    QCOMPARE(linkManager->activeLogReplayLink(), link.data());
+
+    // Connected after LinkManager, which drops the last reference to the link in its own slot
+    QSignalSpy disconnectedSpy(link.data(), &LogReplayLink::disconnected);
+    QSignalSpy activeSpy(linkManager, &LinkManager::activeLogReplayLinkChanged);
+    QTRY_VERIFY_WITH_TIMEOUT(!link, TestTimeout::mediumMs());
+    verifyExpectedLogMessage();
+    verifyExpectedLogMessage();
+    QVERIFY(disconnectedSpy.count() > 0);
+    QCOMPARE(activeSpy.count(), 1);
+    QVERIFY(!linkManager->activeLogReplayLink());
+    QVERIFY(!linkManager->connectionsSuspended());
+}
+
+void ReplaySeekApplierTest::_stopBeforeConnectReleasesLink_test()
+{
+    const QString logFile = _writeLogFile(SyntheticTlog::canonicalFlight());
+    QVERIFY(!logFile.isEmpty());
+
+    LinkManager* const linkManager = LinkManager::instance();
+    QSignalSpy vehicleSpy(MultiVehicleManager::instance(), &MultiVehicleManager::vehicleAdded);
+    const QPointer<LogReplayLink> link = linkManager->startLogReplay(logFile, true /* deferStreamStart */);
+    QVERIFY(link);
+    link->disconnect();
+
+    QTRY_VERIFY_WITH_TIMEOUT(!link, TestTimeout::mediumMs());
+    QVERIFY(!linkManager->activeLogReplayLink());
+    QCOMPARE(vehicleSpy.count(), 0);
 }
 
 void ReplaySeekApplierTest::_seekMissionResolvedRestoresWithoutPlanFile_test()

@@ -298,4 +298,5 @@ private:
     LogReplayWorker* _worker = nullptr;
     QThread* _workerThread = nullptr;
     std::atomic<bool> _disconnectedEmitted{false};
+    bool _disconnectRequested = false;  ///< Main thread only
 };

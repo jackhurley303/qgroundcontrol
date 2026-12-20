@@ -69,6 +69,11 @@ void ReplaySeekApplier::_onReplayMissionUploaded(int missionType, QList<mavlink_
     _tlogSnapshotAppliedTypes.insert(missionType);
     _planFileAppliedTypes.remove(missionType);
     _lastAppliedByType[missionType] = rawItems;
+
+    if (missionType == MAV_MISSION_TYPE_MISSION) {
+        // As after a seek: the new items need currentIndexChanged even when the index is the same
+        vehicle->missionManager()->resetCurrentIndex();
+    }
 }
 
 static bool _missionItemEqual(const mavlink_mission_item_int_t& a, const mavlink_mission_item_int_t& b)
