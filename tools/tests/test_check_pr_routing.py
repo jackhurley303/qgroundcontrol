@@ -519,6 +519,7 @@ class TestSharedPaths:
         "src/CMakeLists.txt",
         "test/CMakeLists.txt",
         "test/QmlUITests/CMakeLists.txt",
+        "test/Utilities/Platform/PlatformTest.cc",
     )
 
     def test_real_specs_share_exactly_the_split_files(self):
@@ -532,6 +533,8 @@ class TestSharedPaths:
                 expected = ("plugin-catalog", *expected)
             elif path == "test/QmlUITests/CMakeLists.txt":
                 expected = ("plugin-sdk", "ui-test-time-limits")
+            elif path == "test/Utilities/Platform/PlatformTest.cc":
+                expected = ("media-backend", "test-windows-expectations")
             assert owners == expected, path
 
     def test_real_specs_pass_with_no_recorded_decision(self):
