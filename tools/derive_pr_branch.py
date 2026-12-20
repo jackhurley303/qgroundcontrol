@@ -953,6 +953,8 @@ INITIAL_CONNECT_SKIP = PRSpec(
         "src/Vehicle/InitialConnectStateMachine.h",
         "src/Vehicle/InitialConnectStateMachine.cc",
         "docs/en/initial-connect-state-machine-analysis.md",
+        "test/Vehicle/InitialConnectTest.h",
+        "test/Vehicle/InitialConnectTest.cc",
     ),
 )
 

@@ -48,8 +48,9 @@ void InitialConnectStateMachine::_createStates()
     // State 1: Request standard modes
     // No timeout: download duration varies too much with link speed and mode count.
     // The standard modes protocol handles all timeouts internally and always signals completion.
-    // Skipped for log replay only, which has no vehicle to ask. Not _shouldSkipForLinkType(): that predicate also
-    // covers high latency, and a high-latency link still has a live vehicle whose modes must be enumerated.
+    // Skipped for log replay and with no primary link, as neither has a vehicle to ask. Not _shouldSkipForLinkType():
+    // that predicate also covers high latency, and a high-latency link still has a live vehicle whose modes must be
+    // enumerated.
     _stateStandardModes = new AsyncFunctionState(QStringLiteral("RequestStandardModes"), this, [this](AsyncFunctionState* state) { _requestStandardModes(state); });
     _stateStandardModes->setSkipPredicate(
         [this]() {

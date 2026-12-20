@@ -14,6 +14,7 @@ private slots:
     void _progressTracking();
     void _highLatencySkipsPlanRequests();
     void _genericAutopilotVersionFailureSkipsUnsupportedPlanTypes();
+    void _logReplaySkipsStandardModes();
     void _multipleReconnects();
     void _rallyFailurePathDoesNotLeakCompletionHandler();
     void _subsystemFailureFallsThrough_data();

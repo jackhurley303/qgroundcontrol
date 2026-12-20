@@ -3,7 +3,10 @@
 #include <memory>
 #include <optional>
 
+#include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QTemporaryDir>
+#include <QtCore/QtEndian>
 #include <QtCore/qscopeguard.h>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
@@ -12,6 +15,7 @@
 #include "Fixtures/RAIIFixtures.h"
 #include "GeoFenceManager.h"
 #include "LinkManager.h"
+#include "MAVLinkLib.h"
 #include "MAVLinkProtocol.h"
 #include "MavlinkSettings.h"
 #include "MissionManager.h"
@@ -205,6 +209,44 @@ void InitialConnectTest::_genericAutopilotVersionFailureSkipsUnsupportedPlanType
     QVERIFY(_vehicle->initialPlanRequestComplete());
 
     _disconnectMockLink();
+}
+
+void InitialConnectTest::_logReplaySkipsStandardModes()
+{
+    // A log of heartbeats only. A request for AVAILABLE_MODES would go unanswered, and its warnings
+    // would fail the test.
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString logFile = tempDir.filePath(QStringLiteral("heartbeats.tlog"));
+    QFile file(logFile);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    constexpr int kLogSecs = 120;
+    for (int i = 0; i < kLogSecs; i++) {
+        mavlink_message_t msg{};
+        (void) mavlink_msg_heartbeat_pack(1, MAV_COMP_ID_AUTOPILOT1, &msg, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, 0, 0, MAV_STATE_STANDBY);
+        uint8_t buffer[MAVLINK_MAX_PACKET_LEN]{};
+        const int length = mavlink_msg_to_send_buffer(buffer, &msg);
+        const quint64 timestampUSecs = qToBigEndian<quint64>(1'700'000'000'000'000ULL + (i * 1'000'000ULL));
+        (void) file.write(reinterpret_cast<const char*>(&timestampUSecs), sizeof(timestampUSecs));
+        (void) file.write(reinterpret_cast<const char*>(buffer), length);
+    }
+    file.close();
+    QCOMPARE(file.error(), QFileDevice::NoError);
+
+    // Incidental: the replayed vehicle answers no component information request either
+    ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
+
+    MultiVehicleManager* const vehicleMgr = MultiVehicleManager::instance();
+    LinkManager::instance()->setConnectionsAllowed();
+    QVERIFY(LinkManager::instance()->startLogReplay(logFile));
+    const auto disconnect = qScopeGuard([] { LinkManager::instance()->disconnectAll(); });
+
+    QTRY_VERIFY_WITH_TIMEOUT(vehicleMgr->activeVehicle(), TestTimeout::mediumMs());
+    Vehicle* const vehicle = vehicleMgr->activeVehicle();
+    QTRY_VERIFY_WITH_TIMEOUT(vehicle->isInitialConnectComplete(), TestTimeout::longMs());
+
+    LinkManager::instance()->disconnectAll();
+    QTRY_VERIFY_WITH_TIMEOUT(!vehicleMgr->activeVehicle(), TestTimeout::mediumMs());
 }
 
 void InitialConnectTest::_multipleReconnects()
