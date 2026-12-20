@@ -1442,6 +1442,26 @@ WAYPOINT_MARKER_REMOVAL = PRSpec(
     include_paths=("src/GeoMap/GeoMapWaypointItem.qml",),
 )
 
+# Routing rule 1, a sibling like the ones above. Qt hands an activity result to its listeners in
+# order and stops at the first one that returns true. AndroidEvents registers first and returned
+# true for every result, so the file dialog's listener, which registers later, never got its result.
+ANDROID_ACTIVITY_RESULT = PRSpec(
+    branch="upstream-pr-android-activity-result",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="fix(Android): pass activity results to later listeners",
+    commit_body=(
+        "Qt calls the activity result listeners in the order they registered and stops at the "
+        "first one that returns true. AndroidEvents::handleActivityResult emitted its signal and "
+        "returned true for every result. The Android file dialog registers its listener after "
+        "that one, so a FileDialog or FolderDialog never received its result and could not be "
+        "opened a second time.",
+        "The handler now returns false, so Qt offers the result to the listeners after it. The "
+        "activityResult signal is still emitted.",
+    ),
+    include_paths=("src/Android/AndroidEvents.cc",),
+)
+
 # Stock QGC gains a vehicle library (name, image, airframe, sensors, flight controller, notes),
 # one `.vehicle` JSON file per vehicle under a new `Vehicles` save folder — routing rule 1, a
 # stock-QGC capability with no plugin loaded. Builds up over several units
@@ -1678,6 +1698,7 @@ SPECS: dict[str, PRSpec] = {
     "graph-coordinates": GRAPH_COORDINATES,
     "video-radar-finite": VIDEO_RADAR_FINITE,
     "waypoint-marker-removal": WAYPOINT_MARKER_REMOVAL,
+    "android-activity-result": ANDROID_ACTIVITY_RESULT,
     "vehicle-profiles": VEHICLE_PROFILES,
 }
 
