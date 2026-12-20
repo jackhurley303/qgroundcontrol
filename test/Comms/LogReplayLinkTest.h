@@ -40,6 +40,10 @@ private slots:
     void _testHostHoldLastsWholeSession();
     void _testHighLatencyLogBootstraps();
     void _testHighLatencySeekRestoresState();
+    void _testSeekSendsStateInLogOrder_data();
+    void _testSeekSendsStateInLogOrder();
+    void _testSeekIntoUploadKeepsIt();
+    void _testHostHoldOutlastsQueuedData();
     void _testBootstrapSkipsNonVehicle();
     void _testTruncatedLogFails_data();
     void _testTruncatedLogFails();

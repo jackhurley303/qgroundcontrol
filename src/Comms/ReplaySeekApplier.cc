@@ -1,12 +1,3 @@
-/****************************************************************************
- *
- * (c) 2009-2025 QGROUNDCONTROL PROJECT <http://www.qgroundcontrol.org>
- *
- * QGroundControl is licensed according to the terms in the file
- * COPYING.md in the root of the source code directory.
- *
- ****************************************************************************/
-
 #include "ReplaySeekApplier.h"
 
 #include <QtCore/QVariant>
@@ -72,7 +63,9 @@ void ReplaySeekApplier::_onReplayMissionUploaded(int missionType, QList<mavlink_
         qCWarning(ReplaySeekApplierLog) << "unknown missionType:" << missionType;
         return;
     }
-    planManager->loadItemsFromReplay(rawItems);
+    if (!planManager->loadItemsFromReplay(rawItems)) {
+        return;
+    }
     _tlogSnapshotAppliedTypes.insert(missionType);
     _planFileAppliedTypes.remove(missionType);
     _lastAppliedByType[missionType] = rawItems;
@@ -114,8 +107,9 @@ void ReplaySeekApplier::_onSeekMissionResolved(QMap<int, QList<mavlink_mission_i
             if (!hasPlanFile) {
                 // Only reload if not already empty — avoids clearing+rebuilding an already-empty list
                 if (!_lastAppliedByType.contains(t) || !_lastAppliedByType[t].isEmpty()) {
-                    _planManagerFor(vehicle, t)->loadItemsFromReplay({});
-                    _lastAppliedByType[t] = {};
+                    if (_planManagerFor(vehicle, t)->loadItemsFromReplay({})) {
+                        _lastAppliedByType[t] = {};
+                    }
                 }
             }
         }
@@ -154,7 +148,9 @@ void ReplaySeekApplier::_onSeekMissionResolved(QMap<int, QList<mavlink_mission_i
         if (!planManager) {
             continue;
         }
-        planManager->loadItemsFromReplay(items);
+        if (!planManager->loadItemsFromReplay(items)) {
+            continue;
+        }
         _tlogSnapshotAppliedTypes.insert(type);
         _planFileAppliedTypes.remove(type);
         _lastAppliedByType[type] = items;

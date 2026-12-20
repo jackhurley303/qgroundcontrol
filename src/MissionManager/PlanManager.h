@@ -45,7 +45,8 @@ public:
 
     /// Replaces the items with a complete set from a log replay upload, converted as a
     /// download from the vehicle converts them, and emits newMissionItemsAvailable.
-    void loadItemsFromReplay(const QList<mavlink_mission_item_int_t>& rawItems);
+    ///     @return false if a transfer is in progress, which leaves the items as they were
+    [[nodiscard]] bool loadItemsFromReplay(const QList<mavlink_mission_item_int_t>& rawItems);
 
     /// Error codes returned in error signal
     typedef enum

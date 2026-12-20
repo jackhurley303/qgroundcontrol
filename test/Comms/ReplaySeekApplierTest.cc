@@ -13,6 +13,7 @@
 #include "LinkManager.h"
 #include "LogReplayLink.h"
 #include "MAVLinkLib.h"
+#include "MAVLinkProtocol.h"
 #include "MissionManager/MissionItem.h"
 #include "MissionManager/MissionManager.h"
 #include "MockLink.h"
@@ -283,6 +284,78 @@ void ReplaySeekApplierTest::_seekKeepsRebuiltFlightPath_test()
     QCOMPARE(_replayVehicle->getFact(QStringLiteral("flightTime"))->rawValue().toDouble(), flightTimeSecs);
 }
 
+void ReplaySeekApplierTest::_highLatencyReplayRunsNoFlightTime_test()
+{
+    // HIGH_LATENCY2 marks the vehicle as armed, but live it starts no flight timer. Starting
+    // or resuming playback must not start one either.
+    SyntheticTlog builder;
+    (void) builder.highLatency2(0, 60);
+    _startReplay(builder.bytes());
+    QVERIFY(_replayVehicle);
+    QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->armed(), TestTimeout::mediumMs());
+
+    QSignalSpy timeSpy(_replayLink, &LogReplayLink::currentLogTimeSecs);
+    _replayLink->setPlaybackSpeed(10);
+    _replayLink->beginStream();
+    // The flight time updates once per second of real time, so 20 log seconds cover one update
+    QTRY_VERIFY_WITH_TIMEOUT(!timeSpy.isEmpty() && (timeSpy.last().first().toUInt() >= 20), TestTimeout::mediumMs());
+    QCOMPARE(_replayVehicle->getFact(QStringLiteral("flightTime"))->rawValue().toDouble(), 0.0);
+}
+
+void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekPastHighLatency_test()
+{
+    // The vehicle takes off during a high latency stretch. The seek must leave the armed state to
+    // the heartbeat, which starts the flight timer, or the time stands still from there on.
+    SyntheticTlog builder;
+    (void) builder.ground(0, 5).highLatency2(5, 10).flight(10, 60);
+    _startReplay(builder.bytes());
+    QVERIFY(_replayVehicle);
+    QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->isInitialConnectComplete(), TestTimeout::mediumMs());
+    QVERIFY(!_replayVehicle->armed());
+
+    QSignalSpy seekSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->movePlayhead(40);
+    QTRY_COMPARE_WITH_TIMEOUT(seekSpy.count(), 1, TestTimeout::mediumMs());
+    QVERIFY(_replayVehicle->armed());
+    const Fact* const flightTime = _replayVehicle->getFact(QStringLiteral("flightTime"));
+    const double timeAtSeek = flightTime->rawValue().toDouble();
+    QVERIFY(timeAtSeek > 0.0);
+
+    _replayLink->setPlaybackSpeed(5);
+    _replayLink->beginStream();
+    QTRY_VERIFY_WITH_TIMEOUT(flightTime->rawValue().toDouble() > timeAtSeek + 1.0, TestTimeout::mediumMs());
+}
+
+void ReplaySeekApplierTest::_missionLoadRefusedIsRetried_test()
+{
+    // A mission transfer in progress keeps its items, so a seek result which arrives meanwhile
+    // is not shown. The next seek must then apply it rather than take it as already shown.
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+    MissionManager* const missionManager = _replayVehicle->missionManager();
+
+    MissionItemsByType uploaded;
+    uploaded[MAV_MISSION_TYPE_MISSION] = {_makeWaypoint(0), _makeWaypoint(1)};
+
+    missionManager->loadFromVehicle();
+    QVERIFY(missionManager->inProgress());
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekMissionResolved", Q_ARG(MissionItemsByType, uploaded)));
+    QCOMPARE(missionManager->missionItems().count(), 0);
+
+    // The vehicle reports an empty mission, which ends the transfer
+    mavlink_message_t msg{};
+    (void) mavlink_msg_mission_count_pack(SyntheticTlog::kSysId, MAV_COMP_ID_AUTOPILOT1, &msg, static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()),
+                                          static_cast<uint8_t>(MAVLinkProtocol::getComponentId()), 0, MAV_MISSION_TYPE_MISSION, 0);
+    uint8_t buffer[MAVLINK_MAX_PACKET_LEN]{};
+    const int length = mavlink_msg_to_send_buffer(buffer, &msg);
+    const QByteArray bytes(reinterpret_cast<const char*>(buffer), length);
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "bytesReceived", Q_ARG(LinkInterface*, _replayLink.data()), Q_ARG(QByteArray, bytes)));
+    QTRY_VERIFY_WITH_TIMEOUT(!missionManager->inProgress(), TestTimeout::mediumMs());
+
+    QVERIFY(QMetaObject::invokeMethod(_replayLink.data(), "replaySeekMissionResolved", Q_ARG(MissionItemsByType, uploaded)));
+    QCOMPARE(missionManager->missionItems().count(), 2);
+}
+
 void ReplaySeekApplierTest::_replayItemsConvertAsDownload_test()
 {
     // Replayed upload items must become the same MissionItems a download from the vehicle
@@ -302,7 +375,7 @@ void ReplaySeekApplierTest::_replayItemsConvertAsDownload_test()
     actuator.x = std::numeric_limits<int32_t>::max();
     actuator.y = 5000000;
 
-    vehicle()->missionManager()->loadItemsFromReplay({terrain, actuator});
+    QVERIFY(vehicle()->missionManager()->loadItemsFromReplay({terrain, actuator}));
 
     const QList<MissionItem*>& items = vehicle()->missionManager()->missionItems();
     QCOMPARE(items.count(), 2);

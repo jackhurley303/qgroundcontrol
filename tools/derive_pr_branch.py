@@ -866,6 +866,7 @@ REPLAY_FIDELITY = PRSpec(
         "src/Vehicle/Vehicle.cc",
         "src/GeoMap/GeoMapFlightPath.qml",
         "src/QmlControls/LogReplayStatusBar.qml",
+        "src/AnalyzeView/LogViewer/LogViewerPage.qml",
         "test/Comms/LogReplayLinkTest.h",
         "test/Comms/LogReplayLinkTest.cc",
         "test/Comms/ReplaySeekApplierTest.h",

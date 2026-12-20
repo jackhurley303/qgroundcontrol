@@ -481,11 +481,11 @@ void PlanManager::_clearMissionItems(void)
     _clearAndDeleteMissionItems();
 }
 
-void PlanManager::loadItemsFromReplay(const QList<mavlink_mission_item_int_t>& rawItems)
+bool PlanManager::loadItemsFromReplay(const QList<mavlink_mission_item_int_t>& rawItems)
 {
     qCDebug(PlanManagerLog) << _planTypeString() << "count:" << rawItems.count() << "inProgress:" << inProgress();
     if (inProgress()) {
-        return;
+        return false;
     }
     _clearAndDeleteMissionItems();
     const bool sendHomePositionToVehicle = _vehicle->firmwarePlugin()->sendHomePositionToVehicle();
@@ -493,6 +493,7 @@ void PlanManager::loadItemsFromReplay(const QList<mavlink_mission_item_int_t>& r
         _missionItems.append(missionItemFromMavlinkInt(rawItem, sendHomePositionToVehicle, this));
     }
     emit newMissionItemsAvailable(false);
+    return true;
 }
 
 void PlanManager::_handleMissionRequest(const mavlink_message_t& message)

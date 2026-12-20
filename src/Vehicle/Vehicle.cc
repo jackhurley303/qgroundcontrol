@@ -1653,6 +1653,7 @@ void Vehicle::_clearCameraTriggerPoints()
 void Vehicle::_flightTimerStart()
 {
     _flightTimeOffset = 0.0;
+    _flightTimerCounting = true;
     _flightTimer.start();
     _flightTimeUpdater.start();
     _flightDistanceFact.setRawValue(0);
@@ -1661,6 +1662,7 @@ void Vehicle::_flightTimerStart()
 
 void Vehicle::_flightTimerStop()
 {
+    _flightTimerCounting = false;
     _flightTimeUpdater.stop();
 }
 
@@ -1694,7 +1696,8 @@ void Vehicle::_onReplayPlaybackPaused()
 
 void Vehicle::_onReplayPlaybackStarted()
 {
-    if (_armed) {
+    // Not _armed: a HIGH_LATENCY message sets it without starting the flight timer
+    if (_flightTimerCounting) {
         _flightTimer.restart();
         _flightTimeUpdater.start();
     }

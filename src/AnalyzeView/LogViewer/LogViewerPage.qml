@@ -237,14 +237,25 @@ AnalyzePage {
                     Connections {
                         target: replayController
                         function onPercentCompleteChanged(percentComplete) {
+                            // Playback must not move the handle while the user holds it
+                            if (_replaySlider.pressed) {
+                                return
+                            }
                             _replaySlider._internalUpdate = true
                             _replaySlider.value = percentComplete
                             _replaySlider._internalUpdate = false
                         }
                     }
 
+                    // A seek reads the log again from its start, so a drag seeks once, on release
                     onValueChanged: {
-                        if (!_internalUpdate) {
+                        if (!_internalUpdate && !pressed) {
+                            replayController.percentComplete = value
+                        }
+                    }
+
+                    onPressedChanged: {
+                        if (!pressed) {
                             replayController.percentComplete = value
                         }
                     }

@@ -2,6 +2,8 @@
 
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QThread>
 #include <QtCore/QtEndian>
 #include <QtPositioning/QGeoCoordinate>
 #include <QtTest/QSignalSpy>
@@ -46,6 +48,25 @@ const ParamSeekValue* findResolvedParam(const QList<ParamSeekValue>& resolved, c
     }
 
     return nullptr;
+}
+
+/// The message ids a dataReceived spy captured, in order
+QList<uint32_t> receivedMsgIds(const QSignalSpy& dataSpy)
+{
+    QList<uint32_t> msgIds;
+    for (const QList<QVariant>& data : dataSpy) {
+        const QByteArray bytes = data.first().toByteArray();
+        mavlink_message_t frame{};
+        mavlink_status_t frameStatus{};
+        mavlink_message_t msg{};
+        mavlink_status_t status{};
+        for (const char c : bytes) {
+            if (mavlink_frame_char_buffer(&frame, &frameStatus, static_cast<uint8_t>(c), &msg, &status) == MAVLINK_FRAMING_OK) {
+                msgIds.append(msg.msgid);
+            }
+        }
+    }
+    return msgIds;
 }
 
 }  // namespace
@@ -905,20 +926,7 @@ void LogReplayLinkTest::_testHighLatencySeekRestoresState()
     _seekTo(worker, 50.0, timeSpy, landed);
     QVERIFY(landed > 0);
 
-    QList<uint32_t> msgIds;
-    for (const QList<QVariant>& data : dataSpy) {
-        const QByteArray bytes = data.first().toByteArray();
-        mavlink_message_t frame{};
-        mavlink_status_t frameStatus{};
-        mavlink_message_t msg{};
-        mavlink_status_t status{};
-        for (const char c : bytes) {
-            if (mavlink_frame_char_buffer(&frame, &frameStatus, static_cast<uint8_t>(c), &msg, &status) == MAVLINK_FRAMING_OK) {
-                msgIds.append(msg.msgid);
-            }
-        }
-    }
-    QCOMPARE(msgIds, QList<uint32_t>{MAVLINK_MSG_ID_HIGH_LATENCY2});
+    QCOMPARE(receivedMsgIds(dataSpy), QList<uint32_t>{MAVLINK_MSG_ID_HIGH_LATENCY2});
 
     const FlightPathSegments segments = completeSpy.last().at(0).value<FlightPathSegments>();
     QCOMPARE(segments.count(), 1);
@@ -926,6 +934,123 @@ void LogReplayLinkTest::_testHighLatencySeekRestoresState()
     QCOMPARE(completeSpy.last().at(1).toDouble(), 0.0);
 
     worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testSeekSendsStateInLogOrder_data()
+{
+    QTest::addColumn<bool>("highLatencyLast");
+    QTest::addColumn<QList<uint32_t>>("expectedMsgIds");
+
+    QTest::newRow("heartbeat last") << false << QList<uint32_t>{MAVLINK_MSG_ID_HEARTBEAT, MAVLINK_MSG_ID_GLOBAL_POSITION_INT};
+    QTest::newRow("high latency last") << true << QList<uint32_t>{MAVLINK_MSG_ID_HEARTBEAT, MAVLINK_MSG_ID_GLOBAL_POSITION_INT, MAVLINK_MSG_ID_HIGH_LATENCY2};
+}
+
+void LogReplayLinkTest::_testSeekSendsStateInLogOrder()
+{
+    // HEARTBEAT and HIGH_LATENCY2 both set the armed state. A vehicle which landed after it
+    // changed links shows as armed if the older of the two arrives last, so a HIGH_LATENCY2 from
+    // before the last heartbeat is not sent at all.
+    QFETCH(bool, highLatencyLast);
+    QFETCH(QList<uint32_t>, expectedMsgIds);
+
+    SyntheticTlog builder;
+    if (highLatencyLast) {
+        (void) builder.ground(0, 5).highLatency2(5, 10);
+    } else {
+        (void) builder.highLatency2(0, 5).ground(5, 10);
+    }
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+    worker.connectToLog();
+
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+    QSignalSpy dataSpy(&worker, &LogReplayWorker::dataReceived);
+    uint32_t landed = 0;
+    _seekTo(worker, 85.0, timeSpy, landed);
+    QVERIFY(landed > 5);
+    QCOMPARE(receivedMsgIds(dataSpy), expectedMsgIds);
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testSeekIntoUploadKeepsIt()
+{
+    // A seek which lands between the items of an upload must not lose the items before it:
+    // playback goes on to the rest, and only then is the mission complete.
+    SyntheticTlog builder;
+    (void) builder.flight(0, 3).missionUpload(1.5, 400);
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy atEndSpy(&worker, &LogReplayWorker::playbackAtEnd);
+    QSignalSpy uploadSpy(&worker, &LogReplayWorker::replayMissionUploaded);
+    QSignalSpy missionSpy(&worker, &LogReplayWorker::replaySeekMissionResolved);
+
+    worker.connectToLog();
+    worker.movePlayhead(85.0);  // t=1.7, and the items run from t=1.501 to t=1.9
+    QCOMPARE(missionSpy.count(), 1);
+    QVERIFY(missionSpy.first().first().value<MissionItemsByType>().isEmpty());
+
+    worker.setPlaybackSpeed(10);
+    worker.beginStream();
+    QTRY_VERIFY_WITH_TIMEOUT(atEndSpy.count() == 1, TestTimeout::mediumMs());
+    QCOMPARE(uploadSpy.count(), 1);
+    QCOMPARE(uploadSpy.first().at(1).value<QList<mavlink_mission_item_int_t>>().count(), 400);
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testHostHoldOutlastsQueuedData()
+{
+    // The worker runs on its own thread in the app, and its messages wait in the main thread's
+    // queue. The hold must cover all of them, or the last ones count as live telemetry.
+    SyntheticTlog builder;
+    for (int i = 0; i < 5; i++) {
+        (void) builder.heartbeat(i, SyntheticTlog::kSysId, MAV_TYPE_GCS);
+    }
+    const QString filename = _writeLogFile(builder.bytes());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+
+    QThread workerThread;
+    LogReplayWorker* const worker = new LogReplayWorker(&config);
+    (void) worker->moveToThread(&workerThread);
+    (void) connect(&workerThread, &QThread::finished, worker, &QObject::deleteLater);
+    const auto stopThread = qScopeGuard([&workerThread] {
+        workerThread.quit();
+        (void) workerThread.wait();
+    });
+
+    LinkManager* const linkManager = LinkManager::instance();
+    QList<bool> heldAtDelivery;
+    (void) connect(worker, &LogReplayWorker::dataReceived, linkManager, [&heldAtDelivery, linkManager] { heldAtDelivery.append(linkManager->connectionsSuspended()); });
+    const auto disconnectData = qScopeGuard([worker] { (void) QObject::disconnect(worker, &LogReplayWorker::dataReceived, nullptr, nullptr); });
+
+    workerThread.start();
+    QVERIFY(QMetaObject::invokeMethod(worker, &LogReplayWorker::setup, Qt::BlockingQueuedConnection));
+    // Returns once the whole log is read without finding a vehicle, before any of it is delivered
+    QVERIFY(QMetaObject::invokeMethod(worker, &LogReplayWorker::connectToLog, Qt::BlockingQueuedConnection));
+    QVERIFY(heldAtDelivery.isEmpty());
+
+    QTRY_COMPARE_WITH_TIMEOUT(heldAtDelivery.count(), 5, TestTimeout::mediumMs());
+    QVERIFY(!heldAtDelivery.contains(false));
+    QTRY_VERIFY_WITH_TIMEOUT(!linkManager->connectionsSuspended(), TestTimeout::mediumMs());
 }
 
 void LogReplayLinkTest::_testBootstrapSkipsNonVehicle()

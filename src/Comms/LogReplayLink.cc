@@ -212,13 +212,18 @@ void LogReplayWorker::pause()
 
 void LogReplayWorker::_setHostReplaySuspended(bool suspended)
 {
-    if (suspended) {
-        LinkManager::instance()->setConnectionsSuspended(tr("Connect not allowed during Flight Data replay."));
-    } else {
-        LinkManager::instance()->setConnectionsAllowed();
-    }
+    // Runs on LinkManager's thread, in order with the messages already queued to it. A release
+    // made here directly would reach the host before those messages, which would then be
+    // recorded as live telemetry.
+    (void) QMetaObject::invokeMethod(LinkManager::instance(), [suspended]() {
+        if (suspended) {
+            LinkManager::instance()->setConnectionsSuspended(tr("Connect not allowed during Flight Data replay."));
+        } else {
+            LinkManager::instance()->setConnectionsAllowed();
+        }
 
-    MAVLinkProtocol::instance()->suspendLogForReplay(suspended);
+        MAVLinkProtocol::instance()->suspendLogForReplay(suspended);
+    });
 }
 
 void LogReplayWorker::beginStream()
@@ -314,8 +319,6 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
         }
     }
 
-    _liveUploads = {};
-
     // A failed seek must leave the playhead where it was: playback resuming from a position
     // this function abandoned mid-way would read past log content the timelines have not
     // recorded yet, and the scan high water mark would then skip it for good.
@@ -376,13 +379,18 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
     }
     mavlink_reset_channel_status(_mavlinkChannel);
 
-    QByteArray lastHeartbeatBytes;
-    QByteArray lastHighLatencyBytes;
-    QByteArray lastPositionBytes;
-    QByteArray lastAttitudeBytes;
     QByteArray lastMissionCurrentBytes;
-    QByteArray lastVfrHudBytes;
-    QByteArray lastHomePositionBytes;
+    // The last message of each kind, oldest first. A HIGH_LATENCY message sets the same vehicle
+    // state as HEARTBEAT, so it is kept only while it is the newer one. An older one would also
+    // mark the vehicle as armed first, and the heartbeat would then start no flight timer or path.
+    QList<QPair<uint32_t, QByteArray>> lastStateMessages;
+    const auto keepLastStateMessage = [&lastStateMessages](uint32_t msgId, const QByteArray& bytes) {
+        (void) lastStateMessages.removeIf([msgId](const QPair<uint32_t, QByteArray>& entry) {
+            const bool isHighLatency = (entry.first == MAVLINK_MSG_ID_HIGH_LATENCY) || (entry.first == MAVLINK_MSG_ID_HIGH_LATENCY2);
+            return (entry.first == msgId) || (isHighLatency && (msgId == MAVLINK_MSG_ID_HEARTBEAT));
+        });
+        lastStateMessages.append({msgId, bytes});
+    };
 
     // The flight path and flight time follow Vehicle's live rules: both restart when the
     // vehicle arms and stop growing when it disarms, so after landing they describe the
@@ -410,7 +418,10 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
             switch (msg.msgid) {
             case MAVLINK_MSG_ID_HIGH_LATENCY:
             case MAVLINK_MSG_ID_HIGH_LATENCY2:
-                lastHighLatencyBytes = bytes;
+            case MAVLINK_MSG_ID_ATTITUDE:
+            case MAVLINK_MSG_ID_VFR_HUD:
+            case MAVLINK_MSG_ID_HOME_POSITION:
+                keepLastStateMessage(msg.msgid, bytes);
                 break;
             case MAVLINK_MSG_ID_HEARTBEAT: {
                 mavlink_heartbeat_t heartbeat{};
@@ -424,7 +435,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
                     lastFlightUSecs = currentMsgTimeUSecs - armedSinceUSecs;
                 }
                 armed = nowArmed;
-                lastHeartbeatBytes = bytes;
+                keepLastStateMessage(msg.msgid, bytes);
                 break;
             }
             case MAVLINK_MSG_ID_GLOBAL_POSITION_INT: {
@@ -434,20 +445,11 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
                 if (armed && ((position.lat != 0) || (position.lon != 0))) {
                     flightPath.last().append(QGeoCoordinate(position.lat / 1e7, position.lon / 1e7, position.alt / 1000.0));
                 }
-                lastPositionBytes = bytes;
+                keepLastStateMessage(msg.msgid, bytes);
                 break;
             }
-            case MAVLINK_MSG_ID_ATTITUDE:
-                lastAttitudeBytes = bytes;
-                break;
             case MAVLINK_MSG_ID_MISSION_CURRENT:
                 lastMissionCurrentBytes = bytes;
-                break;
-            case MAVLINK_MSG_ID_VFR_HUD:
-                lastVfrHudBytes = bytes;
-                break;
-            case MAVLINK_MSG_ID_HOME_POSITION:
-                lastHomePositionBytes = bytes;
                 break;
             default:
                 break;
@@ -464,25 +466,13 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
         }
     }
 
+    // An upload which was under way at the target completes when playback goes on from there
+    _liveUploads = pathUploads;
+
     const quint64 flightUSecs = armed ? (targetTimeUSecs - armedSinceUSecs) : lastFlightUSecs;
 
-    if (!lastHeartbeatBytes.isEmpty()) {
-        emit dataReceived(lastHeartbeatBytes);
-    }
-    if (!lastHighLatencyBytes.isEmpty()) {
-        emit dataReceived(lastHighLatencyBytes);
-    }
-    if (!lastAttitudeBytes.isEmpty()) {
-        emit dataReceived(lastAttitudeBytes);
-    }
-    if (!lastHomePositionBytes.isEmpty()) {
-        emit dataReceived(lastHomePositionBytes);
-    }
-    if (!lastVfrHudBytes.isEmpty()) {
-        emit dataReceived(lastVfrHudBytes);
-    }
-    if (!lastPositionBytes.isEmpty()) {
-        emit dataReceived(lastPositionBytes);
+    for (const QPair<uint32_t, QByteArray>& entry : std::as_const(lastStateMessages)) {
+        emit dataReceived(entry.second);
     }
 
     QMap<int, QList<mavlink_mission_item_int_t>> resolved;

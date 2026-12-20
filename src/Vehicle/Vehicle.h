@@ -1032,6 +1032,7 @@ private:
     QElapsedTimer _flightTimer;
     QTimer _flightTimeUpdater;
     double _flightTimeOffset = 0.0;
+    bool _flightTimerCounting = false;  ///< From arming to disarming, also while a replay is paused
     double _replayPlaybackSpeed = 1.0;
     TrajectoryPoints* _trajectoryPoints = nullptr;
     std::unique_ptr<QmlObjectListModel> _cameraTriggerPoints;

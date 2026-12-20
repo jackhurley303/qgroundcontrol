@@ -1263,6 +1263,9 @@ void ParameterManagerTest::_replayParamsFileGivesInitialValues()
     MultiVehicleManager* const vehicleMgr = MultiVehicleManager::instance();
     QSignalSpy spyVehicle(vehicleMgr, &MultiVehicleManager::activeVehicleAvailableChanged);
     ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
+    // Nothing answers a request for the replayed vehicle's modes either
+    ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg, QRegularExpression(QStringLiteral("Giving up sending command after max retries: .*AVAILABLE_MODES")));
+    ignoreLogMessage("Vehicle.StandardModes", QtWarningMsg, QRegularExpression(QStringLiteral("Failed to retrieve available modes")));
     // With parameters loaded the vehicle runs its setup check, which the file cannot satisfy.
     const QRegularExpression setupIncomplete(QStringLiteral("Configuration tasks remain before this vehicle is ready to fly"));
     expectAppMessage(setupIncomplete);
