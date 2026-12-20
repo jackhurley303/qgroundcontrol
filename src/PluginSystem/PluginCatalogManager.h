@@ -35,7 +35,8 @@ class QTemporaryDir;
 /// A package is downloaded to a temporary directory outside the user plugins directory and
 /// checked against the index's SHA-256 and size. Its qgcplugin.json must declare the
 /// entry's id, version and tier. Only then does it go to QGCPluginManager: installPlugin()
-/// for a plugin that is not installed, stagePluginUpdate() for one that is. The temporary
+/// for a plugin that is not installed, stagePluginUpdate() for one that is. An update of a
+/// package in a folder not named after its id also goes to installPlugin(). The temporary
 /// directory is deleted whatever the outcome.
 ///
 /// URL policy: an https URL is always accepted, plain http never. A local path or file URL
@@ -123,7 +124,7 @@ public:
     Q_INVOKABLE void fetch();
 
     /// Install the newest version of pluginId that runs here, or stage it as an update when
-    /// an older version is installed from a package. The user's request is the consent to run
+    /// an older version is installed from a package in the folder named after its id. The user's request is the consent to run
     /// it. A package that installs but cannot run (incompatible or failed to load) stays
     /// installed, and installFinished() reports it as a failure.
     /// @return Empty if a download started; installFinished() follows exactly once.

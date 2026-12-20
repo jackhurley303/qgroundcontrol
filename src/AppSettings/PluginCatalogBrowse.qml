@@ -51,14 +51,11 @@ QGCGroupBox {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
     }
 
-    // "Open source" links to the repository only when it is an https address, because the text is
-    // rich text and the index is not trusted.
+    // The text is rich text and the index is not trusted, so the address is escaped. openSource is
+    // true only for an https address.
     function _sourceText(entry) {
         if (!entry.openSource) {
             return qsTr("Closed source")
-        }
-        if (!entry.repository.startsWith("https://")) {
-            return qsTr("Open source")
         }
         return "<a href=\"" + _escapeHtml(entry.repository) + "\">" + qsTr("Open source") + "</a>"
     }

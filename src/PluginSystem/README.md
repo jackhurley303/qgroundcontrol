@@ -183,7 +183,8 @@ off. The index format is in the
   on this host. It downloads a package to a temporary folder and checks its SHA-256 and size
   against the index. The package's `qgcplugin.json` must declare the entry's id, version and
   tier. Then `QGCPluginManager::installPlugin()` installs it, or `stagePluginUpdate()` stages it
-  for the next start. Only a plugin installed from a package can be updated this way.
+  for the next start. Only a plugin installed from a package can be updated this way. An update
+  of a package in a folder not named after its id is installed at once, not staged.
 - An index or package URL must use `https`, or be local. A remote index cannot name a local
   package or image. The index is not trusted, so its one-line text fields lose their line breaks,
   and the QML shows its text as plain text.

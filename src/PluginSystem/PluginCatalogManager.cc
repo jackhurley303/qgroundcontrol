@@ -358,7 +358,7 @@ void PluginCatalogManager::_rebuildEntries()
             }
         }
         item[QStringLiteral("screenshots")] = screenshots;
-        item[QStringLiteral("openSource")] = !item.value(QStringLiteral("repository")).toString().isEmpty();
+        item[QStringLiteral("openSource")] = item.value(QStringLiteral("repository")).toString().startsWith(QLatin1String("https://"));
 
         const std::optional<PluginCatalogOffer> offer = entry.newestCompatible(host, platformKey);
         item[QStringLiteral("compatible")] = offer.has_value();

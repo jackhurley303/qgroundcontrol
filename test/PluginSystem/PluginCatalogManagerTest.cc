@@ -1039,6 +1039,7 @@ void PluginCatalogManagerTest::_sourceAndVerifiedLabels_test_data()
     QTest::newRow("closed, verified") << QString() << true << false;
     QTest::newRow("closed, not verified") << QString() << false << false;
     QTest::newRow("blank repository") << QStringLiteral(" \n ") << false << false;
+    QTest::newRow("repository not a link") << QStringLiteral("n/a") << false << false;
 }
 
 void PluginCatalogManagerTest::_sourceAndVerifiedLabels_test()

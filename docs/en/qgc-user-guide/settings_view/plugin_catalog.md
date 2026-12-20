@@ -27,7 +27,7 @@ Click **Details** to see the description, the release notes, the license, the li
 3. Click **OK** to install the plugin.
 
 _QGroundControl_ downloads the package and checks it against the catalog before it installs it. A new plugin starts
-at once. An update waits for the next start of _QGroundControl_. If the new plugin cannot run on this
+at once. An update usually waits for the next start of _QGroundControl_. If the new plugin cannot run on this
 _QGroundControl_, the install reports a failure and says why.
 
 The **Installed** section also shows **Update available** under a plugin that has a newer version in the catalog,
