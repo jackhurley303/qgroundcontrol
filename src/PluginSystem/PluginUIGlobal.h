@@ -51,14 +51,17 @@ public:
     /// QGroundControl.PluginUI reuses this rather than duplicating the lookup.
     static QGCPluginUIGlobal* create(QQmlEngine* engine, QJSEngine*);
 
-    Q_PROPERTY(QObject* multiVehicleManager READ multiVehicleManager CONSTANT)
-    Q_PROPERTY(QObject* corePlugin READ corePlugin CONSTANT)
-    Q_PROPERTY(QObject* settingsManager READ settingsManager CONSTANT)
-    Q_PROPERTY(QObject* pluginManager READ pluginManager CONSTANT)
-    Q_PROPERTY(QObject* globalPalette READ globalPalette CONSTANT)
-    Q_PROPERTY(qreal zOrderTopMost READ zOrderTopMost CONSTANT)
-    Q_PROPERTY(QGeoCoordinate flightMapPosition READ flightMapPosition WRITE setFlightMapPosition NOTIFY flightMapPositionChanged)
-    Q_PROPERTY(double flightMapZoom READ flightMapZoom WRITE setFlightMapZoom NOTIFY flightMapZoomChanged)
+    // clang-format off
+    Q_PROPERTY(QObject*       multiVehicleManager READ multiVehicleManager CONSTANT)
+    Q_PROPERTY(QObject*       corePlugin          READ corePlugin          CONSTANT)
+    Q_PROPERTY(QObject*       settingsManager     READ settingsManager     CONSTANT)
+    Q_PROPERTY(QObject*       pluginManager       READ pluginManager       CONSTANT)
+    Q_PROPERTY(QObject*       globalPalette       READ globalPalette       CONSTANT)
+    Q_PROPERTY(qreal          zOrderTopMost       READ zOrderTopMost       CONSTANT)
+
+    Q_PROPERTY(QGeoCoordinate flightMapPosition   READ flightMapPosition   WRITE setFlightMapPosition NOTIFY flightMapPositionChanged)
+    Q_PROPERTY(double         flightMapZoom       READ flightMapZoom       WRITE setFlightMapZoom     NOTIFY flightMapZoomChanged)
+    // clang-format on
 
     QObject* multiVehicleManager() const;
     QObject* corePlugin() const;

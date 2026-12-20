@@ -13,7 +13,7 @@
 #include <QtCore/QJsonValue>
 #include <QtCore/QString>
 
-/// JSON field helpers shared by the manifest and contributions parsers.
+/// JSON field helpers shared by the plugin system's JSON parsers.
 namespace PluginJson {
 
 inline bool requireStringField(const QJsonObject& json, const char* key, QString* valueOut, QString* errorOut)

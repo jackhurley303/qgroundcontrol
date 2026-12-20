@@ -64,7 +64,7 @@ QJsonObject markVerified(QJsonObject version, const QString& key)
     return version;
 }
 
-QString packageHashKey(const QString& id, const QString& digest)
+QString expectedHashKey(const QString& id, const QString& digest)
 {
     return QStringLiteral("Plugins/PackageHashes/%1/%2").arg(id, digest);
 }
@@ -290,6 +290,8 @@ void PluginCatalogManagerTest::_fetchListsEntries_test()
     QCOMPARE(entry.value(QStringLiteral("version")).toString(), QStringLiteral("2.0.0"));
     QCOMPARE(entry.value(QStringLiteral("tier")).toString(), QStringLiteral("qml"));
     QCOMPARE(entry.value(QStringLiteral("size")).toLongLong(), static_cast<qint64>(zip.size()));
+    // The consent dialog compares this hash, and a missing key would compare equal
+    QCOMPARE(entry.value(QStringLiteral("packageHash")).toString(), QString::fromLatin1(QCryptographicHash::hash(zip, QCryptographicHash::Sha256).toHex()));
     QCOMPARE(entry.value(QStringLiteral("installed")).toBool(), false);
     QCOMPARE(entry.value(QStringLiteral("updateAvailable")).toBool(), false);
     QVERIFY(catalog.availableUpdates().isEmpty());
@@ -716,6 +718,37 @@ void PluginCatalogManagerTest::_updateIsStaged_test()
     QVERIFY(catalog.availableUpdates().isEmpty());
 }
 
+void PluginCatalogManagerTest::_updateReplacesRenamedFolder_test()
+{
+    // A hand-dropped package in a folder not named after its id cannot be staged, so the update
+    // is installed over it at once
+    const QString id = QStringLiteral("org.test.catalog.renamed");
+    const QString v1Path = _writeFile(QStringLiteral("renamed-v1.qgcplugin"), _packageBytes(id, QStringLiteral("1.0.0")));
+    const QByteArray v2 = _packageBytes(id, QStringLiteral("2.0.0"));
+    const QString v2Path = _writeFile(QStringLiteral("renamed-v2.qgcplugin"), v2);
+    (void) _setCatalog({_pluginJson(id, {_versionJson(QStringLiteral("2.0.0"), QStringLiteral("any"), v2Path, v2)})});
+
+    const QDir userDir(PluginInstaller::userPluginsDir());
+    QVERIFY(PluginInstaller::installFromFile(v1Path).success);
+    QVERIFY(QDir().rename(userDir.filePath(id), userDir.filePath(QStringLiteral("a-renamed"))));
+
+    QGCPluginManager pluginManager;
+    pluginManager._loadPluginsFrom({userDir.path()});
+    PluginCatalogManager catalog(&pluginManager);
+    QVERIFY(_fetch(catalog));
+    QCOMPARE(catalog.availableUpdates().size(), 1);
+
+    QSignalSpy spy(&catalog, &PluginCatalogManager::installFinished);
+    QVERIFY(!_startInstall(catalog, id).isEmpty());
+    QVERIFY_SIGNAL_WAIT(spy, TestTimeout::mediumMs());
+    QCOMPARE(spy.first().at(2).toString(), QString());
+    QCOMPARE(spy.first().at(1).toBool(), true);
+    QCOMPARE(spy.first().at(3).toBool(), false);
+
+    QVERIFY(!QFileInfo::exists(userDir.filePath(QStringLiteral("a-renamed"))));
+    QCOMPARE(knownPlugin(pluginManager, id).value(QStringLiteral("version")).toString(), QStringLiteral("2.0.0"));
+}
+
 void PluginCatalogManagerTest::_bundledPluginNotUpdated_test()
 {
     const QString id = QStringLiteral("org.test.catalog.bundled");
@@ -1086,11 +1119,11 @@ void PluginCatalogManagerTest::_installedVerifiedNeedsRecordedHash_test()
 
     // The install recorded the package it came from, so the installed copy reads as verified
     QVERIFY(!approvedDigest(id).isEmpty());
-    QCOMPARE(QSettings().value(packageHashKey(id, approvedDigest(id))).toString(), _sha256Hex(zip));
+    QCOMPARE(QSettings().value(expectedHashKey(id, approvedDigest(id))).toString(), _sha256Hex(zip));
     QCOMPARE(entryFor(catalog, id).value(QStringLiteral("installedVerified")).toBool(), true);
 
     // A record that names other bytes does not match the index's package
-    QSettings().setValue(packageHashKey(id, approvedDigest(id)), QString(64, QLatin1Char('0')));
+    QSettings().setValue(expectedHashKey(id, approvedDigest(id)), QString(64, QLatin1Char('0')));
     catalog._rebuildEntries();
     QCOMPARE(entryFor(catalog, id).value(QStringLiteral("installedVerified")).toBool(), false);
 }
@@ -1156,8 +1189,8 @@ void PluginCatalogManagerTest::_stagedUpdateKeepsInstalledRecord_test()
     const QString stagedDigest = SettingsManager::instance()->pluginSettings()->stagedPluginDigest(id);
     QVERIFY(!stagedDigest.isEmpty());
     QVERIFY(stagedDigest != installedDigest);
-    QCOMPARE(QSettings().value(packageHashKey(id, stagedDigest)).toString(), _sha256Hex(v2));
-    QCOMPARE(QSettings().value(packageHashKey(id, installedDigest)).toString(), _sha256Hex(v1));
+    QCOMPARE(QSettings().value(expectedHashKey(id, stagedDigest)).toString(), _sha256Hex(v2));
+    QCOMPARE(QSettings().value(expectedHashKey(id, installedDigest)).toString(), _sha256Hex(v1));
     QCOMPARE(approvedDigest(id), installedDigest);
     entry = entryFor(catalog, id);
     QCOMPARE(entry.value(QStringLiteral("updateStaged")).toBool(), true);

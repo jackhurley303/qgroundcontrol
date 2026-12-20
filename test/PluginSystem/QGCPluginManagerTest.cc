@@ -1071,6 +1071,61 @@ void QGCPluginManagerTest::_stagedUpdateActivatesWithoutPrompt_test()
     QCOMPARE(pluginSettings()->approvedPluginDigest(id), stagedDigest);
 }
 
+void QGCPluginManagerTest::_installReplacesRenamedFolder_test()
+{
+    // A hand-dropped package in a folder not named after its id. The install goes to the folder
+    // the id names, and the old one must not win the id back at the next start.
+    const QString id = QStringLiteral("org.test.renamedfolder");
+    const QString userDir = PluginInstaller::userPluginsDir();
+    const QString oldDir = _writePackageAs(userDir, QStringLiteral("a-renamed"), id);
+    const QString v2Zip = _writePackageZip(id, QStringLiteral("2.0.0"));
+    QVERIFY(!oldDir.isEmpty() && !v2Zip.isEmpty());
+
+    QGCPluginManager manager;
+    manager._loadPluginsFrom({userDir});
+    QVERIFY(manager._recordStore.find(id));
+    QCOMPARE(manager.installPlugin(v2Zip), QString());
+    QVERIFY(!QFileInfo::exists(oldDir));
+    // Installing again replaces the package in place and keeps it
+    QCOMPARE(manager.installPlugin(v2Zip), QString());
+
+    QGCPluginManager restarted;
+    restarted._loadPluginsFrom({userDir});
+    QCOMPARE(restarted._recordStore.records().size(), 1);
+    QCOMPARE(restarted._recordStore.records().first().manifest.version, QVersionNumber(2, 0, 0));
+    QCOMPARE(restarted._recordStore.records().first().state, PluginState::Active);
+}
+
+void QGCPluginManagerTest::_installListsOldCopyItCannotDelete_test()
+{
+    const QString id = QStringLiteral("org.test.stuckfolder");
+    const QString userDir = PluginInstaller::userPluginsDir();
+    const QString stuckDir = _writePackageAs(userDir, QStringLiteral("a-stuck"), id);
+    const QString v2Zip = _writePackageZip(id, QStringLiteral("2.0.0"));
+    QVERIFY(!stuckDir.isEmpty() && !v2Zip.isEmpty());
+
+    QGCPluginManager manager;
+    manager._loadPluginsFrom({userDir});
+    // A file where a removed package is moved to makes every removal fail, and no install
+    QFile notAFolder(QDir(userDir).filePath(QStringLiteral(".removing")));
+    (void) QDir(notAFolder.fileName()).removeRecursively();
+    QVERIFY(notAFolder.open(QIODevice::WriteOnly));
+    notAFolder.close();
+    const auto removeFile = qScopeGuard([&notAFolder] { (void) notAFolder.remove(); });
+
+    // The install worked, and the old copy shows as the duplicate it will be at the next start
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("could not remove"));
+    expectLogMessage("PluginSystem.QGCPluginManager", QtWarningMsg, QRegularExpression("duplicate plugin id"));
+    QCOMPARE(manager.installPlugin(v2Zip), QString());
+    verifyExpectedLogMessage();
+    verifyExpectedLogMessage();
+    QCOMPARE(manager._recordStore.find(id)->manifest.version, QVersionNumber(2, 0, 0));
+    QCOMPARE(manager._recordStore.find(id)->state, PluginState::Active);
+    QCOMPARE(manager._recordStore.records().size(), 2);
+    QCOMPARE(manager._recordStore.records().last().state, PluginState::Failed);
+    QCOMPARE(manager._recordStore.records().last().packageDir, stuckDir);
+}
+
 void QGCPluginManagerTest::_stageForOtherIdRefused_test()
 {
     // Consent to update one plugin must not stage, or approve, another installed one

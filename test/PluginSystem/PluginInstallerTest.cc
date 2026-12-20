@@ -652,6 +652,30 @@ void PluginInstallerTest::_reinstallBlockedMoveKeepsOldPackage_test()
     QVERIFY(!QFile::exists(installedDir + QStringLiteral("/v1-only.txt")));
 }
 
+void PluginInstallerTest::_removeDeletesReplacedCopy_test()
+{
+    const QString id = QStringLiteral("org.test.removereplaced");
+    const QString zipPath = _writePackageZip(QStringLiteral("removereplaced.qgcplugin"), _validManifestJson(id), QStringLiteral("keep.txt"));
+    QVERIFY(!zipPath.isEmpty());
+    QVERIFY(PluginInstaller::installFromFile(zipPath).success);
+
+    // An update which could not delete the version it replaced, for example a loaded DLL on Windows
+    const QString installedDir = QDir(PluginInstaller::userPluginsDir()).filePath(id);
+    const QString previousDir = QDir(PluginInstaller::userPluginsDir()).filePath(QStringLiteral(".previous/") + id);
+    QVERIFY(QDir().mkpath(QFileInfo(previousDir).absolutePath()));
+    QVERIFY(QDir().rename(installedDir, previousDir));
+    QVERIFY(PluginInstaller::installFromFile(zipPath).success);
+    QVERIFY(QFileInfo::exists(previousDir));
+
+    const PluginInstallResult result = PluginInstaller::removePackage(installedDir);
+    QVERIFY2(result.success, qPrintable(result.errorString));
+    QVERIFY(!QFileInfo::exists(previousDir));
+
+    // The next start must not bring the removed plugin back
+    QVERIFY(PluginInstaller::applyPendingUpdates().isEmpty());
+    QVERIFY(!QFileInfo::exists(installedDir));
+}
+
 void PluginInstallerTest::_removeBlockedMoveKeepsPackage_test()
 {
     if (const QString reason = PackageMoveBlocker::unsupportedReason(); !reason.isEmpty()) {

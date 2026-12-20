@@ -43,6 +43,7 @@ private slots:
     void _oversizedPackageRefused_test();
     void _invalidPackageRefused_test();
     void _updateIsStaged_test();
+    void _updateReplacesRenamedFolder_test();
     void _bundledPluginNotUpdated_test();
     void _installThatCannotRunFails_test();
     void _installRefusedBeforeDownload_test_data();

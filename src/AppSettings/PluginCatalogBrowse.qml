@@ -47,16 +47,6 @@ QGCGroupBox {
         }
     }
 
-    function _sizeText(bytes) {
-        if (bytes < 1024) {
-            return qsTr("%1 B").arg(bytes)
-        }
-        if (bytes < 1024 * 1024) {
-            return qsTr("%1 KB").arg((bytes / 1024).toFixed(1))
-        }
-        return qsTr("%1 MB").arg((bytes / (1024 * 1024)).toFixed(1))
-    }
-
     function _escapeHtml(text) {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
     }
@@ -318,7 +308,7 @@ QGCGroupBox {
             font.pointSize:     ScreenTools.smallFontPointSize
             visible:            root._detail !== null && root._detail.compatible
             textFormat:         Text.PlainText
-            text:               root._detail && root._detail.compatible ? qsTr("Version %1, released %2, %3").arg(root._detail.version).arg(root._detail.released).arg(root._sizeText(root._detail.size)) : ""
+            text:               root._detail && root._detail.compatible ? qsTr("Version %1, released %2, %3").arg(root._detail.version).arg(root._detail.released).arg(QGroundControl.bigSizeToString(root._detail.size)) : ""
         }
 
         QGCLabel {

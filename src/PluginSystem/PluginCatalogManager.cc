@@ -372,6 +372,7 @@ void PluginCatalogManager::_rebuildEntries()
             item[QStringLiteral("released")] = singleLine(offer->version.released);
             item[QStringLiteral("notes")] = offer->version.notes;
             item[QStringLiteral("size")] = offer->package.size;
+            item[QStringLiteral("packageHash")] = offer->package.sha256;
         }
 
         const auto installed = known.constFind(entry.id);
@@ -497,7 +498,8 @@ QString PluginCatalogManager::install(const QString& pluginId)
                                      << QGCNetworkHelper::redactedUrlForLogging(offer->package.url);
     _packageDownload = download;
     _installOffer = *offer;
-    _installIsUpdate = isUpdate;
+    // A hand-dropped package in a folder not named after its id cannot be staged: install over it
+    _installIsUpdate = isUpdate && installed->value(QStringLiteral("canStageUpdate")).toBool();
     _installFailure.clear();
     _installingId = pluginId;
     _setInstallProgress(0.0);

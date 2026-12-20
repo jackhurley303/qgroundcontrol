@@ -55,7 +55,8 @@ ColumnLayout {
             _resultIsError  = true
             return
         }
-        if (current.version !== shown.version || current.tier !== shown.tier || current.installed !== shown.installed ||
+        if (current.name !== shown.name || current.author !== shown.author || current.repository !== shown.repository ||
+                current.packageHash !== shown.packageHash || current.version !== shown.version || current.tier !== shown.tier || current.installed !== shown.installed ||
                 current.verified !== shown.verified || current.openSource !== shown.openSource ||
                 current.verifiedBy !== shown.verifiedBy || current.verifiedDate !== shown.verifiedDate) {
             requestInstall(current)

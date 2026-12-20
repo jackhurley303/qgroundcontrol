@@ -117,12 +117,9 @@ qgc_add_plugin(MyPlugin
 )
 ```
 
-Prefer `TIER SDK` unless the plugin genuinely needs a QGC internal not exposed by a
-host service (§ below) — it's the tier a real out-of-tree SDK consumer will use, links
-nothing but `QGCPluginAPI` + Qt, and the include boundary is enforced by the build
-itself (no `src/` path means a violation fails to compile, not just to link). See
-`plugins/example/` for a working `TIER SDK` plugin and `plugins/qdrive/` for `TIER
-INTERNAL`.
+Use `TIER SDK`, the tier a real out-of-tree SDK consumer uses. It links nothing but
+`QGCPluginAPI` + Qt, and the build itself enforces the include boundary (no `src/` path means
+a violation fails to compile, not just to link). See `plugins/example/` for a working plugin.
 
 Extras beyond the common set (extra Qt modules, a test subdirectory, ...) are added with
 normal CMake commands after the call — see

@@ -44,6 +44,8 @@ private slots:
     void _bundleDirPluginTrusted_test();
 
     void _stagedUpdateActivatesWithoutPrompt_test();
+    void _installReplacesRenamedFolder_test();
+    void _installListsOldCopyItCannotDelete_test();
     void _stageForOtherIdRefused_test();
     void _editedStagedUpdatePrompts_test();
     void _failedUpdateKeepsOldActive_test();

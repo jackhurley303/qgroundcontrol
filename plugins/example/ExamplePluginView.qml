@@ -47,11 +47,6 @@ Rectangle {
         }
 
         QGCLabel {
-            text:               qsTr("• Plugin interface version: 1")
-            Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 4
-        }
-
-        QGCLabel {
             text:               qsTr("• Custom tool menu item added")
             Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 4
         }

@@ -39,12 +39,14 @@ class QGCPluginManager : public QObject
 {
     Q_OBJECT
     QML_UNCREATABLE("")
-    Q_PROPERTY(QVariantList loadedPlugins READ loadedPlugins NOTIFY loadedPluginsChanged)
-    Q_PROPERTY(QVariantList knownPlugins READ knownPlugins NOTIFY loadedPluginsChanged)
-    Q_PROPERTY(QVariantList toolMenuItems READ toolMenuItems NOTIFY toolMenuItemsChanged)
-    Q_PROPERTY(QGCReplayExtension* replayExtension READ replayExtension NOTIFY replayExtensionChanged)
-    Q_PROPERTY(QVariantList flyViewPanelItems READ flyViewPanelItems NOTIFY flyViewPanelItemsChanged)
-    Q_PROPERTY(QVariantList planViewPanelItems READ planViewPanelItems NOTIFY planViewPanelItemsChanged)
+    // clang-format off
+    Q_PROPERTY(QVariantList        loadedPlugins      READ loadedPlugins      NOTIFY loadedPluginsChanged)
+    Q_PROPERTY(QVariantList        knownPlugins       READ knownPlugins       NOTIFY loadedPluginsChanged)
+    Q_PROPERTY(QVariantList        toolMenuItems      READ toolMenuItems      NOTIFY toolMenuItemsChanged)
+    Q_PROPERTY(QGCReplayExtension* replayExtension    READ replayExtension    NOTIFY replayExtensionChanged)
+    Q_PROPERTY(QVariantList        flyViewPanelItems  READ flyViewPanelItems  NOTIFY flyViewPanelItemsChanged)
+    Q_PROPERTY(QVariantList        planViewPanelItems READ planViewPanelItems NOTIFY planViewPanelItemsChanged)
+    // clang-format on
 
 public:
     explicit QGCPluginManager(QObject* parent = nullptr);
@@ -113,7 +115,8 @@ public:
 
     /// Install a .qgcplugin package from a zip file and add it as a new record
     /// (PluginInstaller::installFromFile, U3.2). Replaces any existing record with
-    /// the same id (deactivating it first). The file-dialog pick counts as the D10
+    /// the same id (deactivating it first), and deletes its package if that sits in another
+    /// folder of the user plugins directory. The file-dialog pick counts as the D10
     /// consent, so the fresh record is approved and activated if enabled.
     /// @param zipPath Absolute path to the .qgcplugin file
     /// @return Empty string on success, otherwise a human-readable error

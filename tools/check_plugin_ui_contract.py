@@ -2,9 +2,9 @@
 """
 QML contract watchdog for QGroundControl.PluginUI (out-of-tree-plugins.md U5).
 
-The QML half of the plugin ABI has no vtable: a renamed property on a published
-control fails at panel-load time in someone else's build, invisible to this
-repo's CI. This script is that watchdog. It diffs the current derived module
+The QML half of the plugin ABI has no vtable: a removed or changed type fails at
+panel-load time in someone else's build, invisible to this repo's CI. This
+script is that watchdog. It diffs the current derived module
 (qmldir roster + .qmltypes, produced by tools/derive_plugin_ui_sdk.py) against a
 committed golden snapshot, per stability tier:
 
@@ -16,6 +16,10 @@ Both artifacts are compared because composite (.qml) types never appear in a
 .qmltypes at all (Qt generates no metadata for them), so a .qmltypes diff alone
 is blind to the control roster, and a qmldir diff alone is blind to a C++ type's
 property/signal/method shape.
+
+Limit: for a .qml control only its roster line is compared, which is the file
+name, the version and the singleton flag. A renamed property inside the control
+is not detected.
 
 Tier membership for the qmldir's .qml/singleton entries comes from the roster's
 own `# ---...---`-delimited section headers ("Frozen tier" / "Unstable tier"),

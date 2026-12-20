@@ -336,8 +336,12 @@ def check_no_bundled_runtime(entries: Iterable[Entry]) -> None:
     for entry in entries:
         for part in entry.arcname.split("/"):
             lowered = part.lower()
-            bundles_api = lowered.startswith("libqgcpluginapi") and lowered.endswith(".dylib")
-            bundles_qt = lowered.startswith("qt") and lowered.endswith((".framework", ".dylib"))
+            is_shared_library = lowered.endswith((".dylib", ".dll", ".so")) or ".so." in lowered
+            base_name = lowered.removeprefix("lib")
+            bundles_api = base_name.startswith("qgcpluginapi") and is_shared_library
+            bundles_qt = base_name.startswith("qt") and (
+                is_shared_library or lowered.endswith(".framework")
+            )
             if bundles_api or bundles_qt:
                 _fail(
                     f"'{entry.arcname}' bundles a runtime library; plugins must link the "

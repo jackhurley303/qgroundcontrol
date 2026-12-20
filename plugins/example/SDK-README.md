@@ -80,8 +80,9 @@ singletons must stay **C++-owned** (parented, with `create()` returning that ins
 write.
 
 The host withdraws your contributions before calling `cleanup()`, which retires the panels
-the standard views built from them. It cannot reach a panel the user has since **popped out**
-into its own window, so `cleanup()` must tolerate one still being alive and bound to you.
+the standard views built from them. A panel the user has **popped out** into its own window
+closes too. QML objects can be destroyed a little later than that, so `cleanup()` must still
+tolerate one being alive and bound to you.
 
 `plugins/example/ExamplePlugin.cc` is the reference implementation, and QGC's own
 `PluginTeardownTest` drives this exact cycle against the built example — activate, `init()`,
@@ -139,9 +140,9 @@ QGC maintainers share one discipline:
   (a new SDK major), and every plugin rebuilds against the new major in lockstep — there
   is no in-place "minor ABI break."
 - **`apiVersion` is tier-scoped.** It gates the *C++* ABI, so it's required and checked
-  exactly for `tier: "sdk"` and `tier: "internal"` manifests. A future `tier: "qml"`
-  package (no compiled binary at all) doesn't touch the C++ ABI and isn't gated by it —
-  see the QML API level note in `plugins/README.md` once that tier ships.
+  exactly for `tier: "sdk"` and `tier: "internal"` manifests. A `tier: "qml"` package (no
+  compiled binary at all) doesn't touch the C++ ABI and isn't gated by it — see
+  `qmlApiVersion` in the QGC source's `plugins/README.md`.
 - **Cross-boundary payloads prefer `QVariantMap`/`QJsonObject`/`QString`** over new
   value types, matching the manifest/contribution style throughout the loader.
 

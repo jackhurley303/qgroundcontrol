@@ -317,6 +317,22 @@ QString previousPackageDir(const QString& pluginsDir, const QString& pluginId)
     return QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kPreviousDirName), pluginId));
 }
 
+// Deletes a package directory. It is renamed to .removing/<removingName> first, because a rename
+// happens whole or not at all and a delete in place could stop partway, for example at a loaded
+// DLL on Windows. A copy the delete leaves behind goes at the next start. Returns false, with the
+// directory whole, if the rename fails.
+bool moveAsideAndDelete(const QString& pluginsDir, const QString& dir, const QString& removingName)
+{
+    const QString removingDir = QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kRemovingDirName), removingName));
+    if ((QFileInfo::exists(removingDir) && !removeDirectory(removingDir)) || !QDir().mkpath(QFileInfo(removingDir).absolutePath()) || !QDir().rename(dir, removingDir)) {
+        return false;
+    }
+    if (!removeDirectory(removingDir)) {
+        qCWarning(PluginInstallerLog) << "Could not delete removed package" << removingDir;
+    }
+    return true;
+}
+
 // Moves the package at newDir to installedDir. An installed package there is renamed aside to
 // previousDir first and deleted once the new one is in place. A directory rename happens
 // whole or not at all, so when this fails the old package is complete at one of the two paths:
@@ -619,26 +635,23 @@ PluginInstallResult PluginInstaller::removePackage(const QString& packageDir)
         return result;
     }
 
+    // A replaced version can still be under .previous. With the package gone, the next start
+    // would take it for an interrupted update and restore it. A package id cannot start with a
+    // dot, so the two names under .removing never clash.
+    const QString previousDir = previousPackageDir(pluginsDir, packageInfo.fileName());
+    if (QFileInfo::exists(previousDir) &&
+        !moveAsideAndDelete(pluginsDir, previousDir, QStringLiteral("%1.%2").arg(QString::fromLatin1(kPreviousDirName), packageInfo.fileName()))) {
+        result.errorString = QStringLiteral("could not remove '%1'").arg(previousDir);
+        qCWarning(PluginInstallerLog) << result.errorString;
+        return result;
+    }
+
     // A link is removed, never followed: its target is outside the plugins directory.
-    if (packageInfo.isSymLink() || packageInfo.isJunction()) {
-        if (!removeDirectory(packageDir)) {
-            result.errorString = QStringLiteral("could not remove '%1'").arg(packageDir);
-            qCWarning(PluginInstallerLog) << result.errorString;
-            return result;
-        }
-    } else {
-        // Renamed out of the scan first, because a rename happens whole or not at all and a
-        // delete in place could stop partway, for example at a loaded DLL on Windows. A copy
-        // the delete leaves behind goes at the next start.
-        const QString removingDir = QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kRemovingDirName), packageInfo.fileName()));
-        if ((QFileInfo::exists(removingDir) && !removeDirectory(removingDir)) || !QDir().mkpath(QFileInfo(removingDir).absolutePath()) || !QDir().rename(packageDir, removingDir)) {
-            result.errorString = QStringLiteral("could not remove '%1'").arg(packageDir);
-            qCWarning(PluginInstallerLog) << result.errorString;
-            return result;
-        }
-        if (!removeDirectory(removingDir)) {
-            qCWarning(PluginInstallerLog) << "Could not delete removed package" << removingDir;
-        }
+    const bool isLink = packageInfo.isSymLink() || packageInfo.isJunction();
+    if (!(isLink ? removeDirectory(packageDir) : moveAsideAndDelete(pluginsDir, packageDir, packageInfo.fileName()))) {
+        result.errorString = QStringLiteral("could not remove '%1'").arg(packageDir);
+        qCWarning(PluginInstallerLog) << result.errorString;
+        return result;
     }
 
     qCDebug(PluginInstallerLog) << "Removed" << packageDir;

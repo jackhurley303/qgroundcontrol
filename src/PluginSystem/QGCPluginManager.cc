@@ -9,6 +9,9 @@
 
 #include "QGCPluginManager.h"
 
+#include <filesystem>
+#include <system_error>
+
 #include <QtCore/QApplicationStatic>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
@@ -55,6 +58,13 @@ QString pluginStateName(PluginState state)
         return QStringLiteral("NeedsApproval");
     }
     return QStringLiteral("Failed");
+}
+
+// Asks the file system, because two spellings can name one directory where case does not matter
+bool isSameDirectory(const QString& dir, const QString& otherDir)
+{
+    std::error_code error;
+    return std::filesystem::equivalent(QFileInfo(dir).filesystemFilePath(), QFileInfo(otherDir).filesystemFilePath(), error);
 }
 
 }  // namespace
@@ -176,6 +186,8 @@ QVariantList QGCPluginManager::knownPlugins() const
         info["updateError"] = record.updateError;
         const QString pendingDir = PluginInstaller::pendingUpdateDir(record.manifest.id);
         info["updateStaged"] = !pendingDir.isEmpty() && QFileInfo::exists(pendingDir);
+        // An update is staged for the folder named after the id, so a package elsewhere has none
+        info["canStageUpdate"] = isSameDirectory(record.packageDir, QDir(PluginInstaller::userPluginsDir()).filePath(record.manifest.id));
         info["sourceText"] = _sourceText(record);
         info["buildText"] = _buildText(record);
         // The raw discriminator stays available for the tooltip: two builds are told
@@ -676,16 +688,29 @@ QString QGCPluginManager::installPlugin(const QString& zipPath)
 
     // Replacing an existing install: drop the old record (deactivating first) so the
     // freshly-inspected one below isn't rejected as a duplicate id.
+    const QString packageDir = QDir(PluginInstaller::userPluginsDir()).filePath(installResult.pluginId);
+    QList<PluginLoadInfo> toInspect = {QGCPluginLoader::inspectPackage(packageDir)};
     PluginLoadInfo* existing = _recordStore.find(installResult.pluginId);
     if (existing) {
         if (existing->state == PluginState::Active) {
             _deactivateRecord(*existing);
         }
+        // A hand-dropped package may sit in a folder not named after its id. Left there, it would
+        // compete with the new package for the id at the next start. One that cannot be deleted
+        // stays listed, as a duplicate.
+        for (const PluginLoadInfo& record : _recordStore.records()) {
+            if ((record.manifest.id != installResult.pluginId) || record.packageDir.isEmpty() || !PluginTrustGate::isUserDirPlugin(record) ||
+                !QFileInfo::exists(record.packageDir) || isSameDirectory(record.packageDir, packageDir)) {
+                continue;
+            }
+            if (!PluginInstaller::removePackage(record.packageDir).success) {
+                toInspect.append(QGCPluginLoader::inspectPackage(record.packageDir));
+            }
+        }
         _recordStore.removeIf([&installResult](const PluginLoadInfo& r) { return r.manifest.id == installResult.pluginId; });
     }
 
-    const QString packageDir = QDir(PluginInstaller::userPluginsDir()).filePath(installResult.pluginId);
-    _processInspected({QGCPluginLoader::inspectPackage(packageDir)});
+    _processInspected(toInspect);
 
     // Picking the file in the install dialog is the explicit consent D10 asks for
     // (same intent reasoning as D14), so route the fresh record through the one

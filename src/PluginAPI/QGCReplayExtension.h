@@ -40,18 +40,20 @@ class QGCPLUGINAPI_EXPORT QGCReplayExtension : public QObject
 {
     Q_OBJECT
 
+    // clang-format off
     // ── Replay state ─────────────────────────────────────────────────────────
-    Q_PROPERTY(bool isActive READ isActive NOTIFY isActiveChanged)
-    Q_PROPERTY(QObject* logReplayLink READ logReplayLink NOTIFY isActiveChanged)
-    Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY isPlayingChanged)
-    Q_PROPERTY(qreal playbackSpeed READ playbackSpeed NOTIFY playbackSpeedChanged)
+    Q_PROPERTY(bool     isActive        READ isActive        NOTIFY isActiveChanged)
+    Q_PROPERTY(QObject* logReplayLink   READ logReplayLink   NOTIFY isActiveChanged)
+    Q_PROPERTY(bool     isPlaying       READ isPlaying       NOTIFY isPlayingChanged)
+    Q_PROPERTY(qreal    playbackSpeed   READ playbackSpeed   NOTIFY playbackSpeedChanged)
 
     // ── Video state ───────────────────────────────────────────────────────────
-    Q_PROPERTY(bool hasVideo READ hasVideo NOTIFY hasVideoChanged)
-    Q_PROPERTY(QString videoUrl READ videoUrl NOTIFY videoUrlChanged)
-    Q_PROPERTY(qreal videoOffsetSecs READ videoOffsetSecs NOTIFY videoOffsetSecsChanged)
-    Q_PROPERTY(qint64 videoPositionMs READ videoPositionMs NOTIFY videoPositionMsChanged)
-    Q_PROPERTY(qint64 videoDurationMs READ videoDurationMs NOTIFY videoDurationMsChanged)
+    Q_PROPERTY(bool     hasVideo        READ hasVideo        NOTIFY hasVideoChanged)
+    Q_PROPERTY(QString  videoUrl        READ videoUrl        NOTIFY videoUrlChanged)
+    Q_PROPERTY(qreal    videoOffsetSecs READ videoOffsetSecs NOTIFY videoOffsetSecsChanged)
+    Q_PROPERTY(qint64   videoPositionMs READ videoPositionMs NOTIFY videoPositionMsChanged)
+    Q_PROPERTY(qint64   videoDurationMs READ videoDurationMs NOTIFY videoDurationMsChanged)
+    // clang-format on
 
 public:
     explicit QGCReplayExtension(QObject* parent = nullptr);

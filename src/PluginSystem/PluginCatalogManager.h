@@ -50,14 +50,16 @@ class PluginCatalogManager : public QObject
     QML_ELEMENT
     QML_SINGLETON
 
-    Q_PROPERTY(bool installSupported READ installSupported CONSTANT)
+    // clang-format off
+    Q_PROPERTY(bool         installSupported READ installSupported CONSTANT)
 
-    Q_PROPERTY(FetchState fetchState READ fetchState NOTIFY fetchStateChanged)
-    Q_PROPERTY(QString fetchError READ fetchError NOTIFY fetchStateChanged)
-    Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
+    Q_PROPERTY(FetchState   fetchState       READ fetchState       NOTIFY fetchStateChanged)
+    Q_PROPERTY(QString      fetchError       READ fetchError       NOTIFY fetchStateChanged)
+    Q_PROPERTY(QVariantList entries          READ entries          NOTIFY entriesChanged)
     Q_PROPERTY(QVariantList availableUpdates READ availableUpdates NOTIFY entriesChanged)
-    Q_PROPERTY(QString installingId READ installingId NOTIFY installingIdChanged)
-    Q_PROPERTY(qreal installProgress READ installProgress NOTIFY installProgressChanged)
+    Q_PROPERTY(QString      installingId     READ installingId     NOTIFY installingIdChanged)
+    Q_PROPERTY(qreal        installProgress  READ installProgress  NOTIFY installProgressChanged)
+    // clang-format on
 
 public:
     enum class FetchState

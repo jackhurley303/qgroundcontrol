@@ -31,6 +31,12 @@ SettingsPage {
 
     QGCPalette { id: qgcPal }
 
+    // Plugin text for a label which may show rich text. The tag makes the label treat the text as
+    // rich, so it always decodes the escapes.
+    function _boldEscaped(text) {
+        return "<b>" + text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</b>"
+    }
+
     QGCFileDialog {
         id:             installDialog
         title:          qsTr("Select plugin package")
@@ -85,6 +91,7 @@ SettingsPage {
             Layout.fillWidth:   true
             property var _crashedPlugins: QGroundControl.pluginManager.knownPlugins.filter(p => p.state === "Quarantined")
             visible:            _crashedPlugins.length > 0
+            textFormat:         Text.PlainText
             text:               qsTr("QGC crashed while loading %1 last run — re-enable to retry.").arg(_crashedPlugins.map(p => p.name).join(", "))
             wrapMode:           Text.WordWrap
             color:              qgcPal.colorRed
@@ -110,12 +117,14 @@ SettingsPage {
 
                     QGCLabel {
                         Layout.fillWidth:   true
+                        textFormat:         Text.PlainText
                         text:               modelData.name + " " + modelData.version + " — " + modelData.vendor
                         wrapMode:           Text.WordWrap
                     }
 
                     QGCLabel {
                         Layout.fillWidth:   true
+                        textFormat:         Text.PlainText
                         text:               modelData.description
                         wrapMode:           Text.WordWrap
                         font.pointSize:     ScreenTools.smallFontPointSize
@@ -127,6 +136,7 @@ SettingsPage {
                         // Tier and source lead because they say what kind of plugin this
                         // is and who manages it — the two facts that decide which of the
                         // controls to the right apply to it.
+                        textFormat:         Text.PlainText
                         text:               modelData.tier + " · " + modelData.sourceText + " · " + modelData.statusText
                         wrapMode:           Text.WordWrap
                         font.pointSize:     ScreenTools.smallFontPointSize
@@ -148,6 +158,7 @@ SettingsPage {
 
                     QGCLabel {
                         Layout.fillWidth:   true
+                        textFormat:         Text.PlainText
                         text:               modelData.buildText
                         wrapMode:           Text.WordWrap
                         font.pointSize:     ScreenTools.smallFontPointSize
@@ -202,7 +213,7 @@ SettingsPage {
                     onClicked:  QGroundControl.showMessageDialog(
                                     root,
                                     qsTr("Remove Plugin"),
-                                    qsTr("Are you sure you want to remove '%1'? This deletes it from disk.").arg(modelData.name),
+                                    qsTr("Are you sure you want to remove '%1'? This deletes it from disk.").arg(root._boldEscaped(modelData.name)),
                                     Dialog.Ok | Dialog.Cancel,
                                     function () {
                                         const error = QGroundControl.pluginManager.removePlugin(modelData.id)

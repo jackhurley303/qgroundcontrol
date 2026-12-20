@@ -287,16 +287,18 @@ is already running in.
 
 ### The contract watchdog
 
-There is no vtable on this surface, so a renamed property on a frozen-tier control fails
-silently at panel-load time in someone else's build, invisible to this repo's CI. CI catches
-it instead: `tools/check_plugin_ui_contract.py` diffs the freshly derived module (the same
-`qmldir` and `.qmltypes` `derive_plugin_ui_sdk.py` produces above) against a committed
+There is no vtable on this surface, so a removed or changed frozen-tier type fails silently
+at panel-load time in someone else's build. CI looks for that:
+`tools/check_plugin_ui_contract.py` diffs the freshly derived module (the same `qmldir` and
+`.qmltypes` `derive_plugin_ui_sdk.py` produces above) against a committed
 snapshot at [`test/PluginSystem/golden/`](../../test/PluginSystem/golden/), per tier — a
 frozen-tier removal or shape change fails the build; an addition passes; any change on the
 unstable tier is printed but never fails. Both artifacts are compared because Qt generates
 no `.qmltypes` metadata for composite types at all, so the `.qmltypes` diff alone cannot see
 the control roster, and the qmldir diff alone cannot see a C++ type's property/signal/method
-shape. A deliberate, version-bumped frozen-tier break updates the snapshot with
+shape. For a `.qml` control the check compares only the roster line: file name, version and
+singleton flag. It does not see a property renamed inside the control, so review that by hand.
+A deliberate, version-bumped frozen-tier break updates the snapshot with
 `--update` rather than editing it by hand.
 
 ### The host-global facade

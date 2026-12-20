@@ -2354,6 +2354,16 @@ def deploy(context: GateContext, artifact: Path) -> Path:
     return destination
 
 
+def prepare_work_dir(work_dir: Path) -> None:
+    """Create --work, or accept it if it is an empty directory. Never deletes anything."""
+    if work_dir.exists() and (not work_dir.is_dir() or any(work_dir.iterdir())):
+        raise GateError(
+            f"--work {work_dir} already exists and is not an empty directory; "
+            "name a new one, or delete it first"
+        )
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+
 def run_gate(args: argparse.Namespace) -> int:
     plugin_root = Path(args.plugin).expanduser().resolve()
     if not plugin_root.is_dir():
@@ -2371,9 +2381,7 @@ def run_gate(args: argparse.Namespace) -> int:
 
     if args.work:
         work_dir = Path(args.work).expanduser().resolve()
-        if work_dir.exists():
-            shutil.rmtree(work_dir)
-        work_dir.mkdir(parents=True)
+        prepare_work_dir(work_dir)
         temporary = None
     else:
         temporary = tempfile.mkdtemp(prefix="plugin-out-of-tree.")
@@ -2541,8 +2549,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--work",
-        help="scratch directory, kept after the run (default: a fresh temporary one, "
-        "removed on success)",
+        help="scratch directory, new or empty, kept after the run (default: a fresh temporary "
+        "one, removed on success)",
     )
     parser.add_argument("--parallel", type=int, default=4, help="build jobs (default 4)")
     parser.add_argument(

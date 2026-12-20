@@ -1207,6 +1207,21 @@ def test_a_tool_that_is_not_installed_stops_the_gate_with_its_name():
         Runner(verbose=False).capture("definitely-not-a-real-tool", "--version")
 
 
+def test_a_work_dir_that_holds_files_is_refused_and_left_alone(tmp_path: Path):
+    work_dir = tmp_path / "work"
+    verifier.prepare_work_dir(work_dir)
+    assert work_dir.is_dir()
+    verifier.prepare_work_dir(work_dir)
+
+    kept = work_dir / "kept.txt"
+    kept.write_text("mine", encoding="utf-8")
+    with pytest.raises(GateError, match="not an empty directory"):
+        verifier.prepare_work_dir(work_dir)
+    with pytest.raises(GateError, match="not an empty directory"):
+        verifier.prepare_work_dir(kept)
+    assert kept.read_text(encoding="utf-8") == "mine"
+
+
 def _context(tmp_path: Path, manifest: dict[str, object]) -> GateContext:
     def refuse(*_args: object, **_kwargs: object) -> tuple[int, str]:
         raise AssertionError("no tool may run on the N/A path")

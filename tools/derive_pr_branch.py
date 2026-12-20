@@ -198,12 +198,6 @@ _PLUGINS_PAGE_SECTIONS = (
 # whole, and so does PLUGIN_CATALOG, which is stacked on it, so both specs apply these.
 _PLUGINS_README_REWRITES = (
     (
-        "`plugins/example/` for a working `TIER SDK` plugin and `plugins/qdrive/` for `TIER\n"
-        "INTERNAL`.",
-        "`plugins/example/` for a working `TIER SDK` plugin. `TIER INTERNAL` grants full "
-        "access to QGC internals for a plugin that ships alongside a specific host build.",
-    ),
-    (
         "normal CMake commands after the call — see\n"
         "[`plugins/qdrive/CMakeLists.txt`](qdrive/CMakeLists.txt) for an example with extra Qt modules.",
         "normal CMake commands after the call — see `plugins/example/CMakeLists.txt`.",

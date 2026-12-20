@@ -68,6 +68,7 @@ private slots:
     void _removeRefusesPathOutsidePackages_test();
     void _reinstallFailedExtractKeepsOldPackage_test();
     void _reinstallBlockedMoveKeepsOldPackage_test();
+    void _removeDeletesReplacedCopy_test();
     void _removeBlockedMoveKeepsPackage_test();
     void _removeLinkedPackageKeepsTarget_test();
     void _reinstallOverLinkKeepsTarget_test();

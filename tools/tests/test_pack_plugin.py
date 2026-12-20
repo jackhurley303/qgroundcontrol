@@ -289,6 +289,11 @@ def test_binary_outside_bin_is_not_a_candidate(tmp_path: Path) -> None:
         "bin/macos-universal/libQGCPluginAPI.dylib",
         "bin/macos-universal/QtCore.dylib",
         "assets/qtcore.framework/QtCore",
+        "bin/windows-x86_64/Qt6Core.dll",
+        "bin/windows-x86_64/QGCPluginAPI.dll",
+        "bin/linux-x86_64/libQt6Core.so",
+        "bin/linux-x86_64/libQt6Core.so.6",
+        "bin/linux-x86_64/libQGCPluginAPI.so.2",
     ],
 )
 def test_bundled_runtime_rejected(tmp_path: Path, capsys, relative: str) -> None:
