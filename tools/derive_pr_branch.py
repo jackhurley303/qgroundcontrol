@@ -11,6 +11,7 @@ its own bespoke script.
 Examples:
     ./tools/derive_pr_branch.py plugin-sdk
     ./tools/derive_pr_branch.py plugin-sdk --verify-only
+    ./tools/derive_pr_branch.py plugin-sdk --mainline auto/pr-fix-2026-01-14
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import argparse
 import re
 import sys
 import textwrap
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import _bootstrap as _bootstrap
@@ -1927,6 +1928,8 @@ def verify(spec: PRSpec, repo_root: Path, submission_check: bool = False) -> boo
 
 
 def main() -> int:
+    # changed_specs.py, which picks the specs to derive again, does not compare this function.
+    # Code that changes what a derive produces belongs in derive().
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pr", choices=sorted(SPECS), help="Which PR spec to derive/verify")
     parser.add_argument(
@@ -1939,10 +1942,21 @@ def main() -> int:
         action="store_true",
         help="Treat an upstream-revert report as fatal — run this before opening the PR",
     )
+    parser.add_argument(
+        "--mainline",
+        help="Take content from this branch instead of the spec's mainline_ref, for fixes "
+        "committed on a branch that has not landed yet",
+    )
     args = parser.parse_args()
 
     spec = SPECS[args.pr]
     repo_root = find_repo_root(Path(__file__).parent)
+    if args.mainline:
+        # Checked here, because derive() moves the PR branch before it first reads this ref.
+        ref = f"refs/heads/{args.mainline}"
+        if run_git("show-ref", "--verify", "--quiet", ref, cwd=repo_root).returncode != 0:
+            parser.error(f"--mainline: no local branch '{args.mainline}'")
+        spec = replace(spec, mainline_ref=args.mainline)
 
     if not args.verify_only:
         derive(spec, repo_root)

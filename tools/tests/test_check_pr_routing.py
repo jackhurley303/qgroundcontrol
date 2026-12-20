@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import subprocess
 
+import derive_pr_branch
 import pytest
 from check_pr_routing import (
     _DEFERRED_ROUTING,
@@ -624,3 +625,55 @@ class TestSharedPaths:
             assert not all(rewrites_for(SPECS[name], path) for name in shared[path]), (
                 f"{path} is split by doc_rewrites; remove it from _SHARED_BY_DECISION"
             )
+
+
+class TestDeriveFromAnotherBranch:
+    """`--mainline` derives from a fix branch that has not landed on the mainline yet."""
+
+    @pytest.fixture
+    def repo(self, tmp_path, monkeypatch):
+        def git(*args):
+            done = subprocess.run(
+                ["git", "-C", str(tmp_path), *args], check=True, capture_output=True, text=True
+            )
+            return done.stdout.strip()
+
+        git("init", "-q", "-b", "base")
+        git("config", "user.email", "test@example.com")
+        git("config", "user.name", "Test")
+        for branch, text in (("base", "base"), ("main-line", "old"), ("auto/fix", "fixed")):
+            if branch != "base":
+                git("checkout", "-q", "-b", branch)
+            (tmp_path / "a.txt").write_text(text, encoding="utf-8")
+            git("add", "a.txt")
+            git("commit", "-q", "-m", text)
+        spec = PRSpec(
+            branch="pr-demo",
+            source_ref="base",
+            mainline_ref="main-line",
+            upstream_ref="base",
+            include_paths=("a.txt",),
+            commit_subject="fix(Demo): change a",
+            commit_body=("It changes a.",),
+        )
+        monkeypatch.setattr(derive_pr_branch, "SPECS", {"demo": spec})
+        monkeypatch.setattr(derive_pr_branch, "find_repo_root", lambda _start: tmp_path)
+        return git
+
+    def _main(self, monkeypatch, *args):
+        monkeypatch.setattr("sys.argv", ["derive_pr_branch.py", "demo", *args])
+        return derive_pr_branch.main()
+
+    def test_content_comes_from_the_named_branch(self, repo, monkeypatch):
+        assert self._main(monkeypatch, "--mainline", "auto/fix") == 0
+        assert repo("show", "pr-demo:a.txt") == "fixed"
+        assert repo("branch", "--show-current") == "auto/fix"
+
+    def test_default_is_the_spec_mainline(self, repo, monkeypatch):
+        assert self._main(monkeypatch) == 0
+        assert repo("show", "pr-demo:a.txt") == "old"
+
+    def test_unknown_branch_moves_nothing(self, repo, monkeypatch):
+        with pytest.raises(SystemExit):
+            self._main(monkeypatch, "--mainline", "auto/typo")
+        assert repo("branch", "--list", "pr-demo") == ""
