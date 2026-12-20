@@ -129,7 +129,8 @@ Key surface:
   same path).
 - `installPlugin(zipPath)`/`removePlugin(id)` (U3.2) — thin wrappers around
   `PluginInstaller` that also keep `_records` in sync: install re-inspects the freshly
-  extracted package and adds/replaces its record; remove deactivates first, then deletes.
+  extracted package and adds/replaces its record, and deletes a package with the same id in
+  another folder of the user plugins directory; remove deactivates first, then deletes.
   Both return an empty string on success, a human-readable error otherwise. Picking the
   file in the install dialog counts as the D10 consent (same intent reasoning as D14), so
   install routes the fresh record through `approvePlugin()`.
@@ -152,7 +153,8 @@ A static utility backing the Plugins settings page's "Install plugin…"/"Remove
   be (01 §1.4) — a per-entry path check rejects zip-slip attempts (`../` escapes) before
   any file is written.
   The package is extracted beside the installed copy and renamed into place, so a failed
-  reinstall leaves the installed copy whole.
+  reinstall leaves the installed copy whole. A package that cannot load is refused when it
+  would replace an installed one.
 - `removePackage(packageDir)` deletes a package directory entirely, but only one directly
   inside `<user-plugins-dir>`. It takes the record's own directory, never a path built from
   a manifest id, which a hand-dropped package can set to `..`. It renames the package into

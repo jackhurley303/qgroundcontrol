@@ -495,7 +495,7 @@ QString PluginInstaller::pendingUpdateDir(const QString& pluginId)
     return QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kPendingDirName), pluginId));
 }
 
-PluginInstallResult PluginInstaller::installFromFile(const QString& zipPath)
+PluginInstallResult PluginInstaller::installFromFile(const QString& zipPath, const QStringList& installedIds)
 {
     PluginInstallResult result;
 
@@ -515,9 +515,31 @@ PluginInstallResult PluginInstaller::installFromFile(const QString& zipPath)
     // Extract beside the installed copy and swap only a complete package in, so a failed
     // reinstall leaves the old copy as it was.
     const QString destDir = QDir(pluginsDir).filePath(manifest.id);
+    const bool destExists = QFileInfo::exists(destDir);
+    if (destExists) {
+        // A hand-dropped package can sit in a folder named after another plugin's id
+        const QString occupantId = QGCPluginLoader::inspectPackage(destDir).manifest.id;
+        if (!occupantId.isEmpty() && (occupantId != manifest.id)) {
+            result.errorString = QStringLiteral("the folder '%1' holds another plugin, '%2'").arg(destDir, occupantId);
+            qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << result.errorString;
+            return result;
+        }
+    }
+
     const QString incomingDir = QDir(pluginsDir).filePath(QStringLiteral("%1/%2").arg(QString::fromLatin1(kIncomingDirName), manifest.id));
     if (!extractPackage(zipPath, entryNames, incomingDir, &result.errorString)) {
         return result;
+    }
+
+    // As in stageUpdate(): only a package that would load may replace an installed one
+    if (destExists || installedIds.contains(manifest.id)) {
+        const PluginLoadInfo incoming = QGCPluginLoader::inspectPackage(incomingDir);
+        if (incoming.state != PluginState::Discovered) {
+            removeDirectory(incomingDir);
+            result.errorString = QStringLiteral("the new package cannot load, so the installed one was kept: %1").arg(incoming.errorString);
+            qCWarning(PluginInstallerLog) << "Rejecting" << zipPath << "-" << result.errorString;
+            return result;
+        }
     }
 
     if (!movePackageIntoPlace(incomingDir, destDir, previousPackageDir(pluginsDir, manifest.id), QStringLiteral("the new package"), &result.errorString)) {

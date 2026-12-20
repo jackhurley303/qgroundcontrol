@@ -46,6 +46,8 @@ private slots:
     void _stagedUpdateActivatesWithoutPrompt_test();
     void _installReplacesRenamedFolder_test();
     void _installListsOldCopyItCannotDelete_test();
+    void _installThatCannotLoadKeepsRenamedFolder_test();
+    void _installThatCannotLoadKeepsBundledPlugin_test();
     void _stageForOtherIdRefused_test();
     void _editedStagedUpdatePrompts_test();
     void _failedUpdateKeepsOldActive_test();
@@ -67,7 +69,8 @@ private:
     // or "sdk" with a placeholder bin/ binary); returns the package dir path.
     QString _writePackage(const QString& parentDir, const QString& id, const QString& tier, const QString& description = QStringLiteral("Manager fixture"));
     // Writes a tier-qml .qgcplugin zip for id at version; returns the absolute zip path.
-    QString _writePackageZip(const QString& id, const QString& version);
+    // The manifest declares qmlApiVersion unless it is 0.
+    QString _writePackageZip(const QString& id, const QString& version, int qmlApiVersion = 0);
     // Writes a tier-qml package into the folder <parentDir>/<dirName>/ whose manifest
     // declares id, as a hand-dropped package can; returns the package dir path.
     QString _writePackageAs(const QString& parentDir, const QString& dirName, const QString& id);

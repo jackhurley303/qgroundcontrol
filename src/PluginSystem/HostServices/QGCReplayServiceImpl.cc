@@ -28,7 +28,7 @@ bool QGCReplayServiceImpl::startReplay(const QString& tlogPath)
 
     // Mirror the replay worker's own rule synchronously: it refuses to
     // connect while any vehicle is active (including one created by another
-    // replay), and the rejected link would be left as dead weight
+    // replay)
     if (MultiVehicleManager::instance()->activeVehicle()) {
         return false;
     }

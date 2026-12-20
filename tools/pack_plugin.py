@@ -121,6 +121,11 @@ def load_manifest(package_dir: Path) -> dict[str, object]:
         if not isinstance(value, str) or not value:
             _fail(f"{MANIFEST_FILENAME}: missing or non-string required field '{field}'")
 
+    # Mirrors isSafePackageId() in PluginInstaller.cc: the id names the installed folder.
+    plugin_id = str(raw["id"])
+    if plugin_id.startswith(".") or "/" in plugin_id or "\\" in plugin_id:
+        _fail(f"{MANIFEST_FILENAME}: id '{plugin_id}' cannot name a package directory")
+
     version = raw["version"]
     if not _VERSION_RE.match(version):
         _fail(f"{MANIFEST_FILENAME}: invalid 'version' value '{version}'")

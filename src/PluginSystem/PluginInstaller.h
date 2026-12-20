@@ -51,9 +51,11 @@ public:
     /// a malformed or missing manifest is rejected without writing to disk. Extracts beside
     /// <user-plugins-dir>/<manifest.id>/, then renames the result into place, replacing any
     /// existing install of the same id. A failed install leaves an existing install whole.
+    /// A package that cannot load is refused when it would replace an installed one.
     /// @param zipPath Absolute path to the .qgcplugin file
+    /// @param installedIds Ids of every known plugin, bundled ones and renamed folders included
     /// @return Result with the installed plugin's id on success
-    static PluginInstallResult installFromFile(const QString& zipPath);
+    static PluginInstallResult installFromFile(const QString& zipPath, const QStringList& installedIds = {});
 
     /// @brief Remove an installed package directory
     /// Deletes packageDir entirely, and only if it is a package directly inside the user

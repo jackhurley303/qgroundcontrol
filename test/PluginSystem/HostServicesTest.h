@@ -14,6 +14,7 @@ private slots:
     void _telemetryLoggingRelaysSignals_test();
     void _replayInactiveNoOps_test();
     void _replayRejectsEmptyPath_test();
+    void _replayRestartsAfterUnreadableLog_test();
     void _replayRegistriesSmoke_test();
     void _appServiceDelegates_test();
     void _appServiceRelaysSavePathsChanged_test();

@@ -676,7 +676,12 @@ QString QGCPluginManager::installPlugin(const QString& zipPath)
 {
     qCDebug(QGCPluginManagerLog) << "Installing plugin from:" << zipPath;
 
-    const PluginInstallResult installResult = PluginInstaller::installFromFile(zipPath);
+    QStringList installedIds;
+    for (const PluginLoadInfo& record : _recordStore.records()) {
+        installedIds.append(record.manifest.id);
+    }
+
+    const PluginInstallResult installResult = PluginInstaller::installFromFile(zipPath, installedIds);
     if (!installResult.success) {
         qCWarning(QGCPluginManagerLog) << "Install failed:" << installResult.errorString;
         return installResult.errorString;

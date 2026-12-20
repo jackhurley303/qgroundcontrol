@@ -63,6 +63,8 @@ private slots:
     void _installZipSlipEntryRejected_test();
     void _installAbsolutePathEntryRejected_test();
     void _idCollisionReplaces_test();
+    void _installThatCannotLoadKeepsOldPackage_test();
+    void _installKeepsOtherPluginInFolder_test();
     void _removeCleansDirectory_test();
     void _removeUnknownIdFails_test();
     void _removeRefusesPathOutsidePackages_test();

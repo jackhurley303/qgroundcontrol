@@ -148,6 +148,14 @@ def test_each_required_field_is_required(tmp_path: Path, field: str) -> None:
         load_manifest(package_dir)
 
 
+@pytest.mark.parametrize("plugin_id", [".foo", "..", "org/test", "org\\test"])
+def test_id_that_cannot_name_a_folder_rejected(tmp_path: Path, plugin_id: str) -> None:
+    package_dir = tmp_path / "pkg"
+    write_manifest(package_dir, id=plugin_id)
+    with pytest.raises(PackError, match="cannot name a package directory"):
+        load_manifest(package_dir)
+
+
 def test_malformed_json_reports_the_parse_error(tmp_path: Path) -> None:
     package_dir = tmp_path / "pkg"
     package_dir.mkdir()

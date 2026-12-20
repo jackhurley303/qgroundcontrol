@@ -1,6 +1,7 @@
 #include "HostServicesTest.h"
 
 #include <QtCore/QRegularExpression>
+#include <QtCore/QTemporaryDir>
 #include <QtTest/QSignalSpy>
 
 #include "AppSettings.h"
@@ -144,6 +145,30 @@ void HostServicesTest::_replayRejectsEmptyPath_test()
 
     QVERIFY(!service.startReplay(QString()));
     QVERIFY(!service.replayActive());
+}
+
+void HostServicesTest::_replayRestartsAfterUnreadableLog_test()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString missingLog = tempDir.filePath(QStringLiteral("missing.tlog"));
+
+    QGCReplayServiceImpl service;
+    QSignalSpy errorSpy(&service, &QGCReplayService::replayError);
+    QSignalSpy endedSpy(&service, &QGCReplayService::replayEnded);
+
+    // The second pass proves that the failed session does not block the next one
+    for (int pass = 1; pass <= 2; pass++) {
+        expectLogMessage("Comms.LogReplayLink", QtWarningMsg, QRegularExpression("Unable to open log file"));
+        expectAppMessage(QRegularExpression("Unable to open log file"));
+        bool started = false;
+        QTRY_VERIFY_WITH_TIMEOUT(started || (started = service.startReplay(missingLog)), TestTimeout::mediumMs());
+        QTRY_COMPARE_WITH_TIMEOUT(endedSpy.count(), pass, TestTimeout::mediumMs());
+        verifyExpectedLogMessage();
+        verifyExpectedLogMessage();
+        QCOMPARE(errorSpy.count(), pass);
+        QVERIFY(!service.replayActive());
+    }
 }
 
 void HostServicesTest::_replayRegistriesSmoke_test()

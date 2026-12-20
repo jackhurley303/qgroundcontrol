@@ -79,7 +79,8 @@ public:
     /// settings page). Each item is a QVariantMap with keys: id, name, version, vendor,
     /// description, state (raw PluginState name, for UI color-coding), statusText
     /// (human-readable status line), updateError (why a staged update was not applied),
-    /// updateStaged (an update waits to be applied at the next start).
+    /// updateStaged (an update waits to be applied at the next start), canStageUpdate (false
+    /// for a package whose folder is not named after its id: an update installs at once).
     /// @return A list of known plugin info as QVariantList
     QVariantList knownPlugins() const;
 
@@ -117,7 +118,8 @@ public:
     /// (PluginInstaller::installFromFile, U3.2). Replaces any existing record with
     /// the same id (deactivating it first), and deletes its package if that sits in another
     /// folder of the user plugins directory. The file-dialog pick counts as the D10
-    /// consent, so the fresh record is approved and activated if enabled.
+    /// consent, so the fresh record is approved and activated if enabled. A package that
+    /// cannot load never replaces an installed one.
     /// @param zipPath Absolute path to the .qgcplugin file
     /// @return Empty string on success, otherwise a human-readable error
     Q_INVOKABLE QString installPlugin(const QString& zipPath);

@@ -1010,7 +1010,7 @@ void QGCPluginManagerTest::_bundleDirPluginTrusted_test()
     QVERIFY(pluginSettings()->approvedPluginDigest(id).isEmpty());
 }
 
-QString QGCPluginManagerTest::_writePackageZip(const QString& id, const QString& version)
+QString QGCPluginManagerTest::_writePackageZip(const QString& id, const QString& version, int qmlApiVersion)
 {
     QJsonObject json;
     json[QStringLiteral("id")] = id;
@@ -1024,6 +1024,9 @@ QString QGCPluginManagerTest::_writePackageZip(const QString& id, const QString&
     hostVersion[QStringLiteral("max")] = QString();
     json[QStringLiteral("hostVersion")] = hostVersion;
     json[QStringLiteral("contributes")] = QJsonObject();
+    if (qmlApiVersion != 0) {
+        json[QStringLiteral("qmlApiVersion")] = qmlApiVersion;
+    }
 
     const QByteArray archive = storedZipArchive({{QStringLiteral("qgcplugin.json"), QJsonDocument(json).toJson()}});
     const QString zipPath = tempPath(QStringLiteral("%1-%2.qgcplugin").arg(id, version));
@@ -1124,6 +1127,51 @@ void QGCPluginManagerTest::_installListsOldCopyItCannotDelete_test()
     QCOMPARE(manager._recordStore.records().size(), 2);
     QCOMPARE(manager._recordStore.records().last().state, PluginState::Failed);
     QCOMPARE(manager._recordStore.records().last().packageDir, stuckDir);
+}
+
+void QGCPluginManagerTest::_installThatCannotLoadKeepsRenamedFolder_test()
+{
+    const QString id = QStringLiteral("org.test.renamedkept");
+    const QString userDir = PluginInstaller::userPluginsDir();
+    const QString oldDir = _writePackageAs(userDir, QStringLiteral("a-kept"), id);
+    const QString v2Zip = _writePackageZip(id, QStringLiteral("2.0.0"), QGCPluginQmlApiLevel + 1);
+    QVERIFY(!oldDir.isEmpty() && !v2Zip.isEmpty());
+
+    QGCPluginManager manager;
+    manager._loadPluginsFrom({userDir});
+    QVERIFY(manager._recordStore.find(id));
+    const PluginState stateBefore = manager._recordStore.find(id)->state;
+
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("the new package cannot load"));
+    expectLogMessage("PluginSystem.QGCPluginManager", QtWarningMsg, QRegularExpression("Install failed"));
+    QVERIFY(!manager.installPlugin(v2Zip).isEmpty());
+    verifyExpectedLogMessage();
+    verifyExpectedLogMessage();
+    QVERIFY(QFileInfo::exists(oldDir));
+    QCOMPARE(manager._recordStore.find(id)->packageDir, oldDir);
+    QCOMPARE(manager._recordStore.find(id)->state, stateBefore);
+}
+
+void QGCPluginManagerTest::_installThatCannotLoadKeepsBundledPlugin_test()
+{
+    const QString id = QStringLiteral("org.test.bundledkept");
+    const QString bundleDir = tempPath(QStringLiteral("bundle-kept"));
+    const QString packageDir = _writePackage(bundleDir, id, QStringLiteral("qml"));
+    const QString v2Zip = _writePackageZip(id, QStringLiteral("2.0.0"), QGCPluginQmlApiLevel + 1);
+    QVERIFY(!packageDir.isEmpty() && !v2Zip.isEmpty());
+
+    QGCPluginManager manager;
+    manager._loadPluginsFrom({bundleDir});
+    QVERIFY(manager._recordStore.find(id));
+    QCOMPARE(manager._recordStore.find(id)->state, PluginState::Active);
+
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("the new package cannot load"));
+    expectLogMessage("PluginSystem.QGCPluginManager", QtWarningMsg, QRegularExpression("Install failed"));
+    QVERIFY(!manager.installPlugin(v2Zip).isEmpty());
+    verifyExpectedLogMessage();
+    verifyExpectedLogMessage();
+    QCOMPARE(manager._recordStore.find(id)->packageDir, packageDir);
+    QCOMPARE(manager._recordStore.find(id)->state, PluginState::Active);
 }
 
 void QGCPluginManagerTest::_stageForOtherIdRefused_test()

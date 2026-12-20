@@ -521,6 +521,47 @@ void PluginInstallerTest::_idCollisionReplaces_test()
     QCOMPARE(onDisk[QStringLiteral("version")].toString(), QStringLiteral("2.0.0"));
 }
 
+void PluginInstallerTest::_installThatCannotLoadKeepsOldPackage_test()
+{
+    const QString id = QStringLiteral("org.test.installincompatible");
+    const QString v1Zip = _writePackageZip(QStringLiteral("install-v1.qgcplugin"), _validManifestJson(id), QStringLiteral("v1-only.txt"));
+    QJsonObject future = _validManifestJson(id, QStringLiteral("2.0.0"));
+    future[QStringLiteral("qmlApiVersion")] = QGCPluginQmlApiLevel + 1;
+    const QString v2Zip = _writePackageZip(QStringLiteral("install-v2.qgcplugin"), future, QStringLiteral("v2-only.txt"));
+    QVERIFY(!v1Zip.isEmpty() && !v2Zip.isEmpty());
+    const QDir pluginsDir(PluginInstaller::userPluginsDir());
+
+    // Installed in a folder not named after its id, which only the caller knows
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("the new package cannot load"));
+    QVERIFY(!PluginInstaller::installFromFile(v2Zip, {id}).success);
+    verifyExpectedLogMessage();
+    QVERIFY(!QFileInfo::exists(pluginsDir.filePath(id)));
+
+    QVERIFY(PluginInstaller::installFromFile(v1Zip).success);
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("the new package cannot load"));
+    QVERIFY(!PluginInstaller::installFromFile(v2Zip).success);
+    verifyExpectedLogMessage();
+    QCOMPARE(_manifestVersionAt(pluginsDir.filePath(id)), QStringLiteral("1.0.0"));
+    QVERIFY(QFileInfo::exists(pluginsDir.filePath(id + QStringLiteral("/v1-only.txt"))));
+}
+
+void PluginInstallerTest::_installKeepsOtherPluginInFolder_test()
+{
+    const QString id = QStringLiteral("org.test.takenfolder");
+    const QString otherId = QStringLiteral("org.test.occupant");
+    const QDir pluginsDir(PluginInstaller::userPluginsDir());
+    const QString otherZip = _writePackageZip(QStringLiteral("occupant.qgcplugin"), _validManifestJson(otherId), QStringLiteral("occupant.txt"));
+    const QString zip = _writePackageZip(QStringLiteral("taken.qgcplugin"), _validManifestJson(id), QStringLiteral("taken.txt"));
+    QVERIFY(!otherZip.isEmpty() && !zip.isEmpty());
+    QVERIFY(PluginInstaller::installFromFile(otherZip).success);
+    QVERIFY(QDir().rename(pluginsDir.filePath(otherId), pluginsDir.filePath(id)));
+
+    expectLogMessage("PluginSystem.PluginInstaller", QtWarningMsg, QRegularExpression("holds another plugin"));
+    QVERIFY(!PluginInstaller::installFromFile(zip).success);
+    verifyExpectedLogMessage();
+    QVERIFY(QFileInfo::exists(pluginsDir.filePath(id + QStringLiteral("/occupant.txt"))));
+}
+
 void PluginInstallerTest::_removeCleansDirectory_test()
 {
     QMap<QString, QByteArray> entries;
