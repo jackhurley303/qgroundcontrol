@@ -369,11 +369,11 @@ std::optional<int> Platform::initialize(int argc, char* argv[], const QGCCommand
 #endif
 
 #if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
-    // Qt's FFmpeg media backend passes VideoToolbox-decoded frames through a CoreVideo→Metal texture path that crashes
-    // with a use-after-free. Software decoding avoids that path at a modest CPU cost. Set the variable before launch to
-    // override this.
+    // Qt Multimedia's FFmpeg backend turns VideoToolbox-decoded frames into Metal textures, which crashed with a
+    // use-after-free on Qt 6.10.3 and 6.11.1. "," is Qt's value for no hardware decoder. Set the variable before launch
+    // to override this. Remove it when the minimum Qt is known to be free of the crash (GStreamer/README.md).
     if (!qEnvironmentVariableIsSet("QT_FFMPEG_DECODING_HW_DEVICE_TYPES")) {
-        (void) qputenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "");
+        (void) qputenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", ",");
     }
 #endif
 

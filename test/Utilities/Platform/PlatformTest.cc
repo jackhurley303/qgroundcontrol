@@ -77,6 +77,33 @@ void PlatformTest::_testInitializeSetsUnitTestEnvironment()
 #endif
     QCOMPARE(qgetenv("QT_QPA_PLATFORM"), QByteArray("offscreen"));
 }
+
+void PlatformTest::_testInitializeTurnsOffVideoToolboxDecoding()
+{
+    TestFixtures::EnvVarFixture restoreDecoders("QT_FFMPEG_DECODING_HW_DEVICE_TYPES");
+    TestFixtures::EnvVarFixture restoreConsole("QT_ASSUME_STDERR_HAS_CONSOLE");
+    TestFixtures::EnvVarFixture restoreLogging("QT_FORCE_STDERR_LOGGING");
+    TestFixtures::EnvVarFixture restoreQpa("QT_QPA_PLATFORM");
+
+    QGCCommandLineParser::CommandLineParseResult args;
+    args.runningUnitTests = true;
+    args.allowMultiple = true;
+    char appName[] = "qgc-unit-test";
+    char* argv[] = {appName};
+
+    (void) qunsetenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES");
+    QVERIFY(!Platform::initialize(1, argv, args).has_value());
+#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)
+    QCOMPARE(qgetenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES"), QByteArray(","));
+#else
+    QVERIFY(!qEnvironmentVariableIsSet("QT_FFMPEG_DECODING_HW_DEVICE_TYPES"));
+#endif
+
+    // A value set before launch wins
+    (void) qputenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "videotoolbox");
+    QVERIFY(!Platform::initialize(1, argv, args).has_value());
+    QCOMPARE(qgetenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES"), QByteArray("videotoolbox"));
+}
 #endif
 
 #if defined(QGC_UNITTEST_BUILD) && defined(Q_OS_WIN)

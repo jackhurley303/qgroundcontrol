@@ -913,21 +913,81 @@ GSTREAMER_RPATH = PRSpec(
 # is the point: a hand-maintained PR branch drifts silently (all three sat 103 commits behind
 # upstream with no spec to measure them against).
 
+# PlatformTest.cc holds lines of two sibling specs, MEDIA_BACKEND and TEST_WINDOWS_EXPECTATIONS. Each
+# one strips the other's.
+_PLATFORM_TEST = "test/Utilities/Platform/PlatformTest.cc"
+_PLATFORM_TEST_DECODER_CASE = (
+    "\n"
+    "void PlatformTest::_testInitializeTurnsOffVideoToolboxDecoding()\n"
+    "{\n"
+    '    TestFixtures::EnvVarFixture restoreDecoders("QT_FFMPEG_DECODING_HW_DEVICE_TYPES");\n'
+    '    TestFixtures::EnvVarFixture restoreConsole("QT_ASSUME_STDERR_HAS_CONSOLE");\n'
+    '    TestFixtures::EnvVarFixture restoreLogging("QT_FORCE_STDERR_LOGGING");\n'
+    '    TestFixtures::EnvVarFixture restoreQpa("QT_QPA_PLATFORM");\n'
+    "\n"
+    "    QGCCommandLineParser::CommandLineParseResult args;\n"
+    "    args.runningUnitTests = true;\n"
+    "    args.allowMultiple = true;\n"
+    '    char appName[] = "qgc-unit-test";\n'
+    "    char* argv[] = {appName};\n"
+    "\n"
+    '    (void) qunsetenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES");\n'
+    "    QVERIFY(!Platform::initialize(1, argv, args).has_value());\n"
+    "#if defined(Q_OS_MACOS) || defined(Q_OS_IOS)\n"
+    '    QCOMPARE(qgetenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES"), QByteArray(","));\n'
+    "#else\n"
+    '    QVERIFY(!qEnvironmentVariableIsSet("QT_FFMPEG_DECODING_HW_DEVICE_TYPES"));\n'
+    "#endif\n"
+    "\n"
+    "    // A value set before launch wins\n"
+    '    (void) qputenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES", "videotoolbox");\n'
+    "    QVERIFY(!Platform::initialize(1, argv, args).has_value());\n"
+    '    QCOMPARE(qgetenv("QT_FFMPEG_DECODING_HW_DEVICE_TYPES"), QByteArray("videotoolbox"));\n'
+    "}\n"
+)
+_PLATFORM_TEST_STDERR_CHECKS = (
+    "#if defined(Q_OS_UNIX) && !defined(Q_OS_ANDROID)\n"
+    "    // Platform::initialize sets both only on Unix other than Android.\n"
+    '    QCOMPARE(qgetenv("QT_ASSUME_STDERR_HAS_CONSOLE"), QByteArray("1"));\n'
+    '    QCOMPARE(qgetenv("QT_FORCE_STDERR_LOGGING"), QByteArray("1"));\n'
+    "#else\n"
+    '    QVERIFY(!qEnvironmentVariableIsSet("QT_ASSUME_STDERR_HAS_CONSOLE"));\n'
+    '    QVERIFY(!qEnvironmentVariableIsSet("QT_FORCE_STDERR_LOGGING"));\n'
+    "#endif\n"
+)
+_PLATFORM_TEST_STDERR_CHECKS_UPSTREAM = (
+    '    QCOMPARE(qgetenv("QT_ASSUME_STDERR_HAS_CONSOLE"), QByteArray("1"));\n'
+    '    QCOMPARE(qgetenv("QT_FORCE_STDERR_LOGGING"), QByteArray("1"));\n'
+)
+
 MEDIA_BACKEND = PRSpec(
     branch="upstream-pr-media-backend",
     source_ref="upstream/master",
     mainline_ref="plugin-infrastructure-with-qdrive",
-    commit_subject="fix(Platform): decode video in software on macOS and iOS",
+    commit_subject="fix(Platform): decode Qt Multimedia video in software on Apple",
     commit_body=(
-        "Qt's FFmpeg media backend passes frames that VideoToolbox decodes through a CoreVideo "
-        "to Metal texture path, which crashes with a use-after-free. On macOS and iOS "
-        "QGroundControl now sets QT_FFMPEG_DECODING_HW_DEVICE_TYPES to an empty value before Qt "
-        "Multimedia starts, so the backend decodes in software at some CPU cost.",
+        "Qt Multimedia's FFmpeg backend turns frames that VideoToolbox decodes into Metal "
+        "textures, which crashed with a use-after-free on Qt 6.10.3 and 6.11.1. A stress run on "
+        "Qt 6.12.0 did not reproduce it. On macOS and iOS QGroundControl now sets "
+        'QT_FFMPEG_DECODING_HW_DEVICE_TYPES to ",", Qt\'s value for none, before Qt Multimedia '
+        "starts, so the backend decodes in software at some CPU cost. GStreamer streams are not "
+        "affected.",
         "A value already set in the environment is kept, so hardware decoding can still be "
         "turned on. The media backend itself is not set: FFmpeg is Qt's default on every "
         "platform QGroundControl ships for.",
     ),
-    include_paths=("src/Utilities/Platform/Platform.cc",),
+    include_paths=(
+        "src/Utilities/Platform/Platform.cc",
+        "src/VideoManager/GStreamer/README.md",
+        "test/Utilities/Platform/PlatformTest.h",
+        _PLATFORM_TEST,
+    ),
+    doc_rewrites=(
+        (
+            _PLATFORM_TEST,
+            ((_PLATFORM_TEST_STDERR_CHECKS, _PLATFORM_TEST_STDERR_CHECKS_UPSTREAM),),
+        ),
+    ),
 )
 
 INITIAL_CONNECT_SKIP = PRSpec(
@@ -1140,9 +1200,10 @@ TEST_WINDOWS_EXPECTATIONS = PRSpec(
         "test/AnalyzeView/GeoTag/GeoTagControllerTest.cc",
         "test/Comms/Bluetooth/BluetoothWorkerTest.cc",
         "test/Utilities/Parsing/Json/CMakeLists.txt",
-        "test/Utilities/Platform/PlatformTest.cc",
+        _PLATFORM_TEST,
         "test/VideoManager/UVC/UVCCameraControllerTest.cc",
     ),
+    doc_rewrites=((_PLATFORM_TEST, ((_PLATFORM_TEST_DECODER_CASE, ""),)),),
 )
 
 # Routing rule 1, a sibling like the ones above. `QGCFlickableScrollIndicator` divides by the content size, so

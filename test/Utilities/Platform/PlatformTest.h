@@ -22,6 +22,7 @@ private slots:
 #if defined(QGC_UNITTEST_BUILD)
     // Unit-test initialization environment setup
     void _testInitializeSetsUnitTestEnvironment();
+    void _testInitializeTurnsOffVideoToolboxDecoding();
 #endif
 
     // GraphicsSetup configures the first QQuickWindow when its native surface is created
