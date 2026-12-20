@@ -120,7 +120,8 @@ signals:
     /// span up to the seek point. Both are empty if the vehicle never armed before it.
     /// The path starts a new segment at each mission upload, which clears the live path;
     /// the map shows the last segment and the flight distance counts them all.
-    void seekReplayComplete(FlightPathSegments flightPath, double flightTimeSecs);
+    /// flightInProgress is true if that span has not ended at the seek point.
+    void seekReplayComplete(FlightPathSegments flightPath, double flightTimeSecs, bool flightInProgress);
     void playbackSpeedChanged(qreal speed);
     /// Emitted when the tlog contains a complete GCS→vehicle mission upload sequence
     /// (MISSION_COUNT + all MISSION_ITEM_INT from a non-autopilot compid). missionType is MAV_MISSION_TYPE.
@@ -273,7 +274,7 @@ signals:
     void playbackPercentCompleteChanged(qreal percentComplete);
     void currentLogTimeSecs(uint32_t secs);
     void seekStarted();
-    void seekReplayComplete(FlightPathSegments flightPath, double flightTimeSecs);
+    void seekReplayComplete(FlightPathSegments flightPath, double flightTimeSecs, bool flightInProgress);
     void playbackSpeedChanged(qreal speed);
     void replayMissionUploaded(int missionType, QList<mavlink_mission_item_int_t> items);
     void replaySeekMissionResolved(QMap<int, QList<mavlink_mission_item_int_t>> resolvedByType);

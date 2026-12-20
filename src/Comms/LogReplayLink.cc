@@ -522,7 +522,7 @@ void LogReplayWorker::movePlayhead(qreal percentComplete)
 
     // Last, because the vehicle clears its flight path when it arms and when its mission
     // items are replaced, and the messages and mission state above can do both.
-    emit seekReplayComplete(flightPath, static_cast<double>(flightUSecs) / 1e6);
+    emit seekReplayComplete(flightPath, static_cast<double>(flightUSecs) / 1e6, armed);
 
     mavlink_reset_channel_status(_mavlinkChannel);
     if (!_logFile.seek(targetFilePos)) {

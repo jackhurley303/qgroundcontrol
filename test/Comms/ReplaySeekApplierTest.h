@@ -28,6 +28,7 @@ private slots:
     void _seekKeepsRebuiltFlightPath_test();
     void _highLatencyReplayRunsNoFlightTime_test();
     void _flightTimeGrowsAfterSeekPastHighLatency_test();
+    void _flightTimeGrowsAfterSeekFromHighLatencyStart_test();
     void _missionLoadRefusedIsRetried_test();
     void _replayItemsConvertAsDownload_test();
 

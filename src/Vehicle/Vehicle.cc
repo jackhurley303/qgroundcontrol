@@ -1671,8 +1671,17 @@ void Vehicle::_updateFlightTime()
     _flightTimeFact.setRawValue(_flightTimeOffset + (double) _flightTimer.elapsed() / 1000.0 * _replayPlaybackSpeed);
 }
 
-void Vehicle::_onSeekReplayComplete(const QList<QList<QGeoCoordinate>>& flightPath, double flightTimeSecs)
+void Vehicle::_onSeekReplayComplete(const QList<QList<QGeoCoordinate>>& flightPath, double flightTimeSecs, bool flightInProgress)
 {
+    // A HIGH_LATENCY message may have armed the vehicle already. The armed heartbeat which the seek
+    // sends is then no change, so it starts neither the flight path nor the flight timer.
+    _flightTimerCounting = flightInProgress && _armed;
+    if (_flightTimerCounting) {
+        _trajectoryPoints->start();
+    } else {
+        _trajectoryPoints->stop();
+    }
+
     // Each load replaces the last, so the map shows the final segment
     double distance = 0.0;
     for (const QList<QGeoCoordinate>& segment : flightPath) {

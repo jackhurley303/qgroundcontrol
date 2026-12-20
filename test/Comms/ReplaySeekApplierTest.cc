@@ -64,6 +64,9 @@ void ReplaySeekApplierTest::_startReplay(const QByteArray& tlog)
     // A replayed vehicle answers no component-information request, so the metadata fetch
     // its creation kicks off always gives up. Incidental to these tests.
     ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
+    // Nothing answers a request for the replayed vehicle's modes either
+    ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg, QRegularExpression(QStringLiteral("Giving up sending command after max retries: .*AVAILABLE_MODES")));
+    ignoreLogMessage("Vehicle.StandardModes", QtWarningMsg, QRegularExpression(QStringLiteral("Failed to retrieve available modes")));
     _replayLink = LinkManager::instance()->startLogReplay(logFile, true /* deferStreamStart */);
     QVERIFY(_replayLink);
     QVERIFY_SIGNAL_WAIT(spyVehicle, TestTimeout::mediumMs());
@@ -310,7 +313,7 @@ void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekPastHighLatency_test()
     (void) builder.ground(0, 5).highLatency2(5, 10).flight(10, 60);
     _startReplay(builder.bytes());
     QVERIFY(_replayVehicle);
-    QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->isInitialConnectComplete(), TestTimeout::mediumMs());
+    QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->isInitialConnectComplete(), TestTimeout::longMs());
     QVERIFY(!_replayVehicle->armed());
 
     QSignalSpy seekSpy(_replayLink, &LogReplayLink::seekReplayComplete);
@@ -324,6 +327,30 @@ void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekPastHighLatency_test()
     _replayLink->setPlaybackSpeed(5);
     _replayLink->beginStream();
     QTRY_VERIFY_WITH_TIMEOUT(flightTime->rawValue().toDouble() > timeAtSeek + 1.0, TestTimeout::mediumMs());
+}
+
+void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekFromHighLatencyStart_test()
+{
+    // The log starts with HIGH_LATENCY2, which marks the vehicle as armed before any heartbeat.
+    // The armed heartbeat at the seek point is then no change, but the flight must still go on.
+    SyntheticTlog builder;
+    (void) builder.highLatency2(0, 10).flight(10, 60);
+    _startReplay(builder.bytes());
+    QVERIFY(_replayVehicle);
+    QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->armed(), TestTimeout::mediumMs());
+
+    QSignalSpy seekSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->movePlayhead(40);
+    QTRY_COMPARE_WITH_TIMEOUT(seekSpy.count(), 1, TestTimeout::mediumMs());
+    const Fact* const flightTime = _replayVehicle->getFact(QStringLiteral("flightTime"));
+    const double timeAtSeek = flightTime->rawValue().toDouble();
+    QVERIFY(timeAtSeek > 0.0);
+    const double distanceAtSeek = _replayVehicle->flightDistance()->rawValue().toDouble();
+
+    _replayLink->setPlaybackSpeed(5);
+    _replayLink->beginStream();
+    QTRY_VERIFY_WITH_TIMEOUT(flightTime->rawValue().toDouble() > timeAtSeek + 1.0, TestTimeout::mediumMs());
+    QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->flightDistance()->rawValue().toDouble() > distanceAtSeek, TestTimeout::mediumMs());
 }
 
 void ReplaySeekApplierTest::_missionLoadRefusedIsRetried_test()

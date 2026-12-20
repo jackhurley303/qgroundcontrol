@@ -626,6 +626,7 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
         return (segments.count() == 1) ? segments.first() : QList<QGeoCoordinate>{QGeoCoordinate()};
     };
     const auto flightTimeSecs = [&completeSpy]() { return completeSpy.last().at(1).toDouble(); };
+    const auto flightInProgress = [&completeSpy]() { return completeSpy.last().at(2).toBool(); };
     const double trackStartLat = SyntheticTlog::kTrackStartLat / 1e7;
     const double armedLat = (SyntheticTlog::kTrackStartLat + (5 * SyntheticTlog::kTrackLatStepPerSec)) / 1e7;
 
@@ -634,6 +635,7 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
     QVERIFY(landed < 5);
     QVERIFY(flightPath().isEmpty());
     QCOMPARE(flightTimeSecs(), 0.0);
+    QVERIFY(!flightInProgress());
 
     _seekTo(worker, 40.0, timeSpy, landed);
     QVERIFY(landed > 5 && landed < 15);
@@ -644,6 +646,7 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
         QVERIFY2(coordinate.latitude() > trackStartLat, qPrintable(coordinate.toString()));
     }
     QVERIFY(qAbs(flightTimeSecs() - (landed - 5)) <= 1.0);
+    QVERIFY(flightInProgress());
 
     // After landing, the path and time are those of the whole flight from t=5 to t=15.
     _seekTo(worker, 95.0, timeSpy, landed);
@@ -652,6 +655,7 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
     QCOMPARE(path.count(), 10);
     QCOMPARE(path.first().latitude(), armedLat);
     QCOMPARE(flightTimeSecs(), 10.0);
+    QVERIFY(!flightInProgress());
 
     worker.disconnectFromLog();
 }
@@ -932,6 +936,7 @@ void LogReplayLinkTest::_testHighLatencySeekRestoresState()
     QCOMPARE(segments.count(), 1);
     QVERIFY(segments.first().isEmpty());
     QCOMPARE(completeSpy.last().at(1).toDouble(), 0.0);
+    QVERIFY(!completeSpy.last().at(2).toBool());
 
     worker.disconnectFromLog();
 }
