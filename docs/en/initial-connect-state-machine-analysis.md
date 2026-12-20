@@ -121,7 +121,8 @@ When skipped, the state completes immediately and transitions to StandardModes.
 
 The StandardModes state has its own skip predicate. It returns true if no primary link exists or the primary link
 is log replay: a replayed log has no vehicle to answer the request. A high-latency link still runs the state, because
-its vehicle is live and its modes must be enumerated. When skipped, the state transitions to ComponentInfo.
+its vehicle is live and its modes must be enumerated. When skipped, the state transitions to ComponentInfo. On log
+replay, `StandardModes` then takes the modes from the `AVAILABLE_MODES` messages that playback reads.
 
 ## C) Parameter download skipped
 
@@ -215,7 +216,7 @@ This allows connect flow to continue even without that message.
 ## B) Standard modes captured
 
 QGC requests available standard modes one-by-one (`AVAILABLE_MODES`) and updates firmware plugin mode mapping.
-On a log replay link the request is skipped (section 4 B).
+On a log replay link the request is skipped (section 4 B), and the modes come from the `AVAILABLE_MODES` messages in the log, once playback has read the complete list.
 
 Purpose:
 

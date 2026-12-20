@@ -15,6 +15,7 @@
 #include "Fixtures/RAIIFixtures.h"
 #include "GeoFenceManager.h"
 #include "LinkManager.h"
+#include "LogReplayLink.h"
 #include "MAVLinkLib.h"
 #include "MAVLinkProtocol.h"
 #include "MavlinkSettings.h"
@@ -24,6 +25,7 @@
 #include "MockLinkFTP.h"
 #include "MockLinkMissionItemHandler.h"
 #include "MultiVehicleManager.h"
+#include "PX4/px4_custom_mode.h"
 #include "ParameterManager.h"
 #include "RallyPointManager.h"
 #include "SettingsManager.h"
@@ -211,22 +213,14 @@ void InitialConnectTest::_genericAutopilotVersionFailureSkipsUnsupportedPlanType
     _disconnectMockLink();
 }
 
-void InitialConnectTest::_logReplaySkipsStandardModes()
+void InitialConnectTest::_startLogReplay(const QString& logFile, const QList<QPair<int, mavlink_message_t>>& messages)
 {
-    // A log of heartbeats only. A request for AVAILABLE_MODES would go unanswered, and its warnings
-    // would fail the test.
-    QTemporaryDir tempDir;
-    QVERIFY(tempDir.isValid());
-    const QString logFile = tempDir.filePath(QStringLiteral("heartbeats.tlog"));
     QFile file(logFile);
     QVERIFY(file.open(QIODevice::WriteOnly));
-    constexpr int kLogSecs = 120;
-    for (int i = 0; i < kLogSecs; i++) {
-        mavlink_message_t msg{};
-        (void) mavlink_msg_heartbeat_pack(1, MAV_COMP_ID_AUTOPILOT1, &msg, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, 0, 0, MAV_STATE_STANDBY);
+    for (const auto& [secs, msg] : messages) {
         uint8_t buffer[MAVLINK_MAX_PACKET_LEN]{};
         const int length = mavlink_msg_to_send_buffer(buffer, &msg);
-        const quint64 timestampUSecs = qToBigEndian<quint64>(1'700'000'000'000'000ULL + (i * 1'000'000ULL));
+        const quint64 timestampUSecs = qToBigEndian<quint64>(1'700'000'000'000'000ULL + (secs * 1'000'000ULL));
         (void) file.write(reinterpret_cast<const char*>(&timestampUSecs), sizeof(timestampUSecs));
         (void) file.write(reinterpret_cast<const char*>(buffer), length);
     }
@@ -236,17 +230,111 @@ void InitialConnectTest::_logReplaySkipsStandardModes()
     // Incidental: the replayed vehicle answers no component information request either
     ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg, QRegularExpression(QStringLiteral("failed to load metadata")));
 
-    MultiVehicleManager* const vehicleMgr = MultiVehicleManager::instance();
+    auto replayConfig = std::make_shared<LogReplayConfiguration>(QStringLiteral("Initial connect replay"));
+    replayConfig->setDynamic(true);
+    replayConfig->setLogFilename(logFile);
+    SharedLinkConfigurationPtr sharedConfig = replayConfig;
     LinkManager::instance()->setConnectionsAllowed();
-    QVERIFY(LinkManager::instance()->startLogReplay(logFile));
-    const auto disconnect = qScopeGuard([] { LinkManager::instance()->disconnectAll(); });
+    QVERIFY(LinkManager::instance()->createConnectedLink(sharedConfig));
+    QTRY_VERIFY_WITH_TIMEOUT(MultiVehicleManager::instance()->activeVehicle(), TestTimeout::mediumMs());
+}
 
-    QTRY_VERIFY_WITH_TIMEOUT(vehicleMgr->activeVehicle(), TestTimeout::mediumMs());
-    Vehicle* const vehicle = vehicleMgr->activeVehicle();
-    QTRY_VERIFY_WITH_TIMEOUT(vehicle->isInitialConnectComplete(), TestTimeout::longMs());
-
+void InitialConnectTest::_stopLogReplay()
+{
+    // A replay stopped while it plays leaves both holds set
+    const auto releaseHolds = qScopeGuard([] {
+        MAVLinkProtocol::instance()->suspendLogForReplay(false);
+        LinkManager::instance()->setConnectionsAllowed();
+    });
     LinkManager::instance()->disconnectAll();
-    QTRY_VERIFY_WITH_TIMEOUT(!vehicleMgr->activeVehicle(), TestTimeout::mediumMs());
+    QTRY_VERIFY_WITH_TIMEOUT(!MultiVehicleManager::instance()->activeVehicle(), TestTimeout::mediumMs());
+}
+
+void InitialConnectTest::_logReplaySkipsStandardModes()
+{
+    // A log of heartbeats only. A request for AVAILABLE_MODES would go unanswered, and its warnings
+    // would fail the test.
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    QList<QPair<int, mavlink_message_t>> messages;
+    for (int secs = 0; secs < 120; secs++) {
+        mavlink_message_t msg{};
+        (void) mavlink_msg_heartbeat_pack(1, MAV_COMP_ID_AUTOPILOT1, &msg, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, 0, 0, MAV_STATE_STANDBY);
+        messages.append({secs, msg});
+    }
+
+    const auto stopReplay = qScopeGuard([this] { _stopLogReplay(); });
+    _startLogReplay(tempDir.filePath(QStringLiteral("heartbeats.tlog")), messages);
+    Vehicle* const vehicle = MultiVehicleManager::instance()->activeVehicle();
+    QVERIFY(vehicle);
+    QTRY_VERIFY_WITH_TIMEOUT(vehicle->isInitialConnectComplete(), TestTimeout::longMs());
+}
+
+void InitialConnectTest::_logReplayUsesRecordedStandardModes()
+{
+    // The vehicle flies in an external mode, whose name only the recorded AVAILABLE_MODES messages hold
+    px4_custom_mode externalMode{};
+    externalMode.main_mode = PX4_CUSTOM_MAIN_MODE_AUTO;
+    externalMode.sub_mode = PX4_CUSTOM_SUB_MODE_EXTERNAL1;
+    px4_custom_mode holdMode{};
+    holdMode.main_mode = PX4_CUSTOM_MAIN_MODE_AUTO;
+    holdMode.sub_mode = PX4_CUSTOM_SUB_MODE_AUTO_LOITER;
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    QList<QPair<int, mavlink_message_t>> messages;
+    const auto appendMode = [&messages](int secs, uint8_t index, uint32_t customMode, const char* modeName) {
+        char name[MAVLINK_MSG_AVAILABLE_MODES_FIELD_MODE_NAME_LEN]{};
+        (void) qstrncpy(name, modeName, sizeof(name));
+        mavlink_message_t msg{};
+        (void) mavlink_msg_available_modes_pack(
+            1, MAV_COMP_ID_AUTOPILOT1, &msg, 2 /* number_modes */, index, MAV_STANDARD_MODE_NON_STANDARD, customMode, 0 /* properties */, name, 0 /* seq */);
+        messages.append({secs, msg});
+    };
+    for (int secs = 0; secs < 120; secs++) {
+        mavlink_message_t msg{};
+        (void) mavlink_msg_heartbeat_pack(
+            1, MAV_COMP_ID_AUTOPILOT1, &msg, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, externalMode.data, MAV_STATE_STANDBY);
+        messages.append({secs, msg});
+        if (secs == 1) {
+            // Playback starts with these, while the vehicle is being created. The first mode comes twice, as after a retry.
+            appendMode(secs, 1, holdMode.data, "Hold");
+            appendMode(secs, 1, holdMode.data, "Hold");
+            appendMode(secs, 2, externalMode.data, "Recorded Mode");
+        }
+        if (secs == 6) {
+            mavlink_message_t monitor{};
+            (void) mavlink_msg_available_modes_monitor_pack(1, MAV_COMP_ID_AUTOPILOT1, &monitor, 7 /* seq */);
+            messages.append({secs, monitor});
+        }
+        if (secs == 8) {
+            // Older logs hold a new list of the same length without a sequence number
+            appendMode(secs, 1, holdMode.data, "Hold");
+            appendMode(secs, 2, externalMode.data, "Renamed Mode");
+        }
+    }
+
+    // Incidental: the vehicle asks for gimbal information once connected, which nothing answers either
+    ignoreLogMessage("Vehicle.MavCommandQueue", QtWarningMsg, QRegularExpression(QStringLiteral("Giving up sending command after max retries: .*GIMBAL_MANAGER_INFORMATION")));
+
+    bool monitorHandled = false;
+    const auto stopReplay = qScopeGuard([this] { _stopLogReplay(); });
+    _startLogReplay(tempDir.filePath(QStringLiteral("modes.tlog")), messages);
+    Vehicle* const vehicle = MultiVehicleManager::instance()->activeVehicle();
+    QVERIFY(vehicle);
+    QTRY_COMPARE_WITH_TIMEOUT(vehicle->flightMode(), QStringLiteral("Recorded Mode"), TestTimeout::longMs());
+    // The vehicle ignores a monitor message until the initial connect is complete
+    (void) connect(vehicle, &Vehicle::mavlinkMessageReceived, this,
+                   [&monitorHandled](const mavlink_message_t& message) { monitorHandled |= (message.msgid == MAVLINK_MSG_ID_AVAILABLE_MODES_MONITOR); });
+    QTRY_VERIFY_WITH_TIMEOUT(vehicle->isInitialConnectComplete(), TestTimeout::longMs());
+    QVERIFY(!monitorHandled);
+
+    // Nothing would answer a request, and starting one clears the list
+    const StandardModes* const standardModes = vehicle->findChild<StandardModes*>();
+    QVERIFY(standardModes);
+    QTRY_VERIFY_WITH_TIMEOUT(monitorHandled, TestTimeout::longMs());
+    QCOMPARE(standardModes->modeList().count(), 2);
+    QTRY_COMPARE_WITH_TIMEOUT(vehicle->flightMode(), QStringLiteral("Renamed Mode"), TestTimeout::longMs());
 }
 
 void InitialConnectTest::_multipleReconnects()

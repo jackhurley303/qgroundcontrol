@@ -999,20 +999,25 @@ INITIAL_CONNECT_SKIP = PRSpec(
     commit_body=(
         "A log replay link has no vehicle to answer a request. The initial connect state "
         "machine still ran RequestStandardModes on one, so StandardModes sent REQUEST_MESSAGE "
-        "for AVAILABLE_MODES into the replay. Only a recorded AVAILABLE_MODES message that "
+        "for AVAILABLE_MODES into the replay. Only recorded AVAILABLE_MODES messages that "
         "arrived in time could complete that request. Otherwise the connect sequence waited for "
         "the request to fail.",
         "The state now has a skip predicate, which is true when the vehicle has no primary link "
         "or the primary link is a log replay. It does not use _shouldSkipForLinkType(), which "
         "also covers high latency: a high-latency link has a live vehicle whose modes must "
-        "still be enumerated. An AVAILABLE_MODES_MONITOR message in the replayed log can still "
-        "start a request after the initial connect.",
+        "still be enumerated.",
+        "On a log replay, StandardModes now takes the modes from the AVAILABLE_MODES messages in "
+        "the log, once playback has read the complete list. So the name of a PX4 external mode "
+        "in the log still shows. An AVAILABLE_MODES_MONITOR message in the log starts no "
+        "request. As before, a seek past the list skips it.",
         "docs/en/initial-connect-state-machine-analysis.md now shows the skip in its state "
         "list, its skip and options sections, its quick skip matrix and its run matrix.",
     ),
     include_paths=(
         "src/Vehicle/InitialConnectStateMachine.h",
         "src/Vehicle/InitialConnectStateMachine.cc",
+        "src/Vehicle/StandardModes.h",
+        "src/Vehicle/StandardModes.cc",
         "docs/en/initial-connect-state-machine-analysis.md",
         "test/Vehicle/InitialConnectTest.h",
         "test/Vehicle/InitialConnectTest.cc",

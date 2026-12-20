@@ -40,7 +40,12 @@ signals:
 private:
     void requestMode(int modeIndex);
     void startRequest();
+    void addMode(const mavlink_message_t& message);
+    void installModes();
     void ensureUniqueModeNames();
+    /// A log replay answers no request, so its modes come from the AVAILABLE_MODES messages in the log
+    void collectFromReplay(const mavlink_message_t& message);
+    bool isLogReplay() const;
 
     Vehicle* const _vehicle;
 
@@ -54,4 +59,6 @@ private:
     static constexpr int kMaxSequenceRestarts = 3;
 
     FlightModeList _modeList;
+
+    QMap<int, mavlink_message_t> _replayedModes;  ///< AVAILABLE_MODES by mode index
 };
