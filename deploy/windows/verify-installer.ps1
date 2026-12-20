@@ -18,7 +18,7 @@ if ($Phase -eq 'Install') {
       Write-Error "Unable to resolve the current user's roaming application data directory"
       exit 1
     }
-    $settingsDir = Join-Path $settingsRoot "QGroundControl"
+    $settingsDir = Join-Path $settingsRoot "QGC-QDrive-Beta"
     $settingsMarker = Join-Path $settingsDir "installer-upgrade-test.txt"
     New-Item -ItemType Directory -Force -Path $settingsDir | Out-Null
     Set-Content -Path $settingsMarker -Value "preserve during upgrade"
@@ -71,7 +71,7 @@ if ($Phase -eq 'Install') {
       Write-Error "GStreamer plugin directory not found: $pluginDir"
       exit 1
     }
-    $uninstallKey = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\QGroundControl"
+    $uninstallKey = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\QGroundControl QDrive Beta"
     $werKey = "HKLM:\Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\QGroundControl.exe"
     if (-not (Test-Path -LiteralPath $uninstallKey)) {
       Write-Error "Uninstall registry key not found: $uninstallKey"
@@ -114,8 +114,8 @@ if ($Phase -eq 'Install') {
     $startMenuRoot = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs"
     $startMenuDir = Join-Path $startMenuRoot $uninstallProperties.StartMenu
     $shortcuts = @(
-      (Join-Path $startMenuDir "QGroundControl.lnk"),
-      (Join-Path $startMenuDir "QGroundControl (GPU Safe Mode).lnk")
+      (Join-Path $startMenuDir "QGroundControl QDrive Beta.lnk"),
+      (Join-Path $startMenuDir "QGroundControl QDrive Beta (GPU Safe Mode).lnk")
     )
     foreach ($shortcut in $shortcuts) {
       if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) {
