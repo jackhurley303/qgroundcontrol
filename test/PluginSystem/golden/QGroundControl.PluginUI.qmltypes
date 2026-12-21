@@ -1260,7 +1260,7 @@ Component {
             isPointer: true
             read: "multiVehicleManager"
             index: 0
-            lineNumber: 54
+            lineNumber: 55
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1270,7 +1270,7 @@ Component {
             isPointer: true
             read: "corePlugin"
             index: 1
-            lineNumber: 55
+            lineNumber: 56
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1280,7 +1280,7 @@ Component {
             isPointer: true
             read: "settingsManager"
             index: 2
-            lineNumber: 56
+            lineNumber: 57
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1290,7 +1290,7 @@ Component {
             isPointer: true
             read: "pluginManager"
             index: 3
-            lineNumber: 57
+            lineNumber: 58
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1300,7 +1300,7 @@ Component {
             isPointer: true
             read: "globalPalette"
             index: 4
-            lineNumber: 58
+            lineNumber: 59
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1309,7 +1309,7 @@ Component {
             type: "double"
             read: "zOrderTopMost"
             index: 5
-            lineNumber: 59
+            lineNumber: 60
             isReadonly: true
             isPropertyConstant: true
         }
@@ -1320,7 +1320,7 @@ Component {
             write: "setFlightMapPosition"
             notify: "flightMapPositionChanged"
             index: 6
-            lineNumber: 60
+            lineNumber: 62
         }
         Property {
             name: "flightMapZoom"
@@ -1329,21 +1329,21 @@ Component {
             write: "setFlightMapZoom"
             notify: "flightMapZoomChanged"
             index: 7
-            lineNumber: 61
+            lineNumber: 63
         }
         Signal {
             name: "flightMapPositionChanged"
-            lineNumber: 89
+            lineNumber: 87
             Parameter { name: "flightMapPosition"; type: "QGeoCoordinate" }
         }
         Signal {
             name: "flightMapZoomChanged"
-            lineNumber: 90
+            lineNumber: 88
             Parameter { name: "flightMapZoom"; type: "double" }
         }
         Method {
             name: "showMessageDialog"
-            lineNumber: 76
+            lineNumber: 79
             Parameter { name: "owner"; type: "QObject"; isPointer: true }
             Parameter { name: "title"; type: "QString" }
             Parameter { name: "text"; type: "QString" }
@@ -1354,7 +1354,7 @@ Component {
         Method {
             name: "showMessageDialog"
             isCloned: true
-            lineNumber: 76
+            lineNumber: 79
             Parameter { name: "owner"; type: "QObject"; isPointer: true }
             Parameter { name: "title"; type: "QString" }
             Parameter { name: "text"; type: "QString" }
@@ -1364,7 +1364,7 @@ Component {
         Method {
             name: "showMessageDialog"
             isCloned: true
-            lineNumber: 76
+            lineNumber: 79
             Parameter { name: "owner"; type: "QObject"; isPointer: true }
             Parameter { name: "title"; type: "QString" }
             Parameter { name: "text"; type: "QString" }
@@ -1373,14 +1373,14 @@ Component {
         Method {
             name: "showMessageDialog"
             isCloned: true
-            lineNumber: 76
+            lineNumber: 79
             Parameter { name: "owner"; type: "QObject"; isPointer: true }
             Parameter { name: "title"; type: "QString" }
             Parameter { name: "text"; type: "QString" }
         }
         Method {
             name: "copyToClipboard"
-            lineNumber: 86
+            lineNumber: 84
             Parameter { name: "text"; type: "QString" }
         }
     }

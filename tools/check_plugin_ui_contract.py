@@ -17,6 +17,9 @@ Both artifacts are compared because composite (.qml) types never appear in a
 is blind to the control roster, and a qmldir diff alone is blind to a C++ type's
 property/signal/method shape.
 
+A .qmltypes `lineNumber` is a source position, not part of a type's shape, so
+the comparison ignores it.
+
 Limit: for a .qml control only its roster line is compared, which is the file
 name, the version and the singleton flag. A renamed property inside the control
 is not detected.
@@ -44,6 +47,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -148,6 +152,14 @@ def _tier_by_name(qmldir: QmlDir, source_text: str) -> dict[str, str]:
     return tiers
 
 
+_INLINE_LINE_NUMBER = re.compile(r";\s*lineNumber:\s*\d+")
+
+
+def _without_line_numbers(block: str) -> str:
+    lines = (_INLINE_LINE_NUMBER.sub("", line) for line in block.splitlines())
+    return "\n".join(line for line in lines if not line.strip().startswith("lineNumber:"))
+
+
 def _component_blocks_by_name(qmltypes_text: str) -> dict[str, str]:
     open_brace = qmltypes_text.find("{", qmltypes_text.find("Module"))
     close_brace = qmltypes_text.rfind("}")
@@ -217,7 +229,7 @@ def diff_qmltypes(golden_text: str, current_text: str) -> tuple[list[str], list[
             message = f".qmltypes: {tier}-tier type {name!r} was removed"
             (failures if tier == "frozen" else reports).append(message)
             continue
-        if block != current_blocks[name]:
+        if _without_line_numbers(block) != _without_line_numbers(current_blocks[name]):
             message = f".qmltypes: {tier}-tier type {name!r} changed shape"
             (failures if tier == "frozen" else reports).append(message)
 

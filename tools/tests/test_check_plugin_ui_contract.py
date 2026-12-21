@@ -125,6 +125,46 @@ def test_frozen_cpp_type_property_removal_fails():
     assert reports == []
 
 
+def test_moved_line_numbers_pass():
+    golden_text = QMLTYPES.replace(
+        'file: "QGCPalette.h"\n',
+        'file: "QGCPalette.h"\n        lineNumber: 81\n',
+    )
+    current_text = golden_text.replace("lineNumber: 81", "lineNumber: 90")
+
+    failures, reports = diff_qmltypes(golden_text, current_text)
+
+    assert failures == []
+    assert reports == []
+
+
+def test_moved_inline_line_numbers_pass():
+    golden_text = QMLTYPES.replace(
+        'Property { name: "window"; type: "QColor" }',
+        'Property { name: "window"; type: "QColor"; lineNumber: 81 }',
+    )
+    current_text = golden_text.replace("lineNumber: 81", "lineNumber: 90")
+
+    failures, reports = diff_qmltypes(golden_text, current_text)
+
+    assert failures == []
+    assert reports == []
+
+
+def test_changed_property_still_fails_when_line_numbers_move():
+    golden_text = QMLTYPES.replace(
+        'file: "QGCPalette.h"\n',
+        'file: "QGCPalette.h"\n        lineNumber: 81\n',
+    )
+    current_text = golden_text.replace("lineNumber: 81", "lineNumber: 90").replace(
+        'type: "QColor"', 'type: "QString"'
+    )
+
+    failures, _ = diff_qmltypes(golden_text, current_text)
+
+    assert any("QGCPalette" in f and "changed shape" in f for f in failures)
+
+
 def test_unstable_cpp_type_property_removal_is_reported_not_failed():
     assert "PlanMasterController" in UNSTABLE_CPP_TYPES
     current_text = QMLTYPES.replace('Property { name: "offline"; type: "bool" }\n', "")
