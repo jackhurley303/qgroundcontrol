@@ -2,7 +2,9 @@
 
 This page tells you how to install the beta on macOS, Windows, Linux or Android. It also tells you how to install QDrive, make an account and remove the beta.
 
-The beta is not signed. Your system shows a warning when you open it for the first time. Each section below tells you what to do.
+The Windows installer is unsigned, so Windows SmartScreen shows a warning when you open it.
+The macOS app is signed, and Apple checks it for malicious software.
+Linux and Android show their own prompts. Each section below lists what to expect.
 
 ## What to know first
 
@@ -16,7 +18,7 @@ The beta still shares three things with official QGroundControl:
 - **The save folder.** On macOS, Windows and Linux, both save files in `~/Documents/QGroundControl Daily`. On Android the beta saves in its own app folder. See "Android".
 - **The QDrive sign-in.** The beta saves your QDrive sign-in in the same place in your system's saved-password store (the keychain) as official QGroundControl with QDrive.
   This does not apply on Android.
-- **The Windows crash-report setting.** Windows keeps one setting that saves crash reports for QGroundControl. Both apps use it. The beta's uninstaller removes it. See "Windows".
+- **The Windows crash-report setting.** Windows keeps one registry entry that turns on crash reports for QGroundControl. Both apps use it. The beta's uninstaller removes it. See "Windows".
 
 Download the file for your system from the release page. The file name is `QGroundControl-QDrive-Beta-<version>-<platform>.<ext>`.
 
@@ -25,41 +27,35 @@ Download the file for your system from the release page. The file name is `QGrou
 - Linux: the file ends in `-linux-x86_64.AppImage`.
 - Android: the file ends in `-android.apk`.
 
-The release page also holds `SHA256SUMS.txt`. It lists a checksum for each file.
-
 ## macOS
 
-You need macOS 14.4 or later.
+You need macOS 14.4 or later. That is the minimum the build sets. We tested on macOS 26 and 27.
 
 1. Download the `.dmg` file.
 1. Open it. The window holds `QGroundControl QDrive Beta.app` and a shortcut to the `Applications` folder. The shortcut has an arrow. The window shows no drag arrow and no text that says to drag.
 1. Drag `QGroundControl QDrive Beta.app` onto `Applications`. Official QGroundControl stays in place.
 1. If a copy of the beta is already there, macOS asks whether to replace it.
-   The tested prompt offered "Keep Both", "Stop" and "Replace".
+   The prompt we saw offered "Keep Both", "Stop" and "Replace".
+   We saw it when we copied an older beta over a newer one. We have not tested copying a newer beta over an older one.
    Choose "Replace" only to put this copy over the other one.
-1. Open `QGroundControl QDrive Beta.app` from Finder. macOS blocks it because the app is not signed.
-   The box says `"QGroundControl QDrive Beta" Not Opened`.
-   It also says `Apple could not verify "QGroundControl QDrive Beta" is free of malware that may harm your Mac or compromise your privacy.`
-   It has two buttons, "Move to Trash" and "Done". Choose "Done". Do not choose "Move to Trash".
-1. Open System Settings. Go to Privacy & Security and scroll to the Security part.
-   It says `"QGroundControl QDrive Beta" was blocked to protect your Mac.` Click "Open Anyway".
-   The words and steps were the same on macOS 26 and macOS 27.
-1. A box asks `Open "QGroundControl QDrive Beta"?` and says Apple is not able to verify the app. Click "Open Anyway".
-1. macOS asks for an administrator name and password. Type them.
+1. Open `QGroundControl QDrive Beta.app` from Finder. The first time, macOS asks whether to open an app downloaded from the Internet.
+   The box reads: `"QGroundControl QDrive Beta" is an app downloaded from the Internet. Are you sure you want to open it?`
+   Below that, it says which browser downloaded the file and that Apple checked it for malicious software.
+   Choose "Open".
 1. The app opens. It then asks for access to your Documents folder and for your location.
-   In the test, the user chose "Allow" for both.
+   On the signed beta, the user reported choosing "Allow" on the location prompt. No log records the answer to the Documents prompt.
    The beta probably needs the Documents folder to save its files.
-   "Don't Allow" was not tested, so its effect is unknown.
+   We have not tested "Don't Allow".
 
 Start the beta from Finder, by double-click. Do not start it from Terminal.
 A start from Terminal probably uses Terminal's access to the Documents folder, so the beta may not see your files.
-This is probable, not proven.
+We have not tested this.
 
 Go to "Install QDrive" below.
 
 ## Windows
 
-These steps were measured with Edge only. Other browsers may show other words.
+We tested these steps with Edge only. Other browsers may show other words.
 
 1. Download the `.exe` file.
 1. Run the `.exe` file. In Edge, the Downloads panel says that the file `isn't commonly downloaded`.
@@ -72,30 +68,32 @@ These steps were measured with Edge only. Other browsers may show other words.
    Choose "Yes" to let the installer continue.
 1. Finish the installer. It installs into a folder named `QGroundControl QDrive Beta`.
    Official QGroundControl stays in its own folder.
-1. Start the beta from the Start menu. The installer puts a shortcut there.
-   The installer's Start menu folder is named `QGroundControl QDrive Beta AMD64 5.2.0`.
-   In the build tested, the shortcut was named `QGroundControl`, not `QGroundControl QDrive Beta`.
-   So a search for the beta found nothing.
-   A build cut after this change names the shortcut `QGroundControl QDrive Beta`. This comes from the code, not from a test.
+1. The installer puts two shortcuts in the Start menu, in the folder `QGroundControl QDrive Beta AMD64 5.2.0`.
+   They are named `QGroundControl QDrive Beta` and `QGroundControl QDrive Beta (GPU Safe Mode)`.
+   Searching for `QGroundControl QDrive` in Start finds both, with the beta's orange `Q` icon.
+   Start with the first one.
+   The second one starts the beta with software drawing. Try it only if the first one shows a broken screen. We have not tested it.
+   We checked the shortcut names and where they point after an install with no windows (the installer's `/S` option).
+   We have not tested starting the beta from the Start menu, or an install with the installer's windows.
 
 To remove the beta, open Windows Settings, then Apps, then Installed apps.
 Find `QGroundControl QDrive Beta`, open its "..." menu and choose "Uninstall". Official QGroundControl stays in the list.
 
 The uninstaller removes the beta's own settings folder, `QGC-QDrive-Beta`.
-It also removes the Windows crash-report setting (a Windows Error Reporting key) for `QGroundControl.exe`.
+It also removes the Windows crash-report setting for `QGroundControl.exe`. This is a registry entry that Windows Error Reporting reads.
 Official QGroundControl uses the same setting.
 If you keep official QGroundControl, it may stop saving crash reports until you reinstall it.
-This comes from reading the uninstaller script, not from a test.
+This comes from reading the uninstaller script. We have not tested it.
 
 Go to "Install QDrive" below.
 
 ## Linux
 
-You need Ubuntu 24.04 or newer, on x86_64.
+You need a 64-bit Intel or AMD computer (x86_64). We tested only on Ubuntu 24.04. We have not tested other versions or other Linux systems.
 
-1. Download the `.AppImage` file.
+1. Download the `.AppImage` file. An AppImage is one file that runs without an installer.
 1. Open a terminal in the folder that holds the download. Run the next two commands there. Keep only one beta file in the folder.
-1. Make the file executable.
+1. Allow the file to run as a program.
 
    ```bash
    chmod +x QGroundControl-QDrive-Beta-*-linux-x86_64.AppImage
@@ -107,7 +105,7 @@ You need Ubuntu 24.04 or newer, on x86_64.
    ./QGroundControl-QDrive-Beta-*-linux-x86_64.AppImage
    ```
 
-A browser download showed no warning on Linux. An AppImage does not install, so the beta never appears in your Apps list.
+A browser download showed no warning on Linux. The beta never appears in your Apps list, because the AppImage does not install.
 
 **Serial devices.** At first start, a box inside the app may say the current user lacks permission to use serial devices.
 Its text is:
@@ -115,11 +113,10 @@ Its text is:
 If you are using Ubuntu, execute the following commands to fix these issues:`
 It then lists `sudo usermod -a -G dialout $USER` and `sudo apt-get remove modemmanager`.
 
-**Keep your sign-in.** The app needs the Secret Service to keep your QDrive sign-in.
-The Secret Service is the Linux desktop's saved-password store, such as GNOME Keyring or KWallet.
-This comes from the code, not from a test.
-On one desktop, a restart kept the sign-in and no prompt appeared. Whether its keyring was unlocked was not checked.
-If no keychain is available, the app shows this notice:
+**Keep your sign-in.** The app keeps your QDrive sign-in in the Linux desktop's saved-password store, such as GNOME Keyring or KWallet.
+This comes from the code. We have not tested it on a machine without one.
+On one desktop, a restart kept the sign-in and no prompt appeared. We did not check whether its keyring was unlocked.
+If no saved-password store is available, the app shows this notice:
 "No keychain is available on this device, so QDrive keeps your sign-in in memory only. You will need to sign in again each time QGroundControl starts."
 The sign-in is then lost when the app restarts.
 
@@ -128,8 +125,9 @@ Go to "Install QDrive" below.
 ## Android
 
 You need an arm64 device (one with a 64-bit ARM processor).
+The build sets a minimum of Android 9. We tested only on a tablet running Android 16.
 
-The words below come from a tablet running Android 16 with Chrome. Other browsers and phones may differ.
+The words below come from that tablet, with Chrome. Other browsers and phones may differ.
 
 1. Download the `.apk` file on the device.
 1. Chrome first says `File might be harmful`. Choose "Download anyway".
@@ -142,11 +140,48 @@ The words below come from a tablet running Android 16 with Chrome. Other browser
 1. Android says `App installed`. Choose "Open". No Play Protect prompt appeared on the tablet tested.
 1. On first start, the app opens an `All files access` page with an "Allow permission" switch, off.
    The page says the app will be able to read, modify and delete all files on the tablet.
-   The test did not record what the user chose, so it is not measured whether the beta needs this switch on.
+   We have not tested whether the beta needs this switch on. The tablet's app ran with it off.
 1. The app then asks to access the device's location.
-   The test did not record the answer, so it is not measured what happens if you choose "Don't allow".
+   We have not tested what happens if you choose "Don't allow".
 
 Go to "Install QDrive" below.
+
+## Update the beta
+
+Download the new file from the release page first.
+An update does not touch official QGroundControl.
+
+### Update on macOS
+
+1. Open the new `.dmg` and drag `QGroundControl QDrive Beta.app` onto `Applications`.
+1. macOS asks whether to replace the old copy. Choose "Replace".
+   We have not seen this prompt for an update, so its words may differ.
+1. Start the beta from Finder, as above.
+
+We have not tested an update of a newer beta over an older one on macOS.
+We have not tested whether the Internet prompt, the Documents prompt or the location prompt shows again after an update.
+
+### Update on Windows
+
+Run the new installer. Do not uninstall first. It installs over the old beta in the same folder.
+We installed `5.2.0-beta.4` over `5.2.0-beta.1` with no installer windows (`/S`).
+After the beta started, its settings file still held the save folder and the window position.
+The installer replaced the old Start menu shortcuts with the ones named above.
+The footer of the app shows the version. The version in the file's properties does not change between betas, so do not use it.
+We have not seen the installer's own windows during an update.
+
+### Update on Linux
+
+Download the new `.AppImage`, run `chmod +x` on it as above, and start it.
+Delete the old `.AppImage` when you no longer need it. Your settings stay in `~/.config/QGC-QDrive-Beta`.
+We have not tested an update on Linux.
+
+### Update on Android
+
+Download the new `.apk` and open it, as in the Android install steps.
+We installed a new build over the old app from a computer. That build was a debug build with the beta's package name.
+The QDrive sign-in stayed after the update and after a restart. We did not confirm why.
+We have not tested an update by opening the file in Chrome, so we have not seen the prompts Android shows.
 
 ## Install QDrive
 
