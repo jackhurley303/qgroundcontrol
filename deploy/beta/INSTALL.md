@@ -36,14 +36,18 @@ You need macOS 14.4 or later. That is the minimum the build sets. We tested on m
 1. Drag `QGroundControl QDrive Beta.app` onto `Applications`. Official QGroundControl stays in place.
 1. If a copy of the beta is already there, macOS asks whether to replace it.
    The prompt we saw offered "Keep Both", "Stop" and "Replace".
-   We saw it when we copied an older beta over a newer one. We have not tested copying a newer beta over an older one.
+   It reads: `An item named "QGroundControl QDrive Beta" already exists in this location. Do you want to replace it with the one you're copying?`
+   We saw it on a Mac mini when we copied beta.5 over beta.4. We also saw it earlier when we copied an older beta over a newer one.
    Choose "Replace" only to put this copy over the other one.
 1. Open `QGroundControl QDrive Beta.app` from Finder. The first time, macOS asks whether to open an app downloaded from the Internet.
    The box reads: `"QGroundControl QDrive Beta" is an app downloaded from the Internet. Are you sure you want to open it?`
    Below that, it says which browser downloaded the file and that Apple checked it for malicious software.
-   Choose "Open".
+   The box offers "Cancel" and "Open". Choose "Open". You do not need System Settings.
+   We captured these words on a Mac mini after a Safari download.
+   On a MacBook, the person who tested it did not note the words, and reports that System Settings was not needed.
 1. The app opens. It then asks for access to your Documents folder and for your location.
-   On the signed beta, the user reported choosing "Allow" on the location prompt. No log records the answer to the Documents prompt.
+   Both prompts showed on the first start of beta.4 on a MacBook.
+   On the signed beta, the person who tested it reported choosing "Allow" on the location prompt. No log records the answer to the Documents prompt.
    The beta probably needs the Documents folder to save its files.
    We have not tested "Don't Allow".
 
@@ -142,7 +146,7 @@ The words below come from that tablet, with Chrome. Other browsers and phones ma
    The page says the app will be able to read, modify and delete all files on the tablet.
    We have not tested whether the beta needs this switch on. The tablet's app ran with it off.
 1. The app then asks to access the device's location.
-   We have not tested what happens if you choose "Don't allow".
+   We chose "Don't allow" on the tablet. The app still opened and showed its map. We did not test more than that.
 
 Go to "Install QDrive" below.
 
@@ -151,22 +155,46 @@ Go to "Install QDrive" below.
 Download the new file from the release page first.
 An update does not touch official QGroundControl.
 
+### How you learn of an update
+
+The beta reads a small file on GitHub each time it starts. If that file names a newer beta, the app shows three signs.
+After beta.5 replaced beta.4, Linux and Windows showed none of the three.
+macOS showed no badge and no "Update" button.
+On Android we saw no box and no badge after the update. A later check found no "Update" button in beta.5.
+
+1. A box titled `New Version Available`.
+   It reads: `There is a newer version of QGroundControl QDrive Beta available. You can download it from https://github.com/jackhurley303/qgroundcontrol/releases.`
+   It has one button, "Ok". It shows once for each new version, so you do not see it again for the same one.
+1. A blue badge on the `Q` icon at the top left. It shows at every start until you update.
+1. A blue "Update" button in the menu behind that `Q` icon. It sits above the footer that names your version.
+   It asks your system to open `https://github.com/jackhurley303/qgroundcontrol/releases`.
+   We clicked it on Linux and Windows, and the app asked for that page. No browser opened there, because the test apps had none.
+   We did not click it on macOS.
+   On Android we tapped it, and Chrome opened that page.
+
+On beta.4, we saw all three signs on macOS, Linux and Android.
+On Windows we saw the badge and the button, and the person who tested it reports the box.
+
 ### Update on macOS
 
 1. Open the new `.dmg` and drag `QGroundControl QDrive Beta.app` onto `Applications`.
-1. macOS asks whether to replace the old copy. Choose "Replace".
-   We have not seen this prompt for an update, so its words may differ.
+1. macOS asks whether to replace the old copy. Choose "Replace". The words are in step 4 of the install steps above.
 1. Start the beta from Finder, as above.
 
-We have not tested an update of a newer beta over an older one on macOS.
-We have not tested whether the Internet prompt, the Documents prompt or the location prompt shows again after an update.
+We installed beta.5 over beta.4 on a Mac mini and a MacBook. The person who tested them reports that both were still signed in to QDrive afterward, with no keychain prompt.
+The footer then read `QGroundControl QDrive Beta 5.2.0-beta.5`, with no "Update" button and no badge.
+After a Safari download, the "downloaded from the Internet" box showed for beta.5 on the Mac mini, with the words in step 5 above.
+The same person reports that the Documents and location prompts did not show on the Mac mini after the update.
+We did not measure this on the MacBook.
 
 ### Update on Windows
 
 Run the new installer. Do not uninstall first. It installs over the old beta in the same folder.
-We installed `5.2.0-beta.4` over `5.2.0-beta.1` with no installer windows (`/S`).
-After the beta started, its settings file still held the save folder and the window position.
+We installed `5.2.0-beta.4` over `5.2.0-beta.1`, and then `5.2.0-beta.5` over `5.2.0-beta.4`, with no installer windows (`/S`).
+After the beta.4 update, the beta started, and its settings file still held the save folder and the window position.
+After the beta.5 update, the settings file still held the save folder and the QDrive approval.
 The installer replaced the old Start menu shortcuts with the ones named above.
+After the beta.5 update, QDrive 1.4.0 was still active, and the test sign-in was still there.
 The footer of the app shows the version. The version in the file's properties does not change between betas, so do not use it.
 We have not seen the installer's own windows during an update.
 
@@ -174,13 +202,18 @@ We have not seen the installer's own windows during an update.
 
 Download the new `.AppImage`, run `chmod +x` on it as above, and start it.
 Delete the old `.AppImage` when you no longer need it. Your settings stay in `~/.config/QGC-QDrive-Beta`.
-We have not tested an update on Linux.
+We replaced beta.4's `.AppImage` with beta.5's on Ubuntu 24.04. We ran beta.5 from an unpacked copy of the `.AppImage`, because our test tool needs that.
+The footer read `5.2.0-beta.5`, QDrive 1.4.0 was still active, and no notice showed.
+We also started the packed beta.5 `.AppImage` for 25 seconds with no screen. It started and loaded QDrive.
+We have not tested the QDrive sign-in across an update on Linux.
 
 ### Update on Android
 
 Download the new `.apk` and open it, as in the Android install steps.
-We installed a new build over the old app from a computer. That build was a debug build with the beta's package name.
-The QDrive sign-in stayed after the update and after a restart. We did not confirm why.
+We installed beta.5's release build over beta.4's release build from a computer (`adb install -r`). It printed `Success`.
+The app kept a setting we had changed (Speed set to Knots). The new version number is higher, and the signing key is the same.
+No QDrive sign-in was on that tablet, so we do not know whether a sign-in stays after this update.
+Earlier, we installed a debug build over another debug build, both with the beta's package name. The QDrive sign-in stayed after that update and after a restart. We did not confirm why.
 We have not tested an update by opening the file in Chrome, so we have not seen the prompts Android shows.
 
 ## Install QDrive
