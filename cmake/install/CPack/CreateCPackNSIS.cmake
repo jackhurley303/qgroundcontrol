@@ -38,7 +38,7 @@ else()
     set(_qgc_nsis_arch "${_qgc_nsis_target_arch}")
 endif()
 set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-installer-${_qgc_nsis_arch}")
-set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "${CMAKE_PROJECT_NAME}")
+set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "QGroundControl QDrive Beta")
 # Custom shortcut commands below create both launch modes; suppress CPack's
 # default executable shortcut so the normal shortcut is not duplicated.
 set(CPACK_PACKAGE_EXECUTABLES "")
@@ -57,8 +57,8 @@ set(_qgc_nsis_extra_preinstall
     [=[
     DetailPrint "Checking for previous @CMAKE_PROJECT_NAME@ installation"
     SetRegView 64
-    ReadRegStr $R0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" "UninstallString"
-    ReadRegStr $R3 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" "InstallLocation"
+    ReadRegStr $R0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" "UninstallString"
+    ReadRegStr $R3 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" "InstallLocation"
     StrCmp $R0 "" qgc_install_continue qgc_check_uninstaller
 
 qgc_check_uninstaller:
@@ -78,9 +78,9 @@ qgc_check_uninstaller_path:
 
 qgc_cleanup_orphaned_registry:
     DetailPrint "Previous uninstaller not found; cleaning orphaned registry entries"
-    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@"
+    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"
     DeleteRegKey HKLM "Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\@CMAKE_PROJECT_NAME@.exe"
-    DeleteRegKey /ifempty HKLM "Software\@QGC_ORG_NAME@\@CMAKE_PROJECT_NAME@"
+    DeleteRegKey /ifempty HKLM "Software\@QGC_ORG_NAME@\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@"
     Goto qgc_install_continue
 
 qgc_uninstall_previous:
@@ -117,7 +117,7 @@ set(_qgc_nsis_extra_install
     [=[
     SetRegView 64
     WriteRegStr HKLM \
-        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" \
+        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" \
         "InstallLocation" "$INSTDIR"
     WriteRegDWORD HKLM \
         "Software\Microsoft\Windows\Windows Error Reporting\LocalDumps\@CMAKE_PROJECT_NAME@.exe" \
@@ -141,15 +141,15 @@ set(_qgc_nsis_extra_uninstall
     ; The CPack template reads these before this block runs, in the 32-bit
     ; view; re-read them under the 64-bit view the installer wrote them in.
     ReadRegStr $START_MENU SHCTX \
-        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" "StartMenu"
+        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" "StartMenu"
     ReadRegStr $DO_NOT_ADD_TO_PATH SHCTX \
-        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" "DoNotAddToPath"
+        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" "DoNotAddToPath"
     ReadRegStr $ADD_TO_PATH_ALL_USERS SHCTX \
-        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" "AddToPathAllUsers"
+        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" "AddToPathAllUsers"
     ReadRegStr $ADD_TO_PATH_CURRENT_USER SHCTX \
-        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" "AddToPathCurrentUser"
+        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" "AddToPathCurrentUser"
     ReadRegStr $INSTALL_DESKTOP SHCTX \
-        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CMAKE_PROJECT_NAME@" "InstallToDesktop"
+        "Software\Microsoft\Windows\CurrentVersion\Uninstall\@CPACK_PACKAGE_INSTALL_REGISTRY_KEY@" "InstallToDesktop"
     ${GetParameters} $R0
     ${GetOptions} $R0 "-LEAVE_DATA=" $R1
     StrCmp $R1 "1" qgc_keep_app_data
@@ -208,23 +208,23 @@ set(_qgc_nsis_create_icons
     !macroend
 
     CreateShortCut \
-        "$SMPROGRAMS\$STARTMENU_FOLDER\@CMAKE_PROJECT_NAME@.lnk" \
+        "$SMPROGRAMS\$STARTMENU_FOLDER\QGroundControl QDrive Beta.lnk" \
         "$INSTDIR\bin\@CMAKE_PROJECT_NAME@.exe" "" \
         "$INSTDIR\bin\@CMAKE_PROJECT_NAME@.exe" 0
     CreateShortCut \
-        "$SMPROGRAMS\$STARTMENU_FOLDER\@CMAKE_PROJECT_NAME@ (GPU Safe Mode).lnk" \
+        "$SMPROGRAMS\$STARTMENU_FOLDER\QGroundControl QDrive Beta (GPU Safe Mode).lnk" \
         "$INSTDIR\bin\@CMAKE_PROJECT_NAME@.exe" "-swrast" \
         "$INSTDIR\bin\@CMAKE_PROJECT_NAME@.exe" 0
     !insertmacro QGCDemoteShortCut \
-        "$SMPROGRAMS\$STARTMENU_FOLDER\@CMAKE_PROJECT_NAME@ (GPU Safe Mode).lnk"
+        "$SMPROGRAMS\$STARTMENU_FOLDER\QGroundControl QDrive Beta (GPU Safe Mode).lnk"
 ]=]
 )
 string(CONFIGURE "${_qgc_nsis_create_icons}" CPACK_NSIS_CREATE_ICONS_EXTRA @ONLY)
 
 set(_qgc_nsis_delete_icons
     [=[
-    Delete "$SMPROGRAMS\$MUI_TEMP\@CMAKE_PROJECT_NAME@.lnk"
-    Delete "$SMPROGRAMS\$MUI_TEMP\@CMAKE_PROJECT_NAME@ (GPU Safe Mode).lnk"
+    Delete "$SMPROGRAMS\$MUI_TEMP\QGroundControl QDrive Beta.lnk"
+    Delete "$SMPROGRAMS\$MUI_TEMP\QGroundControl QDrive Beta (GPU Safe Mode).lnk"
 ]=]
 )
 string(CONFIGURE "${_qgc_nsis_delete_icons}" CPACK_NSIS_DELETE_ICONS_EXTRA @ONLY)
@@ -235,8 +235,8 @@ string(CONFIGURE "${_qgc_nsis_delete_icons}" CPACK_NSIS_DELETE_ICONS_EXTRA @ONLY
 set(CPACK_NSIS_COMPRESSOR "/SOLID /FINAL lzma")
 set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL OFF)
 set(CPACK_NSIS_MODIFY_PATH OFF)
-set(CPACK_NSIS_DISPLAY_NAME "${CMAKE_PROJECT_NAME}")
-set(CPACK_NSIS_PACKAGE_NAME "${CMAKE_PROJECT_NAME} ${CMAKE_SYSTEM_PROCESSOR} ${CMAKE_PROJECT_VERSION}")
+set(CPACK_NSIS_DISPLAY_NAME "QGroundControl QDrive Beta")
+set(CPACK_NSIS_PACKAGE_NAME "QGroundControl QDrive Beta ${CMAKE_SYSTEM_PROCESSOR} ${CMAKE_PROJECT_VERSION}")
 set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\${CMAKE_PROJECT_NAME}.exe")
 set(CPACK_NSIS_HELP_LINK "https://qgroundcontrol.com/#resources")
 set(CPACK_NSIS_URL_INFO_ABOUT "${CPACK_PACKAGE_HOMEPAGE_URL}")

@@ -31,15 +31,15 @@ set(QGC_APP_DESCRIPTION
     CACHE STRING "Application description"
 )
 set(QGC_ORG_NAME
-    "QGroundControl"
+    "QGC-QDrive-Beta"
     CACHE STRING "Organization name"
 )
 set(QGC_ORG_DOMAIN
-    "qgroundcontrol.com"
+    "jackhurley303.github.io"
     CACHE STRING "Organization domain"
 )
 set(QGC_PACKAGE_NAME
-    "org.mavlink.qgroundcontrol"
+    "io.github.jackhurley303.qgroundcontrol.beta"
     CACHE STRING "Package identifier"
 )
 

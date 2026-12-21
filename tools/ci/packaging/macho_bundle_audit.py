@@ -169,7 +169,7 @@ class Resolver:
 def audit_load_commands(bundle: Path, otool: str = "otool") -> tuple[int, list[str]]:
     """Return the number of Mach-O files in *bundle* and a line for each library one can't load."""
     files = macho_files(bundle)
-    executable = bundle / "Contents" / "MacOS" / bundle.stem
+    executable = bundle / "Contents" / "MacOS" / "QGroundControl"
     commands: dict[Path, LoadCommands] = {}
     problems: list[str] = []
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:

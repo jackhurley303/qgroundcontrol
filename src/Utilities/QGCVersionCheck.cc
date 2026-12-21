@@ -25,13 +25,17 @@ namespace {
 
 std::optional<QVersionNumber> _parseVersion(const QString& versionString)
 {
-    static const QRegularExpression regExp(QStringLiteral("^v(\\d+)\\.(\\d+)\\.(\\d+)"));
+    static const QRegularExpression regExp(QStringLiteral("^v(\\d+)\\.(\\d+)\\.(\\d+)(?:-beta\\.(\\d+))?"));
     const QRegularExpressionMatch match = regExp.match(versionString.trimmed());
     if (!match.hasMatch()) {
         return std::nullopt;
     }
 
-    return QVersionNumber(match.captured(1).toInt(), match.captured(2).toInt(), match.captured(3).toInt());
+    // A release sorts above its own betas: a bare version takes a fourth segment no beta number reaches.
+    constexpr int kReleaseSegment = 0x7fffffff;
+    const QString betaNumber = match.captured(4);
+    return QVersionNumber({match.captured(1).toInt(), match.captured(2).toInt(), match.captured(3).toInt(),
+                           betaNumber.isEmpty() ? kReleaseSegment : betaNumber.toInt()});
 }
 
 }  // namespace
@@ -65,7 +69,7 @@ bool QGCVersionCheck::shouldNotify(const QString& latestVersion, const QString& 
 
 void QGCVersionCheck::start()
 {
-    if (!_parseVersion(QCoreApplication::applicationVersion())) {
+    if (!_parseVersion(QStringLiteral("v5.2.0-beta.5"))) {
         return;
     }
 
@@ -103,7 +107,7 @@ void QGCVersionCheck::_downloadComplete(bool success, const QString& localFile, 
     const QString version = textStream.readLine();
     qCDebug(QGCVersionCheckLog) << version;
 
-    if (!isNewerVersion(QCoreApplication::applicationVersion(), version)) {
+    if (!isNewerVersion(QStringLiteral("v5.2.0-beta.5"), version)) {
         return;
     }
 
@@ -114,7 +118,7 @@ void QGCVersionCheck::_downloadComplete(bool success, const QString& localFile, 
     if (shouldNotify(version, lastNotifiedFact->rawValue().toString())) {
         lastNotifiedFact->setRawValue(version);
         const QString url = QGCCorePlugin::instance()->stableDownloadUrl();
-        qgcApp()->showAppMessage(tr("There is a newer version of %1 available. You can download it from <a href=\"%2\">%2</a>.").arg(QCoreApplication::applicationName(), url),
+        qgcApp()->showAppMessage(tr("There is a newer version of %1 available. You can download it from <a href=\"%2\">%2</a>.").arg(QStringLiteral("QGroundControl QDrive Beta"), url),
                                  tr("New Version Available"));
     }
 }

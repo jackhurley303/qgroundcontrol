@@ -398,9 +398,7 @@ void QGCApplication::_initForNormalAppBoot()
     // Connect links with flag AutoconnectLink
     LinkManager::instance()->startAutoConnectedLinks();
 
-#ifndef QGC_DAILY_BUILD
     QGCVersionCheck::instance()->start();
-#endif
 }
 
 void QGCApplication::reportMissingParameter(int componentId, const QString& name)
