@@ -19,6 +19,8 @@ Each row shows the vehicle's image, its name and its type.
 ## Edit a Vehicle
 
 The dialog keeps your changes until you click **Save**. **Cancel** discards them.
+While a vehicle is connected, **Fill from Connected Vehicle** sets the **Type**, **Firmware** and **Firmware Version**
+that the vehicle reports and a vehicle file can hold. It sets **Firmware Version** only together with **Firmware**.
 
 - **Identity**: the **Name**, **Manufacturer** and **Model**. A vehicle must have a name.
 - **Active**: turn off for a vehicle that you no longer fly. The list hides it unless **Show inactive vehicles** is on.

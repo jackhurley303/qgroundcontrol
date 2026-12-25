@@ -9,15 +9,16 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSaveFile>
-#include <QtCore/QVariantMap>
 #include <QtQml/QJSEngine>
 
 #include "AppSettings.h"
+#include "MultiVehicleManager.h"
 #include "QGCFileWatcher.h"
 #include "QGCLoggingCategory.h"
 #include "QGCMAVLink.h"
 #include "QmlObjectListModel.h"
 #include "SettingsManager.h"
+#include "Vehicle.h"
 #include "VehicleProfile.h"
 #include "VehicleProfileEntry.h"
 
@@ -238,6 +239,33 @@ QVariantList VehicleProfileManager::firmwareTypes()
         types.append(entry);
     }
     return types;
+}
+
+QVariantMap VehicleProfileManager::connectedVehicleFields()
+{
+    QVariantMap fields;
+    const Vehicle* const vehicle = MultiVehicleManager::instance()->activeVehicle();
+    if (!vehicle) {
+        return fields;
+    }
+
+    const auto mavType = static_cast<QGCMAVLinkTypes::VehicleClass_t>(vehicle->vehicleType());
+    if (VehicleProfile::allowedMavTypes().contains(mavType)) {
+        fields[QStringLiteral("mavType")] = mavType;
+    }
+
+    const QGCMAVLinkTypes::FirmwareClass_t firmware = QGCMAVLink::firmwareClass(vehicle->firmwareType());
+    if (VehicleProfile::allowedFirmwareTypes().contains(firmware)) {
+        fields[QStringLiteral("firmware")] = firmware;
+
+        // Only with its firmware: alone, the version would sit next to the entry's other firmware.
+        if (vehicle->firmwareMajorVersion() != Vehicle::versionNotSetValue) {
+            fields[QStringLiteral("firmwareVersion")] =
+                QStringLiteral("%1.%2.%3").arg(vehicle->firmwareMajorVersion()).arg(vehicle->firmwareMinorVersion()).arg(vehicle->firmwarePatchVersion());
+        }
+    }
+
+    return fields;
 }
 
 VehicleProfileEntry* VehicleProfileManager::vehicleById(const QString& id) const

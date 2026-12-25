@@ -8,6 +8,7 @@
 #include <QtCore/QSet>
 #include <QtCore/QString>
 #include <QtCore/QVariantList>
+#include <QtCore/QVariantMap>
 #include <QtQmlIntegration/QtQmlIntegration>
 
 Q_DECLARE_LOGGING_CATEGORY(VehicleProfileManagerLog)
@@ -84,6 +85,12 @@ public:
     /// with VehicleProfileEntry::setFlightControllerFirmware(), `text` is
     /// QGCMAVLink::firmwareClassToString() for that value.
     Q_INVOKABLE static QVariantList firmwareTypes();
+
+    /// The active vehicle's `mavType`, `firmware` and `firmwareVersion`, in the values that
+    /// mavTypes() and firmwareTypes() use. A type or firmware which the file format does not
+    /// allow, and a version which the vehicle has not sent, are left out. So is the version of a
+    /// firmware which is left out. Empty with no vehicle.
+    Q_INVOKABLE static QVariantMap connectedVehicleFields();
 
     QmlObjectListModel* vehicles() const { return _vehicles; }
 

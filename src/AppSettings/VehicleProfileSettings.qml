@@ -376,6 +376,23 @@ SettingsPage {
                 imagePathField.text = ""
             }
 
+            // Stages the connected vehicle's values like typed ones: Save writes them, Cancel drops them.
+            function _fillFromConnectedVehicle() {
+                var fields = VehicleProfileManager.connectedVehicleFields()
+                if (fields.mavType !== undefined) {
+                    _mavType = fields.mavType
+                    mavTypeCombo.currentIndex = root._indexForValue(root._mavTypeOptions, _mavType)
+                }
+                if (fields.firmware !== undefined) {
+                    _fcFirmware = fields.firmware
+                    firmwareCombo.currentIndex = root._indexForValue(root._firmwareOptions, _fcFirmware)
+                }
+                if (fields.firmwareVersion !== undefined) {
+                    _fcFirmwareVersion = fields.firmwareVersion
+                    fcFirmwareVersionField.text = _fcFirmwareVersion
+                }
+            }
+
             Component.onCompleted: editDialog._loadFromEntry(editDialog.editingEntry)
 
             function _editingEntryIsListed() {
@@ -603,6 +620,13 @@ SettingsPage {
                     id:         formColumn
                     width:      ScreenTools.defaultFontPixelWidth * 60
                     spacing:    ScreenTools.defaultFontPixelHeight / 2
+
+                    QGCButton {
+                        objectName: "vehicleFillFromConnectedButton"
+                        text:       qsTr("Fill from Connected Vehicle")
+                        enabled:    !!QGroundControl.multiVehicleManager.activeVehicle
+                        onClicked:  editDialog._fillFromConnectedVehicle()
+                    }
 
                     SectionHeader {
                         Layout.fillWidth:   true

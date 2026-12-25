@@ -3,11 +3,11 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QString>
 
-#include "UnitTest.h"
+#include "VehicleTestManualConnect.h"
 
 /// Tests for VehicleProfileManager: the folder of `.vehicle` files, create, save, delete, and
 /// reload after a change made outside QGC.
-class VehicleProfileManagerTest : public UnitTest
+class VehicleProfileManagerTest : public VehicleTestManualConnect
 {
     Q_OBJECT
 
@@ -32,8 +32,13 @@ private slots:
     void _duplicateIdSkipped();
     void _idChangedOnDiskReplacesEntry();
     void _followsSavePathChange();
+    void _connectedVehicleFields_data();
+    void _connectedVehicleFields();
+    void _connectedVehicleFieldsAddsVersionWhenItArrives();
 
 private:
+    /// Connects a MockLink vehicle of this firmware and type and waits for its initial connect.
+    void _connectVehicle(MAV_AUTOPILOT autopilot, MAV_TYPE vehicleType, MockConfiguration::FailureMode_t failureMode = MockConfiguration::FailNone);
     /// A valid version 1 `.vehicle` file with this id and name.
     static QByteArray _vehicleJson(const QString& id, const QString& name);
     /// Writes `bytes` in place, the way an outside tool that does not write atomically would.

@@ -11,8 +11,9 @@
 class QQuickItem;
 class VehicleProfileEntry;
 
-/// UI tests for the number fields of the Settings > Vehicles edit dialog: what a field shows is
-/// what Save writes, a cleared field saves zero, and a decimal comma cannot reach the value.
+/// UI tests for the Settings > Vehicles edit dialog: what a number field shows is what Save
+/// writes, a cleared field saves zero, a decimal comma cannot reach the value, and the fill button
+/// stages the connected vehicle's values.
 /// The vehicle list is a temporary folder, so the tests never touch the user's vehicles.
 class VehicleProfileSettingsUITest : public QmlUITestBase
 {
@@ -23,6 +24,7 @@ private slots:
     void cleanup() override;
     void _testClearedNumberFieldsSaveZero();
     void _testDecimalCommaIsRefused();
+    void _testFillFromConnectedVehicle();
 
 private:
     /// Creates and saves a vehicle with a weight, a flight time and one battery.

@@ -1490,7 +1490,9 @@ VEHICLE_PROFILES = PRSpec(
         "down. VehicleProfileManager loads every file in the folder, creates, saves and deletes "
         "files, writes each save atomically, and reloads the list when a file changes outside "
         "QGroundControl. It follows a change of the save path at runtime.",
-        "A new Vehicles page in Settings lists the vehicles and edits each one.",
+        "A new Vehicles page in Settings lists the vehicles and edits each one. While a vehicle is "
+        "connected, the editor's Fill from Connected Vehicle button copies its type, firmware and "
+        "firmware version into the form.",
     ),
     include_paths=(
         "src/Settings/AppSettings.h",

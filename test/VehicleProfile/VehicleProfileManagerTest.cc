@@ -14,10 +14,12 @@
 #include <QtTest/QSignalSpy>
 
 #include "AppSettings.h"
+#include "MockLink.h"
 #include "QGCFileWatcher.h"
 #include "QGCMAVLink.h"
 #include "QmlObjectListModel.h"
 #include "SettingsManager.h"
+#include "Vehicle.h"
 #include "VehicleProfile.h"
 #include "VehicleProfileEntry.h"
 #include "VehicleProfileManager.h"
@@ -591,4 +593,83 @@ void VehicleProfileManagerTest::_followsSavePathChange()
     QTRY_COMPARE_WITH_TIMEOUT(manager->folder(), expectedFolder, TestTimeout::mediumMs());
     QCOMPARE(manager->vehicles()->count(), 1);
     QCOMPARE(entryAt(*manager, 0)->id(), QString(kIdA));
+}
+
+void VehicleProfileManagerTest::_connectVehicle(MAV_AUTOPILOT autopilot, MAV_TYPE vehicleType, MockConfiguration::FailureMode_t failureMode)
+{
+    MockConfiguration* const config = new MockConfiguration(QStringLiteral("Vehicle Profile MockLink"));
+    config->setFirmwareType(autopilot);
+    config->setVehicleType(vehicleType);
+    config->setFailureMode(failureMode);
+    _mockLink = MockLink::startMockLink(config);  // cleanup() disconnects it
+    QVERIFY(_mockLink);
+    QTRY_VERIFY_WITH_TIMEOUT(MultiVehicleManager::instance()->activeVehicle(), TestTimeout::longMs());
+    QTRY_VERIFY_WITH_TIMEOUT(MultiVehicleManager::instance()->activeVehicle()->isInitialConnectComplete(), TestTimeout::longMs());
+}
+
+void VehicleProfileManagerTest::_connectedVehicleFields_data()
+{
+    QTest::addColumn<int>("autopilot");
+    QTest::addColumn<int>("vehicleType");
+    QTest::addColumn<QVariantMap>("expected");
+
+    const auto fields = [](const QVariant& mavType, const QVariant& firmware, const QString& version) {
+        QVariantMap map;
+        if (!version.isEmpty()) {
+            map[QStringLiteral("firmwareVersion")] = version;
+        }
+        if (mavType.isValid()) {
+            map[QStringLiteral("mavType")] = mavType;
+        }
+        if (firmware.isValid()) {
+            map[QStringLiteral("firmware")] = firmware;
+        }
+        return map;
+    };
+
+    QTest::newRow("PX4 quadrotor") << int(MAV_AUTOPILOT_PX4) << int(MAV_TYPE_QUADROTOR) << fields(int(MAV_TYPE_QUADROTOR), int(MAV_AUTOPILOT_PX4), QStringLiteral("1.17.0"));
+    QTest::newRow("ArduPilot fixed wing") << int(MAV_AUTOPILOT_ARDUPILOTMEGA) << int(MAV_TYPE_FIXED_WING)
+                                          << fields(int(MAV_TYPE_FIXED_WING), int(MAV_AUTOPILOT_ARDUPILOTMEGA), QStringLiteral("4.7.0"));
+    QTest::newRow("type a profile refuses") << int(MAV_AUTOPILOT_PX4) << int(MAV_TYPE_ANTENNA_TRACKER) << fields(QVariant(), int(MAV_AUTOPILOT_PX4), QStringLiteral("1.17.0"));
+    QTest::newRow("firmware a profile refuses") << int(MAV_AUTOPILOT_BETAFLIGHT) << int(MAV_TYPE_QUADROTOR) << fields(int(MAV_TYPE_QUADROTOR), QVariant(), QString());
+}
+
+void VehicleProfileManagerTest::_connectedVehicleFields()
+{
+    QFETCH(int, autopilot);
+    QFETCH(int, vehicleType);
+    QFETCH(QVariantMap, expected);
+
+    if ((autopilot == MAV_AUTOPILOT_ARDUPILOTMEGA) && !apmFirmwareSupported()) {
+        QSKIP("ArduPilot support not registered in this build");
+    }
+    if ((autopilot == MAV_AUTOPILOT_BETAFLIGHT) && !betaflightFirmwareSupported()) {
+        QSKIP("Betaflight support not registered in this build");
+    }
+
+    QVERIFY(VehicleProfileManager::connectedVehicleFields().isEmpty());
+
+    _connectVehicle(static_cast<MAV_AUTOPILOT>(autopilot), static_cast<MAV_TYPE>(vehicleType));
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    // The Betaflight mock sends no version, so set one: a refused firmware must hide it too.
+    if (autopilot == MAV_AUTOPILOT_BETAFLIGHT) {
+        MultiVehicleManager::instance()->activeVehicle()->setFirmwareVersion(4, 5, 0);
+    }
+    QCOMPARE(VehicleProfileManager::connectedVehicleFields(), expected);
+}
+
+void VehicleProfileManagerTest::_connectedVehicleFieldsAddsVersionWhenItArrives()
+{
+    expectLogMessage("Utilities.StateMachine.RetryableRequestMessageState", QtWarningMsg, QRegularExpression(QStringLiteral("RequestAutopilotVersion.*Max retries exhausted")));
+    _connectVehicle(MAV_AUTOPILOT_PX4, MAV_TYPE_QUADROTOR, MockConfiguration::FailInitialConnectRequestMessageAutopilotVersionFailure);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    verifyExpectedLogMessage();
+    QVERIFY(!VehicleProfileManager::connectedVehicleFields().contains(QStringLiteral("firmwareVersion")));
+
+    MultiVehicleManager::instance()->activeVehicle()->setFirmwareVersion(1, 15, 2);
+    QCOMPARE(VehicleProfileManager::connectedVehicleFields().value(QStringLiteral("firmwareVersion")).toString(), QStringLiteral("1.15.2"));
 }

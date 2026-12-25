@@ -1,5 +1,6 @@
 #include "VehicleProfileSettingsUITest.h"
 
+#include <QtCore/QFile>
 #include <QtCore/QLocale>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QVariantMap>
@@ -8,6 +9,9 @@
 #include <QtTest/QTest>
 
 #include "AppSettings.h"
+#include "MockLink.h"
+#include "QGCMAVLink.h"
+#include "QmlObjectListModel.h"
 #include "SettingsManager.h"
 #include "UnitsSettings.h"
 #include "VehicleProfileEntry.h"
@@ -141,4 +145,102 @@ void VehicleProfileSettingsUITest::_testDecimalCommaIsRefused()
     QCOMPARE(entry->maxFlightTimeMinutes(), 1200);
 
     stopUI();
+}
+
+void VehicleProfileSettingsUITest::_testFillFromConnectedVehicle()
+{
+    VehicleProfileEntry* const entry = _createSavedVehicle();
+    QVERIFY(entry);
+    entry->setMavType(MAV_TYPE_FIXED_WING);
+    entry->setFlightControllerFirmware(MAV_AUTOPILOT_GENERIC);
+    QVERIFY(VehicleProfileManager::instance()->saveVehicle(entry));
+    const auto fileBytes = [entry] {
+        QFile file(entry->filePath());
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    const QByteArray savedBytes = fileBytes();
+    QVERIFY(!savedBytes.isEmpty());
+
+    const QString button = QStringLiteral("vehicleFillFromConnectedButton");
+    const QString quadrotor = QGCMAVLink::mavTypeToString(MAV_TYPE_QUADROTOR);
+    const QString px4 = QGCMAVLink::firmwareClassToString(QGCMAVLink::FirmwareClassPX4);
+
+    startUI();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(_openEditor(entry));
+    QVERIFY(verifyEnabled(button, false, QStringLiteral("no vehicle")));
+
+    Vehicle* vehicle = nullptr;
+    const QPointer<MockLink> mockLink = connectMockLinkAndWaitReady([] { return MockLink::startPX4MockLink(); }, vehicle);
+    QVERIFY(mockLink);
+    const auto linkGuard = qScopeGuard([this, mockLink] { disconnectMockLink(mockLink); });
+    QVERIFY(verifyEnabled(button, true, QStringLiteral("vehicle connected")));
+
+    const auto typeAndFill = [&] {
+        QVERIFY(_typeIntoField(QStringLiteral("vehicleNameField"), QStringLiteral("Typed")));
+        QVERIFY(_typeIntoField(QStringLiteral("vehicleWeightField"), QStringLiteral("2.25")));
+        QVERIFY(_typeIntoField(QStringLiteral("vehicleFcFirmwareVersionField"), QStringLiteral("0.1")));
+        QVERIFY(clickButton(button));
+        QVERIFY(clickButton(button));
+        QVERIFY(verifyProperty(QStringLiteral("vehicleMavTypeCombo"), "currentText", quadrotor, QStringLiteral("type filled")));
+        QVERIFY(verifyProperty(QStringLiteral("vehicleFirmwareCombo"), "currentText", px4, QStringLiteral("firmware filled")));
+        QVERIFY(verifyText(QStringLiteral("vehicleFcFirmwareVersionField"), QStringLiteral("1.17.0"), QStringLiteral("version filled")));
+        QVERIFY(verifyText(QStringLiteral("vehicleNameField"), QStringLiteral("Typed"), QStringLiteral("name kept")));
+        QVERIFY(verifyText(QStringLiteral("vehicleWeightField"), QStringLiteral("2.25"), QStringLiteral("weight kept")));
+    };
+
+    typeAndFill();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(rejectDialog());
+    QTRY_VERIFY_WITH_TIMEOUT(!dialogVisible(QStringLiteral("Edit Vehicle")), TestTimeout::mediumMs());
+    QCOMPARE(fileBytes(), savedBytes);
+    QCOMPARE(entry->mavType(), int(MAV_TYPE_FIXED_WING));
+    QCOMPARE(entry->flightControllerFirmware(), int(MAV_AUTOPILOT_GENERIC));
+
+    QVERIFY(clickButton(QStringLiteral("editVehicleButton_") + entry->id()));
+    QVERIFY(waitForDialog(QStringLiteral("Edit Vehicle")));
+    typeAndFill();
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY(acceptDialog());
+    QTRY_VERIFY_WITH_TIMEOUT(!dialogVisible(QStringLiteral("Edit Vehicle")), TestTimeout::mediumMs());
+    QCOMPARE(entry->mavType(), int(MAV_TYPE_QUADROTOR));
+    QCOMPARE(entry->flightControllerFirmware(), int(MAV_AUTOPILOT_PX4));
+    QCOMPARE(entry->flightControllerFirmwareVersion(), QStringLiteral("1.17.0"));
+    QCOMPARE(entry->name(), QStringLiteral("Typed"));
+    QCOMPARE(entry->weightKg(), 2.25);
+    QVERIFY(fileBytes() != savedBytes);
+
+    // A new vehicle. The Add button has no objectName and sits at the right end of its row.
+    QVERIFY(clickItemFraction(QStringLiteral("addVehicleRow"), 0.98, 0.5));
+    QVERIFY(waitForDialog(QStringLiteral("Edit Vehicle")));
+    QVERIFY(_typeIntoField(QStringLiteral("vehicleNameField"), QStringLiteral("Added")));
+    QVERIFY(clickButton(button));
+    QVERIFY(acceptDialog());
+    QTRY_VERIFY_WITH_TIMEOUT(!dialogVisible(QStringLiteral("Edit Vehicle")), TestTimeout::mediumMs());
+    const QmlObjectListModel* const vehicles = VehicleProfileManager::instance()->vehicles();
+    QCOMPARE(vehicles->count(), 2);
+    const VehicleProfileEntry* added = nullptr;
+    for (int i = 0; i < vehicles->count(); ++i) {
+        const VehicleProfileEntry* const candidate = vehicles->value<VehicleProfileEntry*>(i);
+        if (candidate->name() == QStringLiteral("Added")) {
+            added = candidate;
+        }
+    }
+    QVERIFY(added);
+    QCOMPARE(added->mavType(), int(MAV_TYPE_QUADROTOR));
+    QCOMPARE(added->flightControllerFirmware(), int(MAV_AUTOPILOT_PX4));
+    QCOMPARE(added->flightControllerFirmwareVersion(), QStringLiteral("1.17.0"));
+
+    // The vehicle disconnects while the dialog is open.
+    QVERIFY(clickButton(QStringLiteral("editVehicleButton_") + entry->id()));
+    QVERIFY(waitForDialog(QStringLiteral("Edit Vehicle")));
+    QVERIFY(verifyEnabled(button, true, QStringLiteral("vehicle still connected")));
+    disconnectMockLink(mockLink);
+    QVERIFY(verifyEnabled(button, false, QStringLiteral("vehicle disconnected")));
 }
