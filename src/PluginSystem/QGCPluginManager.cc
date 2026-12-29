@@ -526,6 +526,12 @@ void QGCPluginManager::_addContributions(const PluginLoadInfo& record)
         emit flyViewPanelItemsChanged();
     }
 
+    if (!contributions.flyViewMapItem.isEmpty()) {
+        qCDebug(QGCPluginManagerLog) << "  - Provides fly-view map item:" << contributions.flyViewMapItem["source"];
+        _flyViewMapItems.append(contributions.flyViewMapItem);
+        emit flyViewMapItemsChanged();
+    }
+
     if (!contributions.planViewPanelItem.isEmpty()) {
         qCDebug(QGCPluginManagerLog) << "  - Provides plan-view panel:" << contributions.planViewPanelItem["panelUrl"];
         _planViewPanelItems.append(contributions.planViewPanelItem);
@@ -586,6 +592,11 @@ void QGCPluginManager::_removeContributionsForPlugin(const QString& pluginId)
         }
     }
     emit flyViewPanelItemsChanged();
+
+    // Signalled only on a change: the map makes every item in the list again
+    if (_flyViewMapItems.removeIf([&pluginId](const QVariant& item) { return item.toMap()["pluginId"].toString() == pluginId; }) > 0) {
+        emit flyViewMapItemsChanged();
+    }
 
     // Remove plan-view panel item for this plugin
     for (int i = _planViewPanelItems.size() - 1; i >= 0; --i) {

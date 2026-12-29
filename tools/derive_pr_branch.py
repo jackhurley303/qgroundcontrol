@@ -364,6 +364,8 @@ PLUGIN_SDK = PRSpec(
         "test/QmlUITests/CMakeLists.txt",
         "test/QmlUITests/ToolDrawerEscapeUITest.cc",
         "test/QmlUITests/ToolDrawerEscapeUITest.h",
+        "src/FlyView/FlyViewGeoMap.qml",
+        "src/FlyView/FlyViewPluginMapItems.qml",
         "src/FlyView/FlyViewPluginPanel.qml",
         "src/FlyView/FlyViewPluginButtonStrip.qml",
         "src/FlyView/FlightDisplayViewReplayVideo.qml",
@@ -373,9 +375,9 @@ PLUGIN_SDK = PRSpec(
         "src/PlanView/PlanViewActionContext.h",
         "src/PlanView/PlanViewActionContext.cc",
         "src/PlanView/CMakeLists.txt",
-        # The consumption side of the contribution seams. QGCPluginManager's four
+        # The consumption side of the contribution seams. QGCPluginManager's five
         # Q_PROPERTYs (toolMenuItems, replayExtension, flyViewPanelItems,
-        # planViewPanelItems) are inert without these: QGroundControlQmlGlobal is what
+        # flyViewMapItems, planViewPanelItems) are inert without these: QGroundControlQmlGlobal is what
         # puts `pluginManager` on the QML global in the first place, and the rest are the
         # only things that bind to it. Their CMake registration lives in
         # src/QmlControls/ and src/Toolbar/CMakeLists.txt, both unmodified upstream.
@@ -562,6 +564,8 @@ PLUGIN_SDK = PRSpec(
             (
                 "src/QmlControls/QGroundControlQmlGlobal.h",
                 "src/QmlControls/QGroundControlQmlGlobal.cc",
+                "src/FlyView/FlyViewGeoMap.qml",
+                "src/FlyView/FlyViewPluginMapItems.qml",
                 "src/FlyView/FlyViewPluginPanel.qml",
                 "src/FlyView/FlyViewPluginButtonStrip.qml",
                 "src/FlyView/FlightDisplayViewReplayVideo.qml",

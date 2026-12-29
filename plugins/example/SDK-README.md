@@ -149,7 +149,8 @@ QGC maintainers share one discipline:
 ## Try it
 
 The example already contributes a real fly-view and plan-view panel plus a tool-menu
-page (`ExampleFlyViewPanel.qml`, `ExamplePlanViewPanel.qml`, `ExamplePluginView.qml`,
+page, and a pin on the Fly View map (`ExampleFlyViewPanel.qml`, `ExamplePlanViewPanel.qml`,
+`ExamplePluginView.qml`, `ExampleFlyViewMapItem.qml`,
 and their dock/toolbar counterparts, bundled via `ExamplePlugin.qrc`) built entirely
 against the `QGroundControl.PluginUI` module documented above. `tools/verify_plugin_out_of_tree.py`
 (installed alongside its schema at `<sdk>/tools/`) is the one command that builds it

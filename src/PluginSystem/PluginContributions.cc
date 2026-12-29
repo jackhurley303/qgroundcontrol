@@ -184,11 +184,40 @@ bool parsePanel(const QJsonObject& contributes, const char* key, const PluginMan
     return true;
 }
 
+bool parseFlyViewMap(const QJsonObject& contributes, const PluginManifest& manifest, const QString& packageDir, QVariantMap* itemOut, QString* errorOut)
+{
+    const QJsonValue value = contributes.value(QStringLiteral("flyViewMap"));
+    if (value.isUndefined()) {
+        return true;
+    }
+    if (!value.isObject()) {
+        if (errorOut) {
+            *errorOut = QStringLiteral("'flyViewMap' must be an object");
+        }
+        return false;
+    }
+
+    QString error;
+    QString source;
+    if (!requireStringField(value.toObject(), "source", &source, &error)) {
+        if (errorOut) {
+            *errorOut = QStringLiteral("flyViewMap: %1").arg(error);
+        }
+        return false;
+    }
+
+    QVariantMap item;
+    item[QStringLiteral("pluginId")] = manifest.id;
+    item[QStringLiteral("source")] = resolveUrl(source, packageDir);
+    *itemOut = item;
+    return true;
+}
+
 }  // namespace
 
 bool PluginContributions::contributesQml() const
 {
-    return !toolMenuItem.isEmpty() || !flyViewPanelItem.isEmpty() || !planViewPanelItem.isEmpty();
+    return !toolMenuItem.isEmpty() || !flyViewPanelItem.isEmpty() || !planViewPanelItem.isEmpty() || !flyViewMapItem.isEmpty();
 }
 
 PluginContributions PluginContributions::fromManifest(const PluginManifest& manifest, const QString& packageDir, QString* errorOut)
@@ -200,6 +229,7 @@ PluginContributions PluginContributions::fromManifest(const PluginManifest& mani
     if (!parseToolMenu(contributes, manifest, packageDir, &contributions.toolMenuItem, &error) ||
         !parsePanel(contributes, "flyViewPanel", manifest, packageDir, &contributions.flyViewPanelItem, &error) ||
         !parsePanel(contributes, "planViewPanel", manifest, packageDir, &contributions.planViewPanelItem, &error) ||
+        !parseFlyViewMap(contributes, manifest, packageDir, &contributions.flyViewMapItem, &error) ||
         !optionalBoolField(contributes, "replay", &contributions.providesReplayExtension, &error) ||
         !optionalBoolField(contributes, "telemetryLogging", &contributions.controlsTelemetryLogging, &error)) {
         if (errorOut) {

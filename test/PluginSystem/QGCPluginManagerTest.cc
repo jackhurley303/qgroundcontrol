@@ -13,7 +13,9 @@
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtQml/QQmlComponent>
+#include <QtQml/QQmlContext>
 #include <QtQml/QQmlEngine>
+#include <QtQuick/QQuickItem>
 
 #include "Fact.h"
 #include "MultiSignalSpy.h"
@@ -487,6 +489,95 @@ void QGCPluginManagerTest::_contributionsAddedAndRemoved_test()
     manager._removeContributionsForPlugin(id);
     QVERIFY(manager.toolMenuItems().isEmpty());
     QVERIFY(manager.flyViewPanelItems().isEmpty());
+}
+
+// Runs the block the Fly View map uses, against the manager it binds to
+void QGCPluginManagerTest::_flyViewMapItems_test()
+{
+    const auto writeQml = [this](const QString& fileName, const QByteArray& qml) {
+        QFile file(tempPath(fileName));
+        if (!file.open(QIODevice::WriteOnly) || file.write(qml) != qml.size()) {
+            return QString();
+        }
+        return QUrl::fromLocalFile(file.fileName()).toString();
+    };
+    const auto mapRecord = [](const QString& id, const QString& source) {
+        PluginLoadInfo record = discoveredFixture(id, id);
+        record.manifest.contributes = QJsonObject{{QStringLiteral("flyViewMap"), QJsonObject{{QStringLiteral("source"), source}}}};
+        record.contributions = PluginContributions::fromManifest(record.manifest, QString());
+        return record;
+    };
+
+    const QString goodUrl = writeQml(QStringLiteral("Good.qml"),
+                                     "import QtQuick\n"
+                                     "Item { objectName: 'good'; property var scene; property var surfaceModel }\n");
+    const QString brokenUrl = writeQml(QStringLiteral("Broken.qml"), "import QtQuick\nItem {\n");
+    const QString bareUrl = writeQml(QStringLiteral("Bare.qml"), "import QtQuick\nItem { objectName: 'bare' }\n");
+    QVERIFY(!goodUrl.isEmpty() && !brokenUrl.isEmpty() && !bareUrl.isEmpty());
+
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/qml"));
+    QQmlComponent component(&engine);
+    component.setData(
+        "import QtQuick\n"
+        "import QGroundControl.FlyView\n"
+        "Item { FlyViewPluginMapItems { scene: 'theScene'; surfaceModel: 'theSurface' } }\n",
+        QUrl());
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    QQuickItem* const map = qobject_cast<QQuickItem*>(object.data());
+
+    const auto loadedItem = [map](const QString& name) -> QQuickItem* {
+        for (QQuickItem* loader : map->childItems()) {
+            for (QQuickItem* item : loader->childItems()) {
+                if (item->objectName() == name) {
+                    return item;
+                }
+            }
+        }
+        return nullptr;
+    };
+
+    QGCPluginManager* const manager = QGCPluginManager::instance();
+    const QString brokenId = QStringLiteral("org.test.broken");
+    const QString goodId = QStringLiteral("org.test.good");
+    const QString bareId = QStringLiteral("org.test.bare");
+    const auto removeAll = qScopeGuard([&]() {
+        for (const QString& id : {brokenId, goodId, bareId}) {
+            manager->_removeContributionsForPlugin(id);
+        }
+    });
+
+    // A broken item costs only itself
+    ignoreLogMessage("default", QtWarningMsg, QRegularExpression("Broken.qml"));
+    manager->_addContributions(mapRecord(brokenId, brokenUrl));
+    manager->_addContributions(mapRecord(goodId, goodUrl));
+    QQuickItem* const good = loadedItem(QStringLiteral("good"));
+    QVERIFY(good);
+    QCOMPARE(good->property("scene").toString(), QStringLiteral("theScene"));
+    QCOMPARE(good->property("surfaceModel").toString(), QStringLiteral("theSurface"));
+
+    // A plugin with no map item leaves the items of the others alone
+    manager->_removeContributionsForPlugin(QStringLiteral("org.test.unrelated"));
+    QCOMPARE(loadedItem(QStringLiteral("good")), good);
+
+    // Removal cuts the item off at once: its plugin is deleted before the event loop runs again
+    const QPointer<QQuickItem> departing(good);
+    manager->_removeContributionsForPlugin(goodId);
+    QVERIFY(!loadedItem(QStringLiteral("good")));
+    QVERIFY(departing);
+    QVERIFY(!departing->parentItem());
+    QVERIFY(!qmlContext(departing)->isValid());
+
+    manager->_addContributions(mapRecord(goodId, goodUrl));
+    QVERIFY(loadedItem(QStringLiteral("good")));
+
+    // An item which declares neither property still loads, and the engine says what it was not given
+    ignoreLogMessage("default", QtWarningMsg, QRegularExpression("non-existent property"));
+    expectLogMessage("default", QtWarningMsg, QRegularExpression("non-existent property \"scene\""));
+    manager->_addContributions(mapRecord(bareId, bareUrl));
+    verifyExpectedLogMessage();
+    QVERIFY(loadedItem(QStringLiteral("bare")));
 }
 
 void QGCPluginManagerTest::_loggingControllerFromManifest_test()

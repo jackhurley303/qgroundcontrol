@@ -22,6 +22,9 @@
             "defaultHeight": 18,
             "defaultPosition": [0.0, 0.0]
         },
+        "flyViewMap": {
+            "source": "qrc:/qml/ExampleFlyViewMapItem.qml"
+        },
         "planViewPanel": {
             "panel": "qrc:/qml/ExamplePlanViewPanel.qml",
             "dock": "qrc:/qml/ExamplePlanViewDockItem.qml",

@@ -66,6 +66,7 @@ Or manually copy from:
 
 - Adds "Example Plugin" menu item to the Tools menu
 - Shows a simple info page when clicked
+- Puts a pin on the Fly View map, 50 m east of the vehicle
 - Demonstrates plugin interface implementation
 - Shows how to use Qt resources in plugins
 - **Demonstrates custom toolbar support for plugin pages**

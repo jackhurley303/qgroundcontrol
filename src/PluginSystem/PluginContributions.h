@@ -37,6 +37,7 @@ class PluginManifest;
 ///                            "defaultHeight": 18,                       // font-height units, 0 = framework default
 ///                            "defaultPosition": [0.0, 0.0] },           // x/y fractions, [-1, -1] = framework default
 ///         "planViewPanel": { ... same keys as flyViewPanel ... },
+///         "flyViewMap":    { "source": "qrc:/qml/ExampleMapItem.qml" }, // required
 ///         "replay": false,           // plugin provides a QGCReplayExtension
 ///         "telemetryLogging": false  // plugin claims exclusive tlog-logging control
 ///     }
@@ -56,6 +57,9 @@ public:
     /// Plan-view panel, same keys as flyViewPanelItem. Empty when not contributed.
     QVariantMap planViewPanelItem;
 
+    /// Fly-view map item with keys pluginId, source. Empty when not contributed.
+    QVariantMap flyViewMapItem;
+
     /// True if the manifest declares "replay": the plugin's replayExtension()
     /// is only queried when declared.
     bool providesReplayExtension = false;
@@ -66,7 +70,7 @@ public:
     bool controlsTelemetryLogging = false;
 
     /// True if any contribution carries a QML url the host has to resolve — the
-    /// tool menu entry, the fly-view panel or the plan-view panel. Keep this in
+    /// tool menu entry, the fly-view panel, the plan-view panel or the fly-view map item. Keep this in
     /// step with the members above: a new url-bearing contribution left out here
     /// renders blank when its plugin is enabled without restarting the app.
     bool contributesQml() const;

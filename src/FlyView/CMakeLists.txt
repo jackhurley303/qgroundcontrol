@@ -34,6 +34,7 @@ qt_add_qml_module(
         FlyViewOccluders.qml
         FlyViewOccluderViewer.qml
         FlyViewPluginButtonStrip.qml
+        FlyViewPluginMapItems.qml
         FlyViewPluginPanel.qml
         FlyViewToolStrip.qml
         FlyViewToolStripActionList.qml

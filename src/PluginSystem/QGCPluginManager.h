@@ -45,6 +45,7 @@ class QGCPluginManager : public QObject
     Q_PROPERTY(QVariantList        toolMenuItems      READ toolMenuItems      NOTIFY toolMenuItemsChanged)
     Q_PROPERTY(QGCReplayExtension* replayExtension    READ replayExtension    NOTIFY replayExtensionChanged)
     Q_PROPERTY(QVariantList        flyViewPanelItems  READ flyViewPanelItems  NOTIFY flyViewPanelItemsChanged)
+    Q_PROPERTY(QVariantList        flyViewMapItems    READ flyViewMapItems    NOTIFY flyViewMapItemsChanged)
     Q_PROPERTY(QVariantList        planViewPanelItems READ planViewPanelItems NOTIFY planViewPanelItemsChanged)
     // clang-format on
 
@@ -95,6 +96,10 @@ public:
     /// Each item is a QVariantMap with keys: pluginId, name, panelUrl, dockUrl,
     /// defaultWidth, defaultHeight, defaultXFraction, defaultYFraction
     QVariantList flyViewPanelItems() const { return _flyViewPanelItems; }
+
+    /// Get the list of fly-view map items from all loaded plugins.
+    /// Each item is a QVariantMap with keys: pluginId, source
+    QVariantList flyViewMapItems() const { return _flyViewMapItems; }
 
     /// Get the list of plan-view panel items from all loaded plugins.
     /// Each item is a QVariantMap with the same keys as flyViewPanelItems()
@@ -162,6 +167,9 @@ signals:
     /// Emitted when the fly-view panel items list changes
     void flyViewPanelItemsChanged();
 
+    /// Emitted when the fly-view map items list changes
+    void flyViewMapItemsChanged();
+
     /// Emitted when the plan-view panel items list changes
     void planViewPanelItemsChanged();
 
@@ -211,6 +219,7 @@ private:
 
     QVariantList _toolMenuItems;                     // List of tool menu items (from plugins)
     QVariantList _flyViewPanelItems;                 // List of fly-view panel items (from plugins)
+    QVariantList _flyViewMapItems;                   // List of fly-view map items (from plugins)
     QVariantList _planViewPanelItems;                // List of plan-view panel items (from plugins)
     PluginRecordStore _recordStore;                  // Owns the record collection and all plugin persistence
     QGCHostServicesImpl* _hostServices = nullptr;    // Service registry handed to every plugin's init()

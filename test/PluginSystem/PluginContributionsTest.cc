@@ -237,7 +237,7 @@ void PluginContributionsTest::_contributesQml_test()
     QVERIFY(!PluginContributions::fromManifest(manifestWithContributes(flagsOnly), QString(), &error).contributesQml());
     QVERIFY2(error.isEmpty(), qPrintable(error));
 
-    // Each of the three url-bearing contributions counts on its own.
+    // Each of the four url-bearing contributions counts on its own.
     QJsonObject toolMenu;
     toolMenu[QStringLiteral("title")] = QStringLiteral("Contrib");
     toolMenu[QStringLiteral("source")] = QStringLiteral("qrc:/qml/ContribView.qml");
@@ -255,7 +255,36 @@ void PluginContributionsTest::_contributesQml_test()
     withPlanView[QStringLiteral("planViewPanel")] = panel;
     QVERIFY(PluginContributions::fromManifest(manifestWithContributes(withPlanView), QString(), &error).contributesQml());
 
+    QJsonObject mapItem;
+    mapItem[QStringLiteral("source")] = QStringLiteral("qrc:/qml/ContribMapItem.qml");
+    QJsonObject withFlyViewMap;
+    withFlyViewMap[QStringLiteral("flyViewMap")] = mapItem;
+    QVERIFY(PluginContributions::fromManifest(manifestWithContributes(withFlyViewMap), QString(), &error).contributesQml());
+
     QVERIFY(!PluginContributions().contributesQml());
+}
+
+void PluginContributionsTest::_flyViewMap_test()
+{
+    QJsonObject mapItem;
+    mapItem[QStringLiteral("source")] = QStringLiteral("qml/ContribMapItem.qml");
+    QJsonObject contributes;
+    contributes[QStringLiteral("flyViewMap")] = mapItem;
+
+    const PluginManifest manifest = manifestWithContributes(contributes);
+    QString error;
+    const PluginContributions contributions = PluginContributions::fromManifest(manifest, QStringLiteral("/plugins/contrib"), &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(contributions.flyViewMapItem[QStringLiteral("pluginId")].toString(), manifest.id);
+    QCOMPARE(contributions.flyViewMapItem[QStringLiteral("source")].toString(), QStringLiteral("file:///plugins/contrib/qml/ContribMapItem.qml"));
+
+    const QList<QJsonValue> wrongShapes{QStringLiteral("qrc:/qml/ContribMapItem.qml"), QJsonObject(), QJsonObject{{QStringLiteral("source"), 1}}};
+    for (const QJsonValue& wrong : wrongShapes) {
+        contributes[QStringLiteral("flyViewMap")] = wrong;
+        error.clear();
+        QVERIFY(PluginContributions::fromManifest(manifestWithContributes(contributes), QString(), &error).flyViewMapItem.isEmpty());
+        QVERIFY2(error.contains(QStringLiteral("flyViewMap")), qPrintable(error));
+    }
 }
 
 void PluginContributionsTest::_relativeUrlsResolvedPackageRelative_test()

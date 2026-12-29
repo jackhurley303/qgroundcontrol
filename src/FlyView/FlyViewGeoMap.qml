@@ -225,6 +225,11 @@ GeoMapView {
         }
     }
 
+    FlyViewPluginMapItems {
+        scene: root.scene
+        surfaceModel: root.surfaceModel
+    }
+
     GeoMapGeoFenceVisuals {
         scene: root.scene
         surfaceModel: root.surfaceModel

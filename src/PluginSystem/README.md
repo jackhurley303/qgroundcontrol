@@ -37,7 +37,8 @@ no plugin code runs to produce or check a manifest.
 #### `PluginContributions` — Declared Contributions ([PluginContributions.h](PluginContributions.h))
 
 A pure value type parsed from the manifest's `contributes` object:
-ready-made `QVariantMap`s for the tool menu entry and the fly/plan-view panels (the
+ready-made `QVariantMap`s for the tool menu entry, the fly/plan-view panels and the
+fly-view map item (the
 exact shapes the QML consumers read, keyed by `pluginId`), plus the
 `replay`/`telemetryLogging` flags. `fromManifest(manifest, packageDir)` is a pure
 function; a malformed `contributes` block fails inspection with a legible reason. URLs
@@ -109,7 +110,8 @@ was approved — and, on macOS, any plugin whose manifest or resolved binary car
 
 Owns **one `PluginLoadInfo` record per discovered plugin, in any state** — not just the
 active ones — plus the policy decisions: which get activated, and what each contributes
-to QML (`toolMenuItems`, `flyViewPanelItems`, `planViewPanelItems`, `replayExtension`,
+to QML (`toolMenuItems`, `flyViewPanelItems`, `planViewPanelItems`, `flyViewMapItems`,
+`replayExtension`,
 `hasLoggingController`). A disabled or incompatible plugin's record is populated entirely
 from its manifest; its code never executes.
 

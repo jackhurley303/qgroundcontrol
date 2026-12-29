@@ -52,6 +52,7 @@ CMake's `configure_file`, so `hostBuildId` can be stamped with the host's build 
             "defaultPosition": [0.0, 0.0]
         },
         "planViewPanel": { "panel": "qrc:/qml/ExamplePlanViewPanel.qml" },
+        "flyViewMap": { "source": "qrc:/qml/ExampleFlyViewMapItem.qml" },
         "replay": false,
         "telemetryLogging": false
     }
@@ -84,6 +85,11 @@ CMake's `configure_file`, so `hostBuildId` can be stamped with the host's build 
     required, `dock` (collapsed dock-row QML), `defaultWidth`/`defaultHeight`
     (font-size units, 0 = framework default) and `defaultPosition` (`[x, y]` fractions
     of the view, `[-1, -1]` = framework default) optional.
+  - **`flyViewMap`** — an item on the Fly View map; `source` (QML URL) is required. The
+    item must declare the properties `scene` and `surfaceModel`, which the host sets.
+    `GeoMapPin` and the other `GeoMapItem` types already do. If one is missing, the log
+    shows `Cannot assign to non-existent property`. The host can destroy and recreate the
+    item while the plugin stays enabled, so keep state in the plugin, not in the item.
   - **`replay`** — the plugin provides a flight replay extension; its
     `replayExtension()` override is only queried when declared.
   - **`telemetryLogging`** — the plugin claims exclusive control of tlog logging

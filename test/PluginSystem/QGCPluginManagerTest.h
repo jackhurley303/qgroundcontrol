@@ -26,6 +26,7 @@ private slots:
     void _sourceTextNamesWhoManagesThePlugin_test();
     void _buildTextOnlyWhereABuildCanBeNamed_test();
     void _contributionsAddedAndRemoved_test();
+    void _flyViewMapItems_test();
     void _loggingControllerFromManifest_test();
     void _notifyEpilogueEmitsOnce_test();
     void _notifyEpilogueOwnsReplayExtension_test();
