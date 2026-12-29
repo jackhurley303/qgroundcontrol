@@ -14,6 +14,7 @@
 set(QGC_PLUGIN_API_PUBLIC_HEADERS
     QGCAppService.h
     QGCHostServices.h
+    QGCLogViewerService.h
     QGCMissionService.h
     QGCParameterDiffService.h
     QGCParameterService.h
@@ -39,6 +40,7 @@ qt_add_library(
     QGCPluginAPI ${_qgc_plugin_api_library_type}
     QGCAppService.cc
     QGCHostServices.cc
+    QGCLogViewerService.cc
     QGCMissionService.cc
     QGCParameterDiffService.cc
     QGCParameterService.cc

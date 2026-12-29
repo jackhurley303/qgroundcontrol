@@ -24,6 +24,7 @@
 #include "Fact.h"
 #include "HostServices/QGCAppServiceImpl.h"
 #include "HostServices/QGCHostServicesImpl.h"
+#include "HostServices/QGCLogViewerServiceImpl.h"
 #include "HostServices/QGCMissionServiceImpl.h"
 #include "HostServices/QGCParameterDiffServiceImpl.h"
 #include "HostServices/QGCParameterServiceImpl.h"
@@ -404,6 +405,11 @@ void QGCPluginManager::_ensureHostServices()
     _hostServices->registerService(QGCParameterServiceId, new QGCParameterServiceImpl(_hostServices));
     _hostServices->registerService(QGCParameterDiffServiceId, new QGCParameterDiffServiceImpl(_hostServices));
     _hostServices->registerService(QGCAppServiceId, new QGCAppServiceImpl(_hostServices));
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    // Mobile builds have no Log Viewer page (see QGCCorePlugin::analyzePages)
+    _hostServices->registerService(QGCLogViewerServiceId, new QGCLogViewerServiceImpl(_hostServices));
+    qCDebug(QGCPluginManagerLog) << "Host service ready:" << QGCLogViewerServiceId;
+#endif
     qCDebug(QGCPluginManagerLog) << "Host services ready:" << QGCReplayServiceId << QGCTelemetryLoggingServiceId << QGCVehicleServiceId << QGCMissionServiceId
                                  << QGCParameterServiceId << QGCParameterDiffServiceId << QGCAppServiceId;
 }

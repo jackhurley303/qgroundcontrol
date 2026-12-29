@@ -350,6 +350,9 @@ PLUGIN_SDK = PRSpec(
         # this spec rather than a sibling (Open questions, decided): the trap only bites
         # plugin toolbars even though the file is core UI.
         "src/MainWindow/MainWindow.qml",
+        # The window of QGCLogViewerService shows this page
+        "src/AnalyzeView/LogViewer/LogViewerPage.qml",
+        "src/AnalyzeView/LogViewer/LogViewerAltChart.qml",
         "test/QmlUITests/CMakeLists.txt",
         "test/QmlUITests/ToolDrawerEscapeUITest.cc",
         "test/QmlUITests/ToolDrawerEscapeUITest.h",
@@ -570,6 +573,8 @@ PLUGIN_SDK = PRSpec(
                 "src/AppSettings/CMakeLists.txt",
                 "resources/InstrumentValueIcons/plugins.svg",
                 "src/MainWindow/MainWindow.qml",
+                "src/AnalyzeView/LogViewer/LogViewerPage.qml",
+                "src/AnalyzeView/LogViewer/LogViewerAltChart.qml",
                 "docs/en/qgc-user-guide/settings_view/plugins.md",
                 "docs/en/qgc-user-guide/settings_view/settings_view.md",
                 "docs/en/SUMMARY.md",
@@ -812,6 +817,129 @@ PLUGIN_SDK = PRSpec(
     ),
 )
 
+# QGCLogViewerService drives the Log Viewer through this block. REPLAY_FIDELITY and PLUGIN_SDK both take
+# the page whole, so REPLAY_FIDELITY strips the block and the dialog owner which the block defines.
+_LOG_VIEWER_PAGE = "src/AnalyzeView/LogViewer/LogViewerPage.qml"
+_LOG_VIEWER_HOST_CONTROL = """\
+            // Host control: QGCLogViewerServiceImpl drives the page of its own window through this object.
+            // Nothing calls it in a page that the user opened, so that page never moves.
+            onPendingBinFileChanged: {
+                if (pendingBinFile === "") {
+                    // Later than the centerCursor call of the load
+                    Qt.callLater(hostControl.reportLoad)
+                } else {
+                    hostControl.checkLog(pendingBinFile)
+                }
+            }
+
+            QtObject {
+                id: hostControl
+                objectName: "logViewer_hostControl"
+
+                property string _file: ""       // empty when the host has no log in this page
+                property bool _loading: false
+                property var _cursorTime: undefined
+
+                signal opened()
+                signal failed(string reason)
+                signal released()
+
+                function openLog(file) {
+                    _file = ""
+                    _cursorTime = undefined
+                    clearLoadedLogState(true)
+                    pendingBinFile = ""
+                    // Closes the message about the previous log
+                    loadMessageOwner.active = false
+                    loadMessageOwner.active = true
+                    _file = file
+                    _loading = true
+                    // The route of a file that the user picks
+                    openDialog.acceptedForLoad(file)
+                    if (pendingBinFile === "") {
+                        Qt.callLater(reportLoad)
+                    }
+                }
+
+                function reportLoad() {
+                    if (!_loading || pendingBinFile !== "") {
+                        return
+                    }
+                    _loading = false
+                    if (logViewerController.currentLogPath === _file) {
+                        showCursor()
+                        opened()
+                    } else {
+                        failed(logParser.parseError !== "" ? logParser.parseError : qsTr("The log could not be opened."))
+                    }
+                }
+
+                // The page belongs to the user from the moment it takes another log
+                function checkLog(file) {
+                    if (_file !== "" && (!_loading || file !== _file)) {
+                        _file = ""
+                        _loading = false
+                        released()
+                    }
+                }
+
+                function setCursorTime(secs) {
+                    _cursorTime = secs
+                    showCursor()
+                }
+
+                // showCursor reports its own time here too
+                function releaseCursor(t) {
+                    if (_file === "" || _loading || t === _cursorTime) {
+                        return
+                    }
+                    _cursorTime = undefined
+                    // The altitude chart centers all cursors when it is shown without one
+                    _altChart.setSharedCursor(t)
+                }
+
+                function showCursor() {
+                    if (_file === "" || _loading || _cursorTime === undefined || !logViewerController.hasLoadedLog || !isFirmwareLog) {
+                        return
+                    }
+                    if (_cursorTime >= logParser.minTimestamp && _cursorTime <= logParser.maxTimestamp) {
+                        logViewerChart.setSharedCursor(_cursorTime)
+                        logViewerChart.cursorMoved(_cursorTime)
+                    } else {
+                        logViewerChart.clearMarker()
+                        _altChart.clearCursor()
+                        _mapTab._markerVisible = false
+                        _mapTab._sharedCursorT = NaN
+                    }
+                }
+            }
+
+            // A dialog closes when its owner is destroyed
+            Loader {
+                id: loadMessageOwner
+                visible: false
+                sourceComponent: Item { }
+            }
+
+            Connections {
+                target: logViewerController
+                function onCurrentLogPathChanged() { hostControl.checkLog(logViewerController.currentLogPath) }
+            }
+
+            Connections {
+                target: logViewerChart
+                function onCursorMoved(t) { hostControl.releaseCursor(t) }
+            }
+
+            Connections {
+                target: _altChart
+                // The chart centers all cursors when it is first shown
+                function onVisibleChanged() { Qt.callLater(hostControl.showCursor) }
+                function onCursorMoved(t) { hostControl.releaseCursor(t) }
+            }
+
+"""
+
 REPLAY_FIDELITY = PRSpec(
     branch="upstream-pr-replay-fidelity",
     source_ref="upstream/master",
@@ -880,6 +1008,20 @@ REPLAY_FIDELITY = PRSpec(
         (
             "src/FactSystem/ParameterManager.h",
             (("    friend class QGCParameterDiffServiceImpl;\n", ""),),
+        ),
+        (
+            _LOG_VIEWER_PAGE,
+            (
+                (_LOG_VIEWER_HOST_CONTROL, ""),
+                (
+                    'showMessageDialog(loadMessageOwner.item, qsTr("Log Viewer"), errorMessage)',
+                    'showMessageDialog(logViewerPage, qsTr("Log Viewer"), errorMessage)',
+                ),
+                (
+                    "                                loadMessageOwner.item,\n",
+                    "                                logViewerPage,\n",
+                ),
+            ),
         ),
     ),
 )

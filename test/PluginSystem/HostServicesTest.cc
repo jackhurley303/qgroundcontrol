@@ -1,5 +1,6 @@
 #include "HostServicesTest.h"
 
+#include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QTemporaryDir>
 #include <QtTest/QSignalSpy>
@@ -7,6 +8,7 @@
 #include "AppSettings.h"
 #include "HostServices/QGCAppServiceImpl.h"
 #include "HostServices/QGCHostServicesImpl.h"
+#include "HostServices/QGCLogViewerServiceImpl.h"
 #include "HostServices/QGCMissionServiceImpl.h"
 #include "HostServices/QGCParameterDiffServiceImpl.h"
 #include "HostServices/QGCReplayServiceImpl.h"
@@ -14,6 +16,7 @@
 #include "HostServices/QGCVehicleServiceImpl.h"
 #include "MAVLinkProtocol.h"
 #include "QGCAppService.h"
+#include "QGCLogViewerService.h"
 #include "QGCMissionService.h"
 #include "QGCParameterDiffService.h"
 #include "QGCReplayService.h"
@@ -59,6 +62,7 @@ void HostServicesTest::_defaultServicesResolveAndCast_test()
     services.registerService(QGCMissionServiceId, new QGCMissionServiceImpl(&services));
     services.registerService(QGCParameterDiffServiceId, new QGCParameterDiffServiceImpl(&services));
     services.registerService(QGCAppServiceId, new QGCAppServiceImpl(&services));
+    services.registerService(QGCLogViewerServiceId, new QGCLogViewerServiceImpl(&services));
 
     // Plugins acquire by id and qobject_cast to the SDK interface: the casts
     // succeeding pins the interfaces' metaobject anchors in the SDK library.
@@ -77,6 +81,10 @@ void HostServicesTest::_defaultServicesResolveAndCast_test()
     QObject* missionObj = services.service(QGCMissionServiceId);
     QVERIFY(missionObj);
     QVERIFY(qobject_cast<QGCMissionService*>(missionObj));
+
+    QObject* logViewerObj = services.service(QGCLogViewerServiceId);
+    QVERIFY(logViewerObj);
+    QVERIFY(qobject_cast<QGCLogViewerService*>(logViewerObj));
 
     QObject* parameterDiffObj = services.service(QGCParameterDiffServiceId);
     QVERIFY(parameterDiffObj);
@@ -137,6 +145,24 @@ void HostServicesTest::_replayInactiveNoOps_test()
     QVERIFY(!service.replayActive());
     // stopReplay without a session must not report a session end
     QCOMPARE(endedSpy.count(), 0);
+}
+
+void HostServicesTest::_logViewerWithoutUI_test()
+{
+    QGCLogViewerServiceImpl service;
+    QSignalSpy closedSpy(&service, &QGCLogViewerService::closed);
+    QTemporaryDir dir;
+    QFile file(dir.filePath(QStringLiteral("flight.ulg")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+
+    service.setCursorTime(1.0);
+    service.closeLog();
+    // The path is good: only the main window is missing
+    QVERIFY(!service.openLog(file.fileName()));
+    QVERIFY(!service.isOpen());
+    service.setCursorTime(1.0);
+    service.closeLog();
+    QCOMPARE(closedSpy.count(), 0);
 }
 
 void HostServicesTest::_replayRejectsEmptyPath_test()

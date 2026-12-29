@@ -11,6 +11,8 @@ target_sources(
         HostServices/QGCAppServiceImpl.h
         HostServices/QGCHostServicesImpl.cc
         HostServices/QGCHostServicesImpl.h
+        HostServices/QGCLogViewerServiceImpl.cc
+        HostServices/QGCLogViewerServiceImpl.h
         HostServices/QGCMissionServiceImpl.cc
         HostServices/QGCMissionServiceImpl.h
         HostServices/QGCParameterDiffServiceImpl.cc

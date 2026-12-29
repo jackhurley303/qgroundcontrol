@@ -16,6 +16,7 @@ private slots:
     void _replayRejectsEmptyPath_test();
     void _replayRestartsAfterUnreadableLog_test();
     void _replayRegistriesSmoke_test();
+    void _logViewerWithoutUI_test();
     void _appServiceDelegates_test();
     void _appServiceRelaysSavePathsChanged_test();
     void _vehicleAndMissionServicesNoVehicle_test();

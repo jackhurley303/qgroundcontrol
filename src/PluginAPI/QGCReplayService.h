@@ -67,7 +67,7 @@ public:
     /// Returns true while a replay session is active.
     virtual bool replayActive() const = 0;
 
-    /// Resume playback.
+    /// Resume playback. No-op before beginStream().
     virtual void play() = 0;
 
     /// Pause playback.
@@ -84,7 +84,7 @@ public:
     /// non-positive values are ignored.
     virtual void setPlaybackSpeed(qreal playbackSpeed) = 0;
 
-    /// Seek to a position in the log.
+    /// Seek to a position in the log. No-op before beginStream().
     /// @param percentComplete Position as a percentage of the log [0, 100].
     virtual void movePlayhead(qreal percentComplete) = 0;
 

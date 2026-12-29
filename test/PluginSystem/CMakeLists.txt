@@ -10,6 +10,8 @@ target_sources(
         HostServicesTest.h
         HostVehicleServicesTest.cc
         HostVehicleServicesTest.h
+        LogViewerServiceUITest.cc
+        LogViewerServiceUITest.h
         PluginCatalogManagerTest.cc
         PluginCatalogManagerTest.h
         PluginCatalogTest.cc
@@ -77,6 +79,12 @@ endif()
 
 add_qgc_test(HostServicesTest LABELS Unit)
 add_qgc_test(HostVehicleServicesTest LABELS Integration Vehicle RESOURCE_LOCK MockLink)
+# Opens the Log Viewer map, which is a GeoMap: Qt Quick 3D needs an RHI scene graph backend
+set(_log_viewer_env_mod "")
+if(LINUX)
+    set(_log_viewer_env_mod ENV_MODIFICATION "QT_QUICK_BACKEND=unset:" "QSG_RHI_BACKEND=set:opengl")
+endif()
+add_qgc_test(LogViewerServiceUITest LABELS Integration NoSanitizer TIMEOUT 180 ${_log_viewer_env_mod})
 add_qgc_test(PluginCatalogManagerTest LABELS Unit)
 add_qgc_test(PluginCatalogTest LABELS Unit)
 add_qgc_test(PluginContributionsTest LABELS Unit)

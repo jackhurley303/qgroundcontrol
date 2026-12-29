@@ -18,6 +18,7 @@ Item {
 
     property bool xAxisShowLocalTime: false
 
+    signal cursorMoved(real timestampSeconds)   ///< Emitted only on user-driven cursor interaction
     signal markerChanged(double timestampSeconds)
     signal markerCleared()
     signal zoomApplied(real minX, real maxX)
@@ -36,6 +37,7 @@ Item {
     // -------------------------------------------------------------------------
     function setSharedZoom(minX, maxX) { _base.setSharedZoom(minX, maxX) }
     function setSharedCursor(t)        { _base.setSharedCursor(t) }
+    function clearCursor()             { _base.clearCursor() }
 
     // -------------------------------------------------------------------------
     // Series management
@@ -127,7 +129,10 @@ Item {
         target: _base
         function onZoomRangeSet(minX, maxX) { Qt.callLater(_refreshSeries) }
         function onCursorPositionSet(t)     { _markerAltValue = logParser.fieldValueAt(altFieldName, t) }
-        function onCursorMoved(t)           { control.markerChanged(t) }
+        function onCursorMoved(t) {
+            control.cursorMoved(t)
+            control.markerChanged(t)
+        }
         function onZoomApplied(minX, maxX)  { control.zoomApplied(minX, maxX) }
     }
 

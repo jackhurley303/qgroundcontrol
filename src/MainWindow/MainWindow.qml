@@ -854,6 +854,7 @@ ApplicationWindow {
             windowedPage.source = source
         }
         windowedPage.visible = true
+        return windowedPage
     }
 
     Component {
