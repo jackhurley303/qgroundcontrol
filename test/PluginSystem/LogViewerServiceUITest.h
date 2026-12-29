@@ -32,6 +32,8 @@ private slots:
     void _mapTabKeepsHiddenCursor();
     void _userCursorStays_data();
     void _userCursorStays();
+    void _raiseKeepsTheLog();
+    void _raiseWithoutSession();
     void _closeLogEndsSession();
     void _mainWindowDestroyed();
     void _refusedPaths();

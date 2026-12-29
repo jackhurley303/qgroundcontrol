@@ -95,6 +95,12 @@ public:
     /// playback.
     virtual void setCursorTime(double secs) = 0;
 
+    /// Bring the window to the front, and restore it first if it is minimized. The
+    /// log, the selected fields, the zoom and the cursor stay as they are. Does
+    /// nothing while isOpen() is false. openLog() with the same path loads the log
+    /// again instead.
+    virtual void raiseWindow() = 0;
+
     /// Close the window. closed() is emitted before this returns. No-op while
     /// isOpen() is false.
     virtual void closeLog() = 0;

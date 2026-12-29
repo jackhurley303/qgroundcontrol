@@ -36,6 +36,7 @@ public:
 
     bool openLog(const QString& path) override;
     void setCursorTime(double secs) override;
+    void raiseWindow() override;
     void closeLog() override;
     bool isOpen() const override;
 

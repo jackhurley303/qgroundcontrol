@@ -593,6 +593,52 @@ void LogViewerServiceUITest::_userCursorStays()
     QCOMPARE(_cursorTime(altitudeChart), 13.0);
 }
 
+void LogViewerServiceUITest::_raiseKeepsTheLog()
+{
+    startUI();
+    QGCLogViewerServiceImpl service;
+    QVERIFY(_openAndWait(service, QStringLiteral("first.ulg")));
+    QQuickWindow* const window = _openAndWait(service, QStringLiteral("second.ulg"));
+    QVERIFY(window);
+    QObject* controller = nullptr;
+    for (QQuickItem* item = _chart(window); item && !controller; item = item->parentItem()) {
+        controller = item->property("logViewerController").value<QObject*>();
+    }
+    QVERIFY(controller);
+    const QString field = QStringLiteral("vehicle_global_position.alt");
+    QVERIFY(QMetaObject::invokeMethod(controller, "setFieldSelected", Q_ARG(QString, field), Q_ARG(bool, true)));
+    service.setCursorTime(42.0);
+    _drainEvents();
+    QCOMPARE(controller->property("selectedFields").toStringList(), QStringList{field});
+
+    QSignalSpy openedSpy(&service, &QGCLogViewerService::logOpened);
+    window->showMinimized();
+    QCOMPARE(window->visibility(), QWindow::Minimized);
+    service.raiseWindow();
+    QCOMPARE(window->visibility(), QWindow::Windowed);
+    service.raiseWindow();
+    _drainEvents();
+    QCOMPARE(_logWindows(), QList<QQuickWindow*>{window});
+    QCOMPARE(controller->property("selectedFields").toStringList(), QStringList{field});
+    QCOMPARE(controller->property("currentLogPath").toString(), _path(QStringLiteral("second.ulg")));
+    QCOMPARE(_cursorTime(_chart(window)), 42.0);
+    QCOMPARE(openedSpy.count(), 0);
+}
+
+void LogViewerServiceUITest::_raiseWithoutSession()
+{
+    startUI();
+    QGCLogViewerServiceImpl service;
+    service.raiseWindow();
+    QVERIFY(_logWindows().isEmpty());
+    QVERIFY(_openAndWait(service, QStringLiteral("first.ulg")));
+    service.closeLog();
+    service.raiseWindow();
+    _drainEvents();
+    QVERIFY(!service.isOpen());
+    QVERIFY(_logWindows().isEmpty());
+}
+
 void LogViewerServiceUITest::_closeLogEndsSession()
 {
     startUI();

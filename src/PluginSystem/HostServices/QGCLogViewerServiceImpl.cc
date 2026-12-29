@@ -62,11 +62,7 @@ bool QGCLogViewerServiceImpl::openLog(const QString& path)
 
     _endReplay();
     _path = path;
-    if (_window->visibility() == QWindow::Minimized) {
-        _window->showNormal();
-    }
-    _window->raise();
-    _window->requestActivate();
+    raiseWindow();
     (void) QMetaObject::invokeMethod(_pageControl, "openLog", Q_ARG(QVariant, path));
     if (isTelemetry) {
         // The page created the link during the call. No other replay existed before it.
@@ -80,6 +76,19 @@ void QGCLogViewerServiceImpl::setCursorTime(double secs)
     if (isOpen()) {
         (void) QMetaObject::invokeMethod(_pageControl, "setCursorTime", Q_ARG(QVariant, secs));
     }
+}
+
+void QGCLogViewerServiceImpl::raiseWindow()
+{
+    if (!isOpen()) {
+        return;
+    }
+
+    if (_window->visibility() == QWindow::Minimized) {
+        _window->showNormal();
+    }
+    _window->raise();
+    _window->requestActivate();
 }
 
 void QGCLogViewerServiceImpl::closeLog()

@@ -156,11 +156,13 @@ void HostServicesTest::_logViewerWithoutUI_test()
     QVERIFY(file.open(QIODevice::WriteOnly));
 
     service.setCursorTime(1.0);
+    service.raiseWindow();
     service.closeLog();
     // The path is good: only the main window is missing
     QVERIFY(!service.openLog(file.fileName()));
     QVERIFY(!service.isOpen());
     service.setCursorTime(1.0);
+    service.raiseWindow();
     service.closeLog();
     QCOMPARE(closedSpy.count(), 0);
 }
