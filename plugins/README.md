@@ -183,6 +183,7 @@ never as a change to an existing interface):
 | `qgc.missions/1` | `QGCMissionService` | Per-vehicle mission readiness + snapshot of a vehicle's current mission to a `.plan` file |
 | `qgc.parameters/1` | `QGCParameterService` | Per-vehicle parameter readiness + snapshot of a vehicle's current parameters to a `.params` file |
 | `qgc.parameterDiff/1` | `QGCParameterDiffService` | Diff a QGC- or Mission Planner-format parameter file against a vehicle, and write the accepted differences back |
+| `qgc.geotag/1` | `QGCGeoTagService` | Camera captures from a `.ulg`, `.bin` or `.tlog` log, the position and time of photos, and copies of photos with a new position and time |
 | `qgc.logViewer/1` | `QGCLogViewerService` | Show a log in a Log Viewer window, move its chart cursor and bring the window to the front (desktop only) |
 | `qgc.app/1` | `QGCAppService` | Host identity (app/org name, version) and storage paths (save root, telemetry directory) |
 

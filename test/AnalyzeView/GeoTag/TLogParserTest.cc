@@ -21,6 +21,9 @@ namespace {
 
 constexpr quint64 kRecordTimeSecs = 1700000000ULL;
 constexpr quint64 kCaptureTimeSecs = 1600000000ULL;
+// Parts of a second, so that a time which is cut to seconds does not pass
+constexpr quint64 kRecordFractionUSecs = 654321ULL;
+constexpr quint64 kCaptureFractionUSecs = 123456ULL;
 constexpr int32_t kLat = 475000000;
 constexpr int32_t kLon = 85000000;
 
@@ -29,7 +32,7 @@ void appendRecord(QByteArray& tlog, quint64 recordTimeSecs, const mavlink_messag
     uint8_t buffer[MAVLINK_MAX_PACKET_LEN]{};
     const int length = mavlink_msg_to_send_buffer(buffer, &message);
 
-    const quint64 timestamp = qToBigEndian<quint64>(recordTimeSecs * 1000000);
+    const quint64 timestamp = qToBigEndian<quint64>((recordTimeSecs * 1000000) + kRecordFractionUSecs);
     (void) tlog.append(reinterpret_cast<const char*>(&timestamp), sizeof(timestamp));
     (void) tlog.append(reinterpret_cast<const char*>(buffer), length);
 }
@@ -55,10 +58,11 @@ void appendImageCaptured(QByteArray& tlog, quint64 recordTimeSecs, const ImageCa
 {
     const float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
     const char fileUrl[MAVLINK_MSG_CAMERA_IMAGE_CAPTURED_FIELD_FILE_URL_LEN]{};
+    const quint64 timeUtcUSecs = (capture.timeUtcSecs == 0) ? 0 : ((capture.timeUtcSecs * 1000000) + kCaptureFractionUSecs);
 
     mavlink_message_t message{};
     (void) mavlink_msg_camera_image_captured_pack(
-        1, capture.compId, &message, capture.timeBootMs, capture.timeUtcSecs * 1000000, capture.cameraId, kLat, kLon, 123000, 50000, q, capture.index, capture.result, fileUrl);
+        1, capture.compId, &message, capture.timeBootMs, timeUtcUSecs, capture.cameraId, kLat, kLon, 123000, 50000, q, capture.index, capture.result, fileUrl);
     appendRecord(tlog, recordTimeSecs, message);
 }
 
@@ -107,6 +111,9 @@ void TLogParserTest::_imageCapturedTest()
     QCOMPARE(feedback.coordinate.altitude(), 123.0);
     QVERIFY(feedback.timeSinceBootMs.has_value());
     QCOMPARE(*feedback.timeSinceBootMs, 12345);
+    QCOMPARE(feedback.componentId, static_cast<int>(MAV_COMP_ID_CAMERA));
+    QCOMPARE(feedback.utcTimeUSecs.value_or(0), static_cast<qint64>((kCaptureTimeSecs * 1000000) + kCaptureFractionUSecs));
+    QCOMPARE(feedback.recordTimeUSecs.value_or(0), static_cast<qint64>(((kRecordTimeSecs + 1) * 1000000) + kRecordFractionUSecs));
 
     QByteArray noBootTime;
     appendImageCaptured(noBootTime, kRecordTimeSecs, {.timeBootMs = 0});
@@ -127,6 +134,9 @@ void TLogParserTest::_cameraFeedbackTest()
     QCOMPARE(cameraFeedback.constFirst().coordinate.latitude(), 47.5);
     QCOMPARE(cameraFeedback.constFirst().coordinate.altitude(), 123.0);
     QVERIFY(!cameraFeedback.constFirst().timeSinceBootMs.has_value());
+    QVERIFY(!cameraFeedback.constFirst().utcTimeUSecs.has_value());
+    QCOMPARE(cameraFeedback.constFirst().componentId, static_cast<int>(MAV_COMP_ID_AUTOPILOT1));
+    QCOMPARE(cameraFeedback.constFirst().recordTimeUSecs.value_or(0), static_cast<qint64>((kRecordTimeSecs * 1000000) + kRecordFractionUSecs));
 }
 
 void TLogParserTest::_bothMessagesTest()
@@ -204,6 +214,20 @@ void TLogParserTest::_unknownUtcTimeTest()
     QCOMPARE(cameraFeedback.size(), 1);
     QCOMPARE(cameraFeedback.constFirst().timestamp, static_cast<qint64>(kRecordTimeSecs));
     QCOMPARE(cameraFeedback.constFirst().timestampUTC, static_cast<qint64>(kRecordTimeSecs));
+    QVERIFY(!cameraFeedback.constFirst().utcTimeUSecs.has_value());
+}
+
+void TLogParserTest::_recordTimeOutOfRangeTest()
+{
+    // In microseconds this is above the qint64 range
+    constexpr quint64 kDamagedRecordTimeSecs = 10000000000000ULL;
+    QByteArray tlog;
+    appendImageCaptured(tlog, kDamagedRecordTimeSecs, {.index = 1});
+
+    const QList<GeoTagData> cameraFeedback = parse(tlog);
+    QCOMPARE(cameraFeedback.size(), 1);
+    QVERIFY(!cameraFeedback.constFirst().recordTimeUSecs.has_value());
+    QVERIFY(cameraFeedback.constFirst().utcTimeUSecs.has_value());
 }
 
 void TLogParserTest::_captureOrderTest()

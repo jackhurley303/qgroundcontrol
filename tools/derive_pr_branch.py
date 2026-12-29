@@ -276,7 +276,9 @@ _CATALOG_TEST_FRIEND = "    friend class PluginCatalogManagerTest;\n"
 
 PLUGIN_SDK = PRSpec(
     branch="upstream-pr-plugin-sdk",
-    source_ref="upstream-pr-replay-fidelity",
+    # Stacked on GEOTAG_TLOG, which is stacked on REPLAY_FIDELITY. QGCGeoTagServiceImpl needs TLogParser
+    # and GeoTagData's capture fields, and this spec shares files with REPLAY_FIDELITY.
+    source_ref="upstream-pr-geotag-tlog",
     mainline_ref="plugin-infrastructure-with-qdrive",
     include_paths=(
         "src/PluginAPI",
@@ -350,6 +352,12 @@ PLUGIN_SDK = PRSpec(
         # this spec rather than a sibling (Open questions, decided): the trap only bites
         # plugin toolbars even though the file is core UI.
         "src/MainWindow/MainWindow.qml",
+        # QGCGeoTagService reads positions from photos through ExifParser::readCoordinate. No other caller
+        # needs it, so it is not in GEOTAG_TLOG.
+        "src/AnalyzeView/GeoTag/ExifParser.h",
+        "src/AnalyzeView/GeoTag/ExifParser.cc",
+        "test/AnalyzeView/GeoTag/ExifParserTest.h",
+        "test/AnalyzeView/GeoTag/ExifParserTest.cc",
         # The window of QGCLogViewerService shows this page
         "src/AnalyzeView/LogViewer/LogViewerPage.qml",
         "src/AnalyzeView/LogViewer/LogViewerAltChart.qml",
@@ -526,6 +534,8 @@ PLUGIN_SDK = PRSpec(
             (
                 "src/Comms/MAVLinkProtocol.h",
                 "src/Comms/MAVLinkProtocol.cc",
+                "src/AnalyzeView/GeoTag/ExifParser.h",
+                "src/AnalyzeView/GeoTag/ExifParser.cc",
                 "test/AnalyzeView/MavlinkLogTest.h",
                 "test/AnalyzeView/MavlinkLogTest.cc",
                 "src/Comms/LogReplayLink.h",
@@ -602,6 +612,8 @@ PLUGIN_SDK = PRSpec(
             "test(PluginSystem): add plugin system tests and CI gates",
             (
                 "test/PluginSystem",
+                "test/AnalyzeView/GeoTag/ExifParserTest.h",
+                "test/AnalyzeView/GeoTag/ExifParserTest.cc",
                 "test/Portable/CMakeLists.txt",
                 "test/Portable/PluginAbiTest.h",
                 "test/Portable/PluginAbiTest.cc",
@@ -1821,12 +1833,13 @@ PLUGIN_CATALOG = PRSpec(
     seam_exempt=("tools/derive_pr_branch.py",),
 )
 
-# Routing rule 1, a sibling like the ones above. The GeoTag page read only flight logs from the vehicle
-# (`.ulg`, `.bin`). `TLogParser` reads the camera captures from a telemetry log, and `GeoTagData` gains the
-# capture's time since boot in milliseconds, which all three parsers fill.
+# Routing rule 1. The GeoTag page read only flight logs from the vehicle (`.ulg`, `.bin`). `TLogParser`
+# reads the camera captures from a telemetry log, and `GeoTagData` gains each time of the capture on its own.
+# It needs nothing from REPLAY_FIDELITY and shares no file with it. It is stacked there because PLUGIN_SDK
+# needs both, and a spec has one source_ref.
 GEOTAG_TLOG = PRSpec(
     branch="upstream-pr-geotag-tlog",
-    source_ref="upstream/master",
+    source_ref="upstream-pr-replay-fidelity",
     mainline_ref="plugin-infrastructure-with-qdrive",
     commit_subject="feat(AnalyzeView): geotag images from a telemetry log",
     commit_body=(
@@ -1835,8 +1848,10 @@ GEOTAG_TLOG = PRSpec(
         "log holds no CAMERA_IMAGE_CAPTURED. The capture time is time_utc, or the time of the "
         "record when time_utc is 0. A repeat of a capture, with the same image index and capture "
         "time, counts once, and a failed capture is left out.",
-        "GeoTagData also holds the time since boot in milliseconds when the log has it. The page "
-        "still matches images in whole seconds.",
+        "GeoTagData also holds each time on its own, empty when the log has none: timeSinceBootMs, "
+        "utcTimeUSecs, and recordTimeUSecs, the time at which a telemetry log recorded the message. "
+        "componentId is the MAVLink component that reported the capture. The page still matches "
+        "images in whole seconds.",
     ),
     include_paths=(
         "docs/en/qgc-user-guide/analyze_view/geotag_images.md",

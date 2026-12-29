@@ -7,6 +7,7 @@
 
 #include "AppSettings.h"
 #include "HostServices/QGCAppServiceImpl.h"
+#include "HostServices/QGCGeoTagServiceImpl.h"
 #include "HostServices/QGCHostServicesImpl.h"
 #include "HostServices/QGCLogViewerServiceImpl.h"
 #include "HostServices/QGCMissionServiceImpl.h"
@@ -16,6 +17,7 @@
 #include "HostServices/QGCVehicleServiceImpl.h"
 #include "MAVLinkProtocol.h"
 #include "QGCAppService.h"
+#include "QGCGeoTagService.h"
 #include "QGCLogViewerService.h"
 #include "QGCMissionService.h"
 #include "QGCParameterDiffService.h"
@@ -62,6 +64,7 @@ void HostServicesTest::_defaultServicesResolveAndCast_test()
     services.registerService(QGCMissionServiceId, new QGCMissionServiceImpl(&services));
     services.registerService(QGCParameterDiffServiceId, new QGCParameterDiffServiceImpl(&services));
     services.registerService(QGCAppServiceId, new QGCAppServiceImpl(&services));
+    services.registerService(QGCGeoTagServiceId, new QGCGeoTagServiceImpl(&services));
     services.registerService(QGCLogViewerServiceId, new QGCLogViewerServiceImpl(&services));
 
     // Plugins acquire by id and qobject_cast to the SDK interface: the casts
@@ -89,6 +92,10 @@ void HostServicesTest::_defaultServicesResolveAndCast_test()
     QObject* parameterDiffObj = services.service(QGCParameterDiffServiceId);
     QVERIFY(parameterDiffObj);
     QVERIFY(qobject_cast<QGCParameterDiffService*>(parameterDiffObj));
+
+    QObject* geoTagObj = services.service(QGCGeoTagServiceId);
+    QVERIFY(geoTagObj);
+    QVERIFY(qobject_cast<QGCGeoTagService*>(geoTagObj));
 
     QObject* appObj = services.service(QGCAppServiceId);
     QVERIFY(appObj);

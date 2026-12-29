@@ -6,6 +6,8 @@
 target_sources(
     QGCUnitTests
     PRIVATE
+        HostGeoTagServiceTest.cc
+        HostGeoTagServiceTest.h
         HostServicesTest.cc
         HostServicesTest.h
         HostVehicleServicesTest.cc
@@ -77,6 +79,7 @@ elseif(EXISTS "${CMAKE_SOURCE_DIR}/plugins/example/CMakeLists.txt")
     message(FATAL_ERROR "plugins/example exists but target ExamplePlugin was never defined; " "PluginTeardownTest cannot verify the plugin lifecycle contract without it")
 endif()
 
+add_qgc_test(HostGeoTagServiceTest LABELS Integration SERIAL)
 add_qgc_test(HostServicesTest LABELS Unit)
 add_qgc_test(HostVehicleServicesTest LABELS Integration Vehicle RESOURCE_LOCK MockLink)
 # Opens the Log Viewer map, which is a GeoMap: Qt Quick 3D needs an RHI scene graph backend

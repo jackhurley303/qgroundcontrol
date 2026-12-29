@@ -1,6 +1,7 @@
 #include "ULogParser.h"
 
 #include <cmath>
+#include <utility>
 
 #include <QtCore/QCoreApplication>
 
@@ -27,7 +28,11 @@ GeoTagData parseGeoTagData(const ulog_cpp::TypedDataView& sample)
 
     // Optional fields with hasField() checks
     if (sample.hasField("timestamp_utc")) {
-        feedback.timestampUTC = static_cast<qint64>(sample.at("timestamp_utc").as<uint64_t>() / 1000000);
+        const uint64_t utcTimeUSecs = sample.at("timestamp_utc").as<uint64_t>();
+        feedback.timestampUTC = static_cast<qint64>(utcTimeUSecs / 1000000);
+        if ((utcTimeUSecs != 0) && std::in_range<qint64>(utcTimeUSecs)) {
+            feedback.utcTimeUSecs = static_cast<qint64>(utcTimeUSecs);
+        }
     }
 
     if (sample.hasField("ground_distance")) {

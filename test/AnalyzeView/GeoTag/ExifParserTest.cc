@@ -2,6 +2,7 @@
 
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
+#include <QtTest/QTest>
 
 #include "ExifParser.h"
 #include "ExifUtility.h"
@@ -254,6 +255,90 @@ void ExifParserTest::_writePreservesExistingDataTest()
     // Verify original timestamp is preserved
     const QDateTime timeAfterWrite = ExifParser::readTime(buffer);
     QCOMPARE(timeAfterWrite, originalTime);
+}
+
+void ExifParserTest::_readCoordinateTest_data()
+{
+    QTest::addColumn<QGeoCoordinate>("coordinate");
+
+    QTest::newRow("north east") << QGeoCoordinate(47.3977421, 8.5455938, 488.25);
+    QTest::newRow("north west") << QGeoCoordinate(40.7127537, -74.0059728, 10.5);
+    QTest::newRow("south east, below sea level") << QGeoCoordinate(-33.8688197, 151.2092955, -12.5);
+    QTest::newRow("south west, no altitude") << QGeoCoordinate(-22.9068467, -43.1728965);
+}
+
+void ExifParserTest::_readCoordinateTest()
+{
+    QFETCH(const QGeoCoordinate, coordinate);
+
+    QFile file(":/unittest/DSCN0010.jpg");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray buffer = file.readAll();
+
+    GeoTagData geotag;
+    geotag.coordinate = coordinate;
+    QVERIFY(ExifParser::write(buffer, geotag));
+
+    const QGeoCoordinate result = ExifParser::readCoordinate(buffer);
+    QVERIFY(result.isValid());
+    QCOMPARE_LT(result.distanceTo(coordinate), 0.1);
+    QCOMPARE(qIsNaN(result.altitude()), qIsNaN(coordinate.altitude()));
+    if (!qIsNaN(coordinate.altitude())) {
+        QCOMPARE_LT(qAbs(result.altitude() - coordinate.altitude()), 0.1);
+    }
+}
+
+void ExifParserTest::_readCoordinateMissingTest()
+{
+    QVERIFY(!ExifParser::readCoordinate(QByteArray()).isValid());
+    QVERIFY(!ExifParser::readCoordinate(QByteArrayLiteral("This is not a JPEG file")).isValid());
+    QVERIFY(!ExifParser::readCoordinate(QByteArrayLiteral("\xFF\xD8\xFF\xD9")).isValid());
+}
+
+void ExifParserTest::_readCoordinateDamagedTest_data()
+{
+    QTest::addColumn<int>("tag");
+    QTest::addColumn<int>("format");
+    QTest::addColumn<int>("components");
+    QTest::addColumn<char>("fill");
+
+    QTest::newRow("no latitude reference") << static_cast<int>(EXIF_TAG_GPS_LATITUDE_REF) << static_cast<int>(EXIF_FORMAT_ASCII) << 0 << '\0';
+    QTest::newRow("unknown longitude reference") << static_cast<int>(EXIF_TAG_GPS_LONGITUDE_REF) << static_cast<int>(EXIF_FORMAT_ASCII) << 2 << 'X';
+    QTest::newRow("no longitude") << static_cast<int>(EXIF_TAG_GPS_LONGITUDE) << static_cast<int>(EXIF_FORMAT_RATIONAL) << 0 << '\0';
+    QTest::newRow("one part of a latitude") << static_cast<int>(EXIF_TAG_GPS_LATITUDE) << static_cast<int>(EXIF_FORMAT_RATIONAL) << 1 << '\1';
+    QTest::newRow("latitude of another format") << static_cast<int>(EXIF_TAG_GPS_LATITUDE) << static_cast<int>(EXIF_FORMAT_SRATIONAL) << 3 << '\1';
+    QTest::newRow("zero denominators") << static_cast<int>(EXIF_TAG_GPS_LONGITUDE) << static_cast<int>(EXIF_FORMAT_RATIONAL) << 3 << '\0';
+}
+
+void ExifParserTest::_readCoordinateDamagedTest()
+{
+    QFETCH(const int, tag);
+    QFETCH(const int, format);
+    QFETCH(const int, components);
+    QFETCH(const char, fill);
+
+    QByteArray buffer = QByteArrayLiteral("\xFF\xD8\xFF\xD9");
+    GeoTagData geotag;
+    geotag.coordinate = QGeoCoordinate(47.5, 8.5, 100.0);
+    QVERIFY(ExifParser::write(buffer, geotag));
+    QVERIFY(ExifParser::readCoordinate(buffer).isValid());
+
+    // Replace one entry of a complete position
+    ExifData* const data = ExifUtility::loadFromBuffer(buffer);
+    QVERIFY(data);
+    ExifContent* const gpsIfd = data->ifd[EXIF_IFD_GPS];
+    exif_content_remove_entry(gpsIfd, exif_content_get_entry(gpsIfd, static_cast<ExifTag>(tag)));
+    if (components > 0) {
+        ExifEntry* const entry = ExifUtility::createTag(data, EXIF_IFD_GPS, static_cast<ExifTag>(tag), static_cast<ExifFormat>(format), components);
+        if (entry) {
+            memset(entry->data, fill, entry->size);
+        }
+    }
+    const bool saved = ExifUtility::saveToBuffer(data, buffer);
+    exif_data_unref(data);
+    QVERIFY(saved);
+
+    QVERIFY(!ExifParser::readCoordinate(buffer).isValid());
 }
 
 UT_REGISTER_TEST(ExifParserTest, TestLabel::Unit, TestLabel::AnalyzeView)

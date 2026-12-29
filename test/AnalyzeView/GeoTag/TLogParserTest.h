@@ -14,6 +14,7 @@ private slots:
     void _reusedIndexTest();
     void _failedCaptureTest();
     void _unknownUtcTimeTest();
+    void _recordTimeOutOfRangeTest();
     void _captureOrderTest();
     void _noCaptureTest();
     void _truncatedLogTest();

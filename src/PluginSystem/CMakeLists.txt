@@ -9,6 +9,8 @@ target_sources(
     PRIVATE
         HostServices/QGCAppServiceImpl.cc
         HostServices/QGCAppServiceImpl.h
+        HostServices/QGCGeoTagServiceImpl.cc
+        HostServices/QGCGeoTagServiceImpl.h
         HostServices/QGCHostServicesImpl.cc
         HostServices/QGCHostServicesImpl.h
         HostServices/QGCLogViewerServiceImpl.cc

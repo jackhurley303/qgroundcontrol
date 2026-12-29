@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <compare>
 #include <set>
+#include <utility>
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QtEndian>
@@ -58,9 +59,13 @@ struct CaptureKey
     auto operator<=>(const CaptureKey&) const = default;
 };
 
-GeoTagData makeGeoTagData(quint64 captureTimeUSecs, uint32_t imageSequence, const QGeoCoordinate& coordinate)
+GeoTagData makeGeoTagData(uint8_t componentId, quint64 recordTimeUSecs, quint64 captureTimeUSecs, uint32_t imageSequence, const QGeoCoordinate& coordinate)
 {
     GeoTagData feedback;
+    feedback.componentId = componentId;
+    if (std::in_range<qint64>(recordTimeUSecs)) {
+        feedback.recordTimeUSecs = static_cast<qint64>(recordTimeUSecs);
+    }
     feedback.timestamp = static_cast<qint64>(captureTimeUSecs / 1000000);
     feedback.timestampUTC = feedback.timestamp;
     feedback.imageSequence = imageSequence;
@@ -113,9 +118,12 @@ bool getTagsFromLog(const char* data, qint64 size, QList<GeoTagData>& cameraFeed
             imageKeys.insert(key);
 
             const quint64 captureTimeUSecs = (captured.time_utc != 0) ? captured.time_utc : recordTimeUSecs;
-            GeoTagData feedback = makeGeoTagData(captureTimeUSecs, imageIndex, coordinate);
+            GeoTagData feedback = makeGeoTagData(message.compid, recordTimeUSecs, captureTimeUSecs, imageIndex, coordinate);
             if (captured.time_boot_ms != 0) {
                 feedback.timeSinceBootMs = captured.time_boot_ms;
+            }
+            if ((captured.time_utc != 0) && std::in_range<qint64>(captured.time_utc)) {
+                feedback.utcTimeUSecs = static_cast<qint64>(captured.time_utc);
             }
             imageCaptures.append(feedback);
         } else if (message.msgid == MAVLINK_MSG_ID_CAMERA_FEEDBACK) {
@@ -129,7 +137,7 @@ bool getTagsFromLog(const char* data, qint64 size, QList<GeoTagData>& cameraFeed
             }
             feedbackKeys.insert(key);
 
-            feedbackCaptures.append(makeGeoTagData(recordTimeUSecs, camera.img_idx, coordinate));
+            feedbackCaptures.append(makeGeoTagData(message.compid, recordTimeUSecs, recordTimeUSecs, camera.img_idx, coordinate));
         }
     }
 

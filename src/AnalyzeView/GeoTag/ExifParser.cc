@@ -1,5 +1,7 @@
 #include "ExifParser.h"
 
+#include <limits>
+
 #include <QtCore/QByteArray>
 #include <QtCore/QDateTime>
 
@@ -9,6 +11,38 @@
 QGC_LOGGING_CATEGORY(ExifParserLog, "AnalyzeView.ExifParser")
 
 namespace ExifParser {
+
+namespace {
+
+/// Reads one rational of a GPS entry, with the checks a damaged image needs
+/// @return NaN when the entry does not hold it
+double readGpsRational(const ExifEntry* entry, unsigned int index, ExifByteOrder order)
+{
+    constexpr unsigned int rationalSize = 8;
+    if (!entry || !entry->data || (entry->format != EXIF_FORMAT_RATIONAL) || (entry->components <= index) || (entry->size < (index + 1) * rationalSize)) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+
+    const ExifRational rational = exif_get_rational(entry->data + (index * rationalSize), order);
+    return (rational.denominator == 0) ? std::numeric_limits<double>::quiet_NaN() : (static_cast<double>(rational.numerator) / rational.denominator);
+}
+
+/// @return Decimal degrees, NaN when the image holds no complete value
+double readGpsDegrees(ExifData* data, int valueTag, int refTag, char positiveRef, char negativeRef)
+{
+    ExifContent* const gpsIfd = data->ifd[EXIF_IFD_GPS];
+    const ExifEntry* const refEntry = exif_content_get_entry(gpsIfd, static_cast<ExifTag>(refTag));
+    if (!refEntry || !refEntry->data || (refEntry->size < 1) || ((refEntry->data[0] != positiveRef) && (refEntry->data[0] != negativeRef))) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+
+    const ExifEntry* const valueEntry = exif_content_get_entry(gpsIfd, static_cast<ExifTag>(valueTag));
+    const ExifByteOrder order = exif_data_get_byte_order(data);
+    const double degrees = readGpsRational(valueEntry, 0, order) + (readGpsRational(valueEntry, 1, order) / 60.0) + (readGpsRational(valueEntry, 2, order) / 3600.0);
+    return (refEntry->data[0] == negativeRef) ? -degrees : degrees;
+}
+
+}  // namespace
 
 QDateTime readTime(const QByteArray& buffer)
 {
@@ -27,6 +61,28 @@ QDateTime readTime(const QByteArray& buffer)
     }
 
     return QDateTime::fromString(dateTimeDigitized, QStringLiteral("yyyy:MM:dd HH:mm:ss"));
+}
+
+QGeoCoordinate readCoordinate(const QByteArray& buffer)
+{
+    ExifData* const data = ExifUtility::loadFromBuffer(buffer);
+    if (!data) {
+        return QGeoCoordinate();
+    }
+
+    const double latitude = readGpsDegrees(data, EXIF_TAG_GPS_LATITUDE, EXIF_TAG_GPS_LATITUDE_REF, 'N', 'S');
+    const double longitude = readGpsDegrees(data, EXIF_TAG_GPS_LONGITUDE, EXIF_TAG_GPS_LONGITUDE_REF, 'E', 'W');
+
+    ExifContent* const gpsIfd = data->ifd[EXIF_IFD_GPS];
+    double altitude = readGpsRational(exif_content_get_entry(gpsIfd, static_cast<ExifTag>(EXIF_TAG_GPS_ALTITUDE)), 0, exif_data_get_byte_order(data));
+    const ExifEntry* const altRefEntry = exif_content_get_entry(gpsIfd, static_cast<ExifTag>(EXIF_TAG_GPS_ALTITUDE_REF));
+    if (altRefEntry && altRefEntry->data && (altRefEntry->size >= 1) && (altRefEntry->data[0] == 1)) {
+        altitude = -altitude;
+    }
+    exif_data_unref(data);
+
+    const QGeoCoordinate coordinate(latitude, longitude, altitude);
+    return coordinate.isValid() ? coordinate : QGeoCoordinate();
 }
 
 bool write(QByteArray& buffer, const GeoTagData& geotag)

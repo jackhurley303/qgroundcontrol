@@ -17,4 +17,9 @@ private slots:
     void _writeNegativeAltitudeTest();
     void _writeWithoutAltitudeDropsOldAltitudeTest();
     void _writePreservesExistingDataTest();
+    void _readCoordinateTest_data();
+    void _readCoordinateTest();
+    void _readCoordinateMissingTest();
+    void _readCoordinateDamagedTest_data();
+    void _readCoordinateDamagedTest();
 };

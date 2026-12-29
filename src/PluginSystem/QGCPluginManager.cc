@@ -23,6 +23,7 @@
 
 #include "Fact.h"
 #include "HostServices/QGCAppServiceImpl.h"
+#include "HostServices/QGCGeoTagServiceImpl.h"
 #include "HostServices/QGCHostServicesImpl.h"
 #include "HostServices/QGCLogViewerServiceImpl.h"
 #include "HostServices/QGCMissionServiceImpl.h"
@@ -404,6 +405,7 @@ void QGCPluginManager::_ensureHostServices()
     _hostServices->registerService(QGCMissionServiceId, new QGCMissionServiceImpl(_hostServices));
     _hostServices->registerService(QGCParameterServiceId, new QGCParameterServiceImpl(_hostServices));
     _hostServices->registerService(QGCParameterDiffServiceId, new QGCParameterDiffServiceImpl(_hostServices));
+    _hostServices->registerService(QGCGeoTagServiceId, new QGCGeoTagServiceImpl(_hostServices));
     _hostServices->registerService(QGCAppServiceId, new QGCAppServiceImpl(_hostServices));
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
     // Mobile builds have no Log Viewer page (see QGCCorePlugin::analyzePages)
@@ -411,7 +413,7 @@ void QGCPluginManager::_ensureHostServices()
     qCDebug(QGCPluginManagerLog) << "Host service ready:" << QGCLogViewerServiceId;
 #endif
     qCDebug(QGCPluginManagerLog) << "Host services ready:" << QGCReplayServiceId << QGCTelemetryLoggingServiceId << QGCVehicleServiceId << QGCMissionServiceId
-                                 << QGCParameterServiceId << QGCParameterDiffServiceId << QGCAppServiceId;
+                                 << QGCParameterServiceId << QGCParameterDiffServiceId << QGCGeoTagServiceId << QGCAppServiceId;
 }
 
 void QGCPluginManager::_activateRecord(PluginLoadInfo& record)

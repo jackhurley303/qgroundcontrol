@@ -13,6 +13,7 @@
 # cmake-lint: disable=C0103
 set(QGC_PLUGIN_API_PUBLIC_HEADERS
     QGCAppService.h
+    QGCGeoTagService.h
     QGCHostServices.h
     QGCLogViewerService.h
     QGCMissionService.h
@@ -39,6 +40,7 @@ endif()
 qt_add_library(
     QGCPluginAPI ${_qgc_plugin_api_library_type}
     QGCAppService.cc
+    QGCGeoTagService.cc
     QGCHostServices.cc
     QGCLogViewerService.cc
     QGCMissionService.cc

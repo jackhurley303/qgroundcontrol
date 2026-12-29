@@ -192,4 +192,26 @@ void ULogParserTest::_timeSinceBootTest()
     QCOMPARE(*cameraFeedback.constFirst().timeSinceBootMs, 12345);
 }
 
+void ULogParserTest::_utcTimeTest()
+{
+    QTemporaryDir tempDir;
+    const QString path = tempDir.filePath(QStringLiteral("utc_time.ulg"));
+    auto events = ULogTestGenerator::generateSampleEvents(2);
+    events[0].timestamp_utc_us = 1600000000123456ULL;
+    events[1].timestamp_utc_us = 0;  // No GPS time yet
+    QVERIFY(ULogTestGenerator::generateULog(path, events));
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+
+    QList<GeoTagData> cameraFeedback;
+    QString errorMessage;
+    QVERIFY(ULogParser::getTagsFromLog(file.readAll(), cameraFeedback, errorMessage));
+    QCOMPARE(cameraFeedback.size(), 2);
+    QCOMPARE(cameraFeedback.at(0).utcTimeUSecs.value_or(0), 1600000000123456LL);
+    QVERIFY(!cameraFeedback.at(1).utcTimeUSecs.has_value());
+    QVERIFY(!cameraFeedback.at(0).recordTimeUSecs.has_value());
+    QCOMPARE(cameraFeedback.at(0).componentId, 1);
+}
+
 UT_REGISTER_TEST(ULogParserTest, TestLabel::Unit, TestLabel::AnalyzeView)
