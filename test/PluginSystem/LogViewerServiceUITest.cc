@@ -4,6 +4,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <vector>
 
 #include <ulog_cpp/writer.hpp>
@@ -130,6 +131,29 @@ QQuickWindow* LogViewerServiceUITest::_openAndWait(QGCLogViewerService& service,
         return nullptr;
     }
     return windows.last();
+}
+
+QPointer<LogReplayLink> LogViewerServiceUITest::_openTelemetryAndWait(QGCLogViewerService& service)
+{
+    if (!_openAndWait(service, QStringLiteral("flight.tlog"))) {
+        return nullptr;
+    }
+    if (!_waitForVehicle(true)) {
+        QTest::qFail("The replay created no vehicle", __FILE__, __LINE__);
+        return nullptr;
+    }
+    return _onlyReplay();
+}
+
+LogReplayLink* LogViewerServiceUITest::_onlyReplay()
+{
+    const QList<SharedLinkInterfacePtr> links = LinkManager::instance()->links();
+    return (links.count() == 1) ? qobject_cast<LogReplayLink*>(links.first().get()) : nullptr;
+}
+
+bool LogViewerServiceUITest::_waitForVehicle(bool present)
+{
+    return QTest::qWaitFor([present] { return (MultiVehicleManager::instance()->activeVehicle() != nullptr) == present; }, TestTimeout::mediumMs());
 }
 
 QList<QQuickWindow*> LogViewerServiceUITest::_logWindows() const
@@ -651,11 +675,12 @@ void LogViewerServiceUITest::_replayLink()
 
     QVERIFY(!service.openLog(_path(QStringLiteral("flight.tlog"))));
     QVERIFY(!service.isOpen());
+    QVERIFY(_waitForVehicle(true));
     QVERIFY(_openAndWait(service, QStringLiteral("first.ulg")));
     service.closeLog();
     _drainEvents();
     QVERIFY(link);
-    QTRY_VERIFY_WITH_TIMEOUT(link->isConnected(), TestTimeout::mediumMs());
+    QVERIFY(link->isConnected());
 }
 
 void LogViewerServiceUITest::_telemetryLog()
@@ -677,13 +702,146 @@ void LogViewerServiceUITest::_telemetryLog()
     QVERIFY(!service.openLog(path));
     QVERIFY(service.isOpen());
 
-    // Neither another log nor the end of the window stops the replay
-    QVERIFY(_openAndWait(service, QStringLiteral("first.ulg")));
-    QTRY_VERIFY_WITH_TIMEOUT(link->isConnected(), TestTimeout::mediumMs());
+    service.closeLog();
+    QCOMPARE(closedSpy.count(), 1);
+}
+
+void LogViewerServiceUITest::_replayEndsWithSession_data()
+{
+    QTest::addColumn<QString>("end");
+    QTest::addColumn<int>("closedCount");
+
+    QTest::newRow("window closes") << QStringLiteral("window") << 1;
+    QTest::newRow("closeLog") << QStringLiteral("closeLog") << 1;
+    QTest::newRow("openLog replaces it") << QStringLiteral("openLog") << 0;
+    QTest::newRow("user clears it") << QStringLiteral("clear") << 1;
+    QTest::newRow("user opens another log") << QStringLiteral("userOpens") << 1;
+    QTest::newRow("user interface is destroyed") << QStringLiteral("engine") << 1;
+    QTest::newRow("service is destroyed") << QStringLiteral("service") << 0;
+}
+
+void LogViewerServiceUITest::_replayEndsWithSession()
+{
+    QFETCH(QString, end);
+    QFETCH(int, closedCount);
+
+    startUI();
+    auto service = std::make_unique<QGCLogViewerServiceImpl>();
+    QSignalSpy closedSpy(service.get(), &QGCLogViewerService::closed);
+    const QPointer<LogReplayLink> link = _openTelemetryAndWait(*service);
+    QVERIFY(link);
+    QQuickWindow* const window = _logWindows().value(0);
+    QVERIFY(window);
+
+    if (end == QStringLiteral("window")) {
+        QVERIFY(window->close());
+    } else if (end == QStringLiteral("closeLog")) {
+        service->closeLog();
+    } else if (end == QStringLiteral("openLog")) {
+        QVERIFY(_openAndWait(*service, QStringLiteral("first.ulg")));
+    } else if (end == QStringLiteral("clear")) {
+        QVERIFY(_clickText(window, QStringLiteral("Clear")));
+    } else if (end == QStringLiteral("userOpens")) {
+        QGCFileDialogController::setTestNextFileForAccept(_path(QStringLiteral("second.ulg")));
+        QVERIFY(_clickText(window, QStringLiteral("Open .ulg")));
+    } else if (end == QStringLiteral("engine")) {
+        destroyUIEngine();
+    } else {
+        service.reset();
+    }
+
+    QTRY_VERIFY_WITH_TIMEOUT(!link, TestTimeout::mediumMs());
+    QVERIFY(_waitForVehicle(false));
+    QVERIFY(LinkManager::instance()->links().isEmpty());
+    QCOMPARE(closedSpy.count(), closedCount);
+    if (service && (end != QStringLiteral("engine"))) {
+        QVERIFY(_openTelemetryAndWait(*service));
+    }
+}
+
+void LogViewerServiceUITest::_replayEndsBeforeSession()
+{
+    startUI();
+    QGCLogViewerServiceImpl service;
+    const QPointer<LogReplayLink> link = _openTelemetryAndWait(service);
+    QVERIFY(link);
+
+    // As the Comm Links page and the replay bar do it
+    link->disconnect();
+    QTRY_VERIFY_WITH_TIMEOUT(!link, TestTimeout::mediumMs());
+    QVERIFY(_waitForVehicle(false));
+    QVERIFY(service.isOpen());
+
+    const QPointer<LogReplayLink> otherLink = LinkManager::instance()->startLogReplay(_path(QStringLiteral("flight.tlog")));
+    QVERIFY(_waitForVehicle(true));
     service.closeLog();
     _drainEvents();
+    QVERIFY(otherLink);
+    QVERIFY(otherLink->isConnected());
+}
+
+void LogViewerServiceUITest::_userReplayStays_data()
+{
+    QTest::addColumn<bool>("inServiceWindow");
+
+    QTest::newRow("in the Analyze view") << false;
+    QTest::newRow("in a window that became the user's") << true;
+}
+
+void LogViewerServiceUITest::_userReplayStays()
+{
+    QFETCH(bool, inServiceWindow);
+
+    startUI();
+    QGCLogViewerServiceImpl service;
+    QQuickWindow* userWindow = _window;
+    if (inServiceWindow) {
+        QVERIFY(_openTelemetryAndWait(service));
+        userWindow = _logWindows().value(0);
+        QVERIFY(userWindow);
+        QVERIFY(_clickText(userWindow, QStringLiteral("Clear")));
+        QVERIFY(_waitForVehicle(false));
+    } else {
+        QVERIFY(clickToolSelectDropdownButton(QStringLiteral("toolbar_viewAnalyze")));
+        QVERIFY(clickButton(QStringLiteral("analyzeButton_Log Viewer")));
+        QTRY_VERIFY(_chart(_window));
+    }
+    QGCFileDialogController::setTestNextFileForAccept(_path(QStringLiteral("flight.tlog")));
+    QVERIFY(_clickText(userWindow, QStringLiteral("Open .tlog")));
+    QVERIFY(_waitForVehicle(true));
+    const QPointer<LogReplayLink> link = _onlyReplay();
+    QVERIFY(link);
+
+    QVERIFY(!service.openLog(_path(QStringLiteral("flight.tlog"))));
+    QVERIFY(_openAndWait(service, QStringLiteral("first.ulg")));
+    QVERIFY(_openAndWait(service, QStringLiteral("second.ulg")));
+    service.closeLog();
+    if (inServiceWindow) {
+        QVERIFY(userWindow->close());
+    }
+    _drainEvents();
+    QVERIFY(link);
     QVERIFY(link->isConnected());
-    QCOMPARE(closedSpy.count(), 1);
+}
+
+void LogViewerServiceUITest::_userOpensTelemetryDuringReplay()
+{
+    startUI();
+    QGCLogViewerServiceImpl service;
+    QSignalSpy closedSpy(&service, &QGCLogViewerService::closed);
+    const QPointer<LogReplayLink> link = _openTelemetryAndWait(service);
+    QVERIFY(link);
+    QQuickWindow* const window = _logWindows().value(0);
+    QVERIFY(window);
+
+    // The page shows a message and opens no file dialog, so the session goes on
+    QVERIFY(_clickText(window, QStringLiteral("Open .tlog")));
+    QTRY_VERIFY(_dialogVisible(window));
+    _drainEvents();
+    QCOMPARE(closedSpy.count(), 0);
+    QVERIFY(service.isOpen());
+    QCOMPARE(_onlyReplay(), link.data());
+    QVERIFY(link->isConnected());
 }
 
 void LogViewerServiceUITest::_vehicleConnected()

@@ -1,9 +1,11 @@
 #pragma once
 
+#include <QtCore/QPointer>
 #include <QtCore/QTemporaryDir>
 
 #include "QmlUITestBase.h"
 
+class LogReplayLink;
 class QGCLogViewerService;
 class QQuickItem;
 class QQuickWindow;
@@ -35,6 +37,12 @@ private slots:
     void _refusedPaths();
     void _replayLink();
     void _telemetryLog();
+    void _replayEndsWithSession_data();
+    void _replayEndsWithSession();
+    void _replayEndsBeforeSession();
+    void _userReplayStays_data();
+    void _userReplayStays();
+    void _userOpensTelemetryDuringReplay();
     void _vehicleConnected();
 
 private:
@@ -43,6 +51,12 @@ private:
     bool _writeULog(const QString& fileName, int fromSecs, int toSecs) const;
     /// Opens a log and waits until the window shows it. Returns the window, null (test failed) on error.
     QQuickWindow* _openAndWait(QGCLogViewerService& service, const QString& fileName);
+
+    /// Opens flight.tlog and waits for the vehicle of its replay. Returns the link, null (test failed) on error.
+    QPointer<LogReplayLink> _openTelemetryAndWait(QGCLogViewerService& service);
+    /// The only link when it is a replay, otherwise null
+    static LogReplayLink* _onlyReplay();
+    static bool _waitForVehicle(bool present);
 
     /// Visible windows other than the main window which show a Log Viewer page
     QList<QQuickWindow*> _logWindows() const;

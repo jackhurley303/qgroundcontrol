@@ -14,6 +14,7 @@
 
 #include "LinkInterface.h"
 #include "LinkManager.h"
+#include "LogReplayLink.h"
 #include "MultiVehicleManager.h"
 #include "QGCApplication.h"
 #include "QGCCorePlugin.h"
@@ -26,6 +27,11 @@ QGCLogViewerServiceImpl::QGCLogViewerServiceImpl(QObject* parent)
     : QGCLogViewerService(parent)
 {}
 
+QGCLogViewerServiceImpl::~QGCLogViewerServiceImpl()
+{
+    _endReplay();
+}
+
 bool QGCLogViewerServiceImpl::openLog(const QString& path)
 {
     const QFileInfo info(path);
@@ -34,7 +40,8 @@ bool QGCLogViewerServiceImpl::openLog(const QString& path)
     }
 
     const QString suffix = info.suffix().toLower();
-    if (suffix == QStringLiteral("tlog")) {
+    const bool isTelemetry = (suffix == QStringLiteral("tlog"));
+    if (isTelemetry) {
         // The page replays it over a link, which the replay worker refuses next to a vehicle
         if (MultiVehicleManager::instance()->activeVehicle()) {
             return false;
@@ -53,6 +60,7 @@ bool QGCLogViewerServiceImpl::openLog(const QString& path)
         return false;
     }
 
+    _endReplay();
     _path = path;
     if (_window->visibility() == QWindow::Minimized) {
         _window->showNormal();
@@ -60,6 +68,10 @@ bool QGCLogViewerServiceImpl::openLog(const QString& path)
     _window->raise();
     _window->requestActivate();
     (void) QMetaObject::invokeMethod(_pageControl, "openLog", Q_ARG(QVariant, path));
+    if (isTelemetry) {
+        // The page created the link during the call. No other replay existed before it.
+        _replayLink = LinkManager::instance()->activeLogReplayLink();
+    }
     return true;
 }
 
@@ -134,6 +146,7 @@ bool QGCLogViewerServiceImpl::_createWindow()
 
 void QGCLogViewerServiceImpl::_detachWindow()
 {
+    _endReplay();
     if (_pageControl) {
         (void) QObject::disconnect(_pageControl, nullptr, this, nullptr);
     }
@@ -143,6 +156,17 @@ void QGCLogViewerServiceImpl::_detachWindow()
     _pageControl.clear();
     _window.clear();
     _path.clear();
+}
+
+void QGCLogViewerServiceImpl::_endReplay()
+{
+    if (!_replayLink) {
+        return;
+    }
+    LogReplayLink* const link = _replayLink;
+    _replayLink.clear();
+    link->pause();
+    link->disconnect();
 }
 
 void QGCLogViewerServiceImpl::_pageOpened()

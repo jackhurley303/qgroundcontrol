@@ -43,11 +43,16 @@ inline constexpr const char* QGCLogViewerServiceId = "qgc.logViewer/1";
  * After openFailed() the session goes on with an empty window, which shows a
  * message about the failure to the user.
  *
+ * The host replays a .tlog over a link. The end of the session ends that replay,
+ * and so does another openLog() that returns true. The service never ends a
+ * replay that it did not start. The user can end the replay first, and then the
+ * session goes on without it.
+ *
  * The host can still hold a file after closed(), or after another log replaced
- * it. A load that was cancelled holds its file for a moment, and the replay of
- * a .tlog reads its file until the replay link ends. On some systems a file
- * that is held cannot be deleted, so a caller that deletes it must expect a
- * failure and try again later.
+ * it. A load that was cancelled holds its file for a moment. A replay only
+ * begins to end: its link lets go of the file later, and its vehicle goes away
+ * after that. On some systems a file that is held cannot be deleted, so a
+ * caller that deletes it must expect a failure and try again later.
  *
  * ABI: this vtable is frozen once the SDK ships — additions go to a
  * "qgc.logViewer/2" interface, never here.
@@ -64,16 +69,18 @@ public:
     /// It replaces the log that the window shows or still loads. The load is
     /// asynchronous: no logOpened() or openFailed() comes before this returns.
     /// The file must stay in place until closed(), or until another log
-    /// replaces it. A .tlog must stay in place until its replay link ends. The
-    /// host can hold a file for longer (see the class description).
+    /// replaces it. The host can hold a file for longer (see the class
+    /// description).
     ///
     /// Accepts .ulg, .bin, .log (DataFlash) and .tlog, in any letter case. The
-    /// host replays a .tlog over a link, as if the user had opened it. That
-    /// replay goes on after the window closes.
+    /// host replays a .tlog over a link, as if the user had opened it.
+    ///
+    /// A .tlog is refused while a vehicle is connected or a replay link exists.
+    /// That includes the replay of a .tlog that this window shows. Call closeLog()
+    /// first, and call openLog() again when the vehicle of that replay is gone.
     /// @return false, with no change to an open window, if the path is empty or
-    /// not a readable file, the extension is unknown, the file is a .tlog while
-    /// a vehicle is connected or a replay link exists, or the host has no main
-    /// window.
+    /// not a readable file, the extension is unknown, a .tlog is refused, or the
+    /// host has no main window.
     virtual bool openLog(const QString& path) = 0;
 
     /// Move the cursor of the charts and of the map.
