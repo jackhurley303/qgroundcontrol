@@ -21,6 +21,7 @@ GeoTagData extractGeoTagData(const QMap<QString, QVariant>& fields)
     // Extract timestamp (microseconds since boot, convert to seconds)
     if (fields.contains(QStringLiteral("TimeUS"))) {
         feedback.timestamp = static_cast<qint64>(fields[QStringLiteral("TimeUS")].toULongLong() / 1000000);
+        feedback.timeSinceBootMs = static_cast<qint64>(fields[QStringLiteral("TimeUS")].toULongLong() / 1000);
     }
 
     // Extract image sequence number

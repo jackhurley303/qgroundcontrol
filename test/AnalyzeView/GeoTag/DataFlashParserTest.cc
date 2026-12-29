@@ -1,5 +1,6 @@
 #include "DataFlashParserTest.h"
 
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QTemporaryFile>
 
 #include "DataFlashParser.h"
@@ -178,6 +179,25 @@ void DataFlashParserTest::_benchmarkGetTagsFromLog()
     }
 
     QVERIFY(!cameraFeedback.isEmpty());
+}
+
+void DataFlashParserTest::_timeSinceBootTest()
+{
+    QTemporaryDir tempDir;
+    const QString path = tempDir.filePath(QStringLiteral("boot_time.bin"));
+    const auto events = DataFlashTestGenerator::generateSampleEvents(1, 12345678);
+    QVERIFY(DataFlashTestGenerator::generateDataFlashLog(path, events));
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+
+    QList<GeoTagData> cameraFeedback;
+    QString errorMessage;
+    QVERIFY(DataFlashParser::getTagsFromLog(file.readAll(), cameraFeedback, errorMessage));
+    QCOMPARE(cameraFeedback.size(), 1);
+    QCOMPARE(cameraFeedback.constFirst().timestamp, 12);
+    QVERIFY(cameraFeedback.constFirst().timeSinceBootMs.has_value());
+    QCOMPARE(*cameraFeedback.constFirst().timeSinceBootMs, 12345);
 }
 
 UT_REGISTER_TEST(DataFlashParserTest, TestLabel::Unit, TestLabel::AnalyzeView)

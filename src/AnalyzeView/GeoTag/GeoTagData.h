@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include <QtGui/QQuaternion>
 #include <QtPositioning/QGeoCoordinate>
@@ -14,8 +15,9 @@ struct GeoTagData
         Success = 1
     };
 
-    qint64 timestamp = 0;     ///< Seconds since epoch
-    qint64 timestampUTC = 0;  ///< Seconds since epoch (UTC)
+    qint64 timestamp = 0;                   ///< Seconds since epoch
+    qint64 timestampUTC = 0;                ///< Seconds since epoch (UTC)
+    std::optional<qint64> timeSinceBootMs;  ///< Empty when the log holds none
     uint32_t imageSequence = 0;
     QGeoCoordinate coordinate;
     float groundDistance = 0.f;

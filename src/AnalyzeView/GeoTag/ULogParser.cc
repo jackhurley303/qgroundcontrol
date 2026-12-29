@@ -17,6 +17,7 @@ GeoTagData parseGeoTagData(const ulog_cpp::TypedDataView& sample)
 
     // Required fields (timestamp in microseconds, convert to seconds)
     feedback.timestamp = static_cast<qint64>(sample.at("timestamp").as<uint64_t>() / 1000000);
+    feedback.timeSinceBootMs = static_cast<qint64>(sample.at("timestamp").as<uint64_t>() / 1000);
     feedback.imageSequence = sample.at("seq").as<uint32_t>();
 
     // Coordinate fields

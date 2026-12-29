@@ -15,6 +15,8 @@ target_sources(
         GeoTagData.h
         GeoTagImageModel.cc
         GeoTagImageModel.h
+        TLogParser.cc
+        TLogParser.h
         ULogParser.cc
         ULogParser.h
 )

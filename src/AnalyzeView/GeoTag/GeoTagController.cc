@@ -16,6 +16,7 @@
 #include "QGCCompression.h"
 #include "QGCFileHelper.h"
 #include "QGCLoggingCategory.h"
+#include "TLogParser.h"
 #include "ULogParser.h"
 
 QGC_LOGGING_CATEGORY(GeoTagControllerLog, "AnalyzeView.GeoTagController")
@@ -798,6 +799,9 @@ bool GeoTagController::_parseLogs(QString& errorMsg)
     } else if (logFileLower.endsWith(QStringLiteral(".ulg"))) {
         qCDebug(GeoTagControllerLog) << "Parsing ULog:" << _logFile;
         parseSuccess = ULogParser::getTagsFromLog(data, dataSize, _state.triggerList, errorString);
+    } else if (logFileLower.endsWith(QStringLiteral(".tlog"))) {
+        qCDebug(GeoTagControllerLog) << "Parsing telemetry log:" << _logFile;
+        parseSuccess = TLogParser::getTagsFromLog(data, dataSize, _state.triggerList, errorString);
     } else {
         // Try ULog first (PX4), then DataFlash (ArduPilot) as fallback
         qCDebug(GeoTagControllerLog) << "Unknown extension, trying ULog parser first";

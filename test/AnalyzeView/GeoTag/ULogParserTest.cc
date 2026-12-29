@@ -173,4 +173,23 @@ void ULogParserTest::_benchmarkGetTagsFromLog()
     QVERIFY(!cameraFeedback.isEmpty());
 }
 
+void ULogParserTest::_timeSinceBootTest()
+{
+    QTemporaryDir tempDir;
+    const QString path = tempDir.filePath(QStringLiteral("boot_time.ulg"));
+    const auto events = ULogTestGenerator::generateSampleEvents(1, 12345678);
+    QVERIFY(ULogTestGenerator::generateULog(path, events));
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+
+    QList<GeoTagData> cameraFeedback;
+    QString errorMessage;
+    QVERIFY(ULogParser::getTagsFromLog(file.readAll(), cameraFeedback, errorMessage));
+    QCOMPARE(cameraFeedback.size(), 1);
+    QCOMPARE(cameraFeedback.constFirst().timestamp, 12);
+    QVERIFY(cameraFeedback.constFirst().timeSinceBootMs.has_value());
+    QCOMPARE(*cameraFeedback.constFirst().timeSinceBootMs, 12345);
+}
+
 UT_REGISTER_TEST(ULogParserTest, TestLabel::Unit, TestLabel::AnalyzeView)

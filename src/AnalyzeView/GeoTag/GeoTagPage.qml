@@ -9,7 +9,7 @@ import QGroundControl.Controls
 AnalyzePage {
     id:                 geoTagPage
     pageComponent:      pageComponent
-    pageDescription:    qsTr("Tag images from a survey mission with GPS coordinates from your flight log.")
+    pageDescription:    qsTr("Tag images from a survey mission with GPS coordinates from your flight log or telemetry log.")
 
     readonly property real _margin: ScreenTools.defaultFontPixelWidth
 
@@ -155,7 +155,7 @@ AnalyzePage {
                             QGCFileDialog {
                                 id:             openLogFile
                                 title:          qsTr("Select Flight Log")
-                                nameFilters:    [qsTr("Flight logs") + " (*.ulg *.bin)", qsTr("ULog") + " (*.ulg)", qsTr("DataFlash") + " (*.bin)", openLogFile.allFilesFilter]
+                                nameFilters:    [qsTr("Flight logs") + " (*.ulg *.bin *.tlog)", qsTr("ULog") + " (*.ulg)", qsTr("DataFlash") + " (*.bin)", qsTr("Telemetry log") + " (*.tlog)", openLogFile.allFilesFilter]
                                 defaultSuffix:  "ulg"
                                 onAcceptedForLoad: (file) => {
                                     GeoTagController.logFile = file

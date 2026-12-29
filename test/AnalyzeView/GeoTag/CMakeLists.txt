@@ -18,6 +18,8 @@ target_sources(
         GeoTagDataTest.h
         GeoTagImageModelTest.cc
         GeoTagImageModelTest.h
+        TLogParserTest.cc
+        TLogParserTest.h
         ULogParserTest.cc
         ULogParserTest.h
         ULogTestGenerator.cc
@@ -42,4 +44,5 @@ add_qgc_test(ExifParserTest LABELS Integration AnalyzeView RESOURCE_LOCK TempFil
 add_qgc_test(GeoTagControllerTest LABELS Unit AnalyzeView RESOURCE_LOCK TempFiles)
 add_qgc_test(GeoTagDataTest LABELS Unit AnalyzeView)
 add_qgc_test(GeoTagImageModelTest LABELS Unit AnalyzeView)
+add_qgc_test(TLogParserTest LABELS Integration AnalyzeView RESOURCE_LOCK TempFiles)
 add_qgc_test(ULogParserTest LABELS Integration AnalyzeView RESOURCE_LOCK TempFiles)

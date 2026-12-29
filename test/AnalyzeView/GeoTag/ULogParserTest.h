@@ -12,5 +12,6 @@ private slots:
     void _getTagsFromLogInvalidTest();
     void _parseGeoTagDataFieldsTest();
     void _generatedULogTest();
+    void _timeSinceBootTest();
     void _benchmarkGetTagsFromLog();
 };

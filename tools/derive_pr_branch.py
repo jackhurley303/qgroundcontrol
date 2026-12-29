@@ -1821,6 +1821,43 @@ PLUGIN_CATALOG = PRSpec(
     seam_exempt=("tools/derive_pr_branch.py",),
 )
 
+# Routing rule 1, a sibling like the ones above. The GeoTag page read only flight logs from the vehicle
+# (`.ulg`, `.bin`). `TLogParser` reads the camera captures from a telemetry log, and `GeoTagData` gains the
+# capture's time since boot in milliseconds, which all three parsers fill.
+GEOTAG_TLOG = PRSpec(
+    branch="upstream-pr-geotag-tlog",
+    source_ref="upstream/master",
+    mainline_ref="plugin-infrastructure-with-qdrive",
+    commit_subject="feat(AnalyzeView): geotag images from a telemetry log",
+    commit_body=(
+        "The GeoTag page now accepts a .tlog as its log, so images can be tagged without the "
+        "flight log from the vehicle. It reads CAMERA_IMAGE_CAPTURED, or CAMERA_FEEDBACK when the "
+        "log holds no CAMERA_IMAGE_CAPTURED. The capture time is time_utc, or the time of the "
+        "record when time_utc is 0. A repeat of a capture, with the same image index and capture "
+        "time, counts once, and a failed capture is left out.",
+        "GeoTagData also holds the time since boot in milliseconds when the log has it. The page "
+        "still matches images in whole seconds.",
+    ),
+    include_paths=(
+        "docs/en/qgc-user-guide/analyze_view/geotag_images.md",
+        "src/AnalyzeView/GeoTag/CMakeLists.txt",
+        "src/AnalyzeView/GeoTag/DataFlashParser.cc",
+        "src/AnalyzeView/GeoTag/GeoTagController.cc",
+        "src/AnalyzeView/GeoTag/GeoTagData.h",
+        "src/AnalyzeView/GeoTag/GeoTagPage.qml",
+        "src/AnalyzeView/GeoTag/TLogParser.cc",
+        "src/AnalyzeView/GeoTag/TLogParser.h",
+        "src/AnalyzeView/GeoTag/ULogParser.cc",
+        "test/AnalyzeView/GeoTag/CMakeLists.txt",
+        "test/AnalyzeView/GeoTag/DataFlashParserTest.cc",
+        "test/AnalyzeView/GeoTag/DataFlashParserTest.h",
+        "test/AnalyzeView/GeoTag/TLogParserTest.cc",
+        "test/AnalyzeView/GeoTag/TLogParserTest.h",
+        "test/AnalyzeView/GeoTag/ULogParserTest.cc",
+        "test/AnalyzeView/GeoTag/ULogParserTest.h",
+    ),
+)
+
 SPECS: dict[str, PRSpec] = {
     "plugin-sdk": PLUGIN_SDK,
     "plugin-catalog": PLUGIN_CATALOG,
@@ -1846,6 +1883,7 @@ SPECS: dict[str, PRSpec] = {
     "waypoint-marker-removal": WAYPOINT_MARKER_REMOVAL,
     "android-activity-result": ANDROID_ACTIVITY_RESULT,
     "vehicle-profiles": VEHICLE_PROFILES,
+    "geotag-tlog": GEOTAG_TLOG,
 }
 
 
