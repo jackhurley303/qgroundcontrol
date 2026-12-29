@@ -957,7 +957,10 @@ LogReplayLink* LinkManager::startLogReplay(const QString& logFile, bool deferStr
     linkConfig->setDeferStreamStart(deferStreamStart);
 
     SharedLinkConfigurationPtr sharedConfig = addConfiguration(linkConfig);
-    if (createConnectedLink(sharedConfig)) {
+    const bool connected = createConnectedLink(sharedConfig);
+    // The new link has its own copy. A later connect of this configuration has no caller of beginStream().
+    linkConfig->setDeferStreamStart(false);
+    if (connected) {
         return qobject_cast<LogReplayLink*>(sharedConfig->link());
     }
 

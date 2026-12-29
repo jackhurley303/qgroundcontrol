@@ -69,7 +69,9 @@ public:
 
     /// true: the link bootstraps the vehicle but does not start streaming until the
     /// caller calls LogReplayLink::beginStream(). Used by callers which must complete
-    /// their own initialization against the newly created vehicle first.
+    /// their own initialization against the newly created vehicle first. Play and seek
+    /// do nothing until then. A new link copies the value, and
+    /// LinkManager::startLogReplay() then clears it, so a later connect streams at once.
     bool deferStreamStart() const { return _deferStreamStart; }
     void setDeferStreamStart(bool defer) { _deferStreamStart = defer; }
 
@@ -205,11 +207,13 @@ private:
     };
 
     const LogReplayConfiguration* _logReplayConfig = nullptr;
+    const bool _deferStreamStart;  ///< Copied at construction: the configuration is cleared after that
     QTimer* _readTickTimer = nullptr;
 
     std::atomic<bool> _isConnected{false};
     uint8_t _mavlinkChannel = 0;
     uint8_t _vehicleSysId = 0;
+    bool _streamHeld = false;  ///< Deferred stream which beginStream() has not started yet
 
     quint64 _logCurrentTimeUSecs = 0;
     quint64 _logStartTimeUSecs = 0;

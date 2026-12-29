@@ -73,7 +73,8 @@ public:
     /// Starts a log replay session on a new link.
     ///     @param deferStreamStart true: bootstrap the vehicle but do not stream until the
     ///         caller calls LogReplayLink::beginStream(). For callers which must complete
-    ///         their own initialization against the new vehicle before playback runs.
+    ///         their own initialization against the new vehicle before playback runs. Play
+    ///         and seek do nothing until then. Applies to this session only.
     Q_INVOKABLE LogReplayLink* startLogReplay(const QString& logFile, bool deferStreamStart = false);
 
     QList<SharedLinkInterfacePtr> links();

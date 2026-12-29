@@ -91,6 +91,7 @@ void LogReplayConfiguration::setLogFilename(const QString& logFilename)
 LogReplayWorker::LogReplayWorker(const LogReplayConfiguration* config, QObject* parent)
     : QObject(parent)
     , _logReplayConfig(config)
+    , _deferStreamStart(config->deferStreamStart())
 {
     qCDebug(LogReplayLinkLog) << this;
 }
@@ -154,7 +155,8 @@ void LogReplayWorker::connectToLog()
     // Unless the caller drives the session itself, start streaming now. Leaving
     // the stream stopped would strand the vehicle on its single bootstrap
     // heartbeat until it dies to the comm-loss timeout.
-    if (!_logReplayConfig->deferStreamStart()) {
+    _streamHeld = _deferStreamStart;
+    if (!_streamHeld) {
         beginStream();
     }
 }
@@ -181,6 +183,7 @@ void LogReplayWorker::disconnectFromLog()
     // telemetry logging disabled for the rest of the app's lifetime.
     _setHostReplaySuspended(false);
 
+    _streamHeld = false;
     _isConnected = false;
     emit disconnected();
 }
@@ -192,6 +195,10 @@ bool LogReplayWorker::isPlaying() const
 
 void LogReplayWorker::play()
 {
+    if (_streamHeld) {
+        return;
+    }
+
     if (_logFile.atEnd()) {
         _resetPlaybackToBeginning();
         _liveUploads = {};
@@ -231,6 +238,7 @@ void LogReplayWorker::_setHostReplaySuspended(bool suspended)
 
 void LogReplayWorker::beginStream()
 {
+    _streamHeld = false;
     _playbackStartTimeMSecs = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
     _playbackStartLogTimeUSecs = _logCurrentTimeUSecs;
     _readTickTimer->start(1);
@@ -315,6 +323,12 @@ void LogReplayWorker::setPlaybackSpeed(qreal playbackSpeed)
 
 void LogReplayWorker::movePlayhead(qreal percentComplete)
 {
+    if (_streamHeld) {
+        // Puts a slider which already moved back to the start
+        emit playbackPercentCompleteChanged(0.0);
+        return;
+    }
+
     if (isPlaying()) {
         pause();
         if (_readTickTimer->isActive()) {

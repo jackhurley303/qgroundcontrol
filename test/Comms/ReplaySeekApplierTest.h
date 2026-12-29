@@ -21,6 +21,7 @@ private slots:
     void _missionUploadMarksSameIndexAgain_test();
     void _unreadableLogReleasesLink_test();
     void _stopBeforeConnectReleasesLink_test();
+    void _laterConnectStreamsAtOnce_test();
     void _seekMissionResolvedRestoresWithoutPlanFile_test();
     void _seekMissionResolvedReloadsPlanFile_test();
     void _seekParamResolvedSetsAndResets_test();

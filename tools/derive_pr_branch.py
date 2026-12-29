@@ -841,11 +841,13 @@ REPLAY_FIDELITY = PRSpec(
         "messages also starts a replay. The replay slider seeks when the handle is released, "
         "not on every step of a drag, and playback does not move a held handle. LinkManager "
         "exposes the active replay link as activeLogReplayLink. A log that cannot be read, or a "
-        "replay stopped before it connects, now releases its link.",
+        "replay stopped before it connects, now releases its link. Play and seek do nothing while a "
+        "caller holds the stream (deferStreamStart) and has not called beginStream().",
     ),
     include_paths=(
         "src/Comms/LogReplayLink.h",
         "src/Comms/LogReplayLink.cc",
+        "src/Comms/LogReplayLinkController.cc",
         "src/Comms/ReplaySeekApplier.h",
         "src/Comms/ReplaySeekApplier.cc",
         "src/Comms/LinkManager.h",

@@ -25,6 +25,9 @@ private slots:
     void _testGarbageOnlyLogFails();
     void _testStreamStartsWhenNotDeferred();
     void _testDeferredStreamLifecycle();
+    void _testHeldStreamIgnoresPlayAndSeek();
+    void _testDisconnectEndsHold();
+    void _testIgnoredSeekReachesSlider();
     void _testTimelineBuiltIncrementally();
     void _testSeekResolvesMissionState();
     void _testSeekResolvesParamState();

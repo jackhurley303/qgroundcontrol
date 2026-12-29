@@ -11,6 +11,7 @@
 
 #include "LinkManager.h"
 #include "LogReplayLink.h"
+#include "LogReplayLinkController.h"
 #include "MAVLinkLib.h"
 #include "SyntheticTlog.h"
 
@@ -282,6 +283,105 @@ void LogReplayLinkTest::_testDeferredStreamLifecycle()
     worker.disconnectFromLog();
 }
 
+void LogReplayLinkTest::_testHeldStreamIgnoresPlayAndSeek()
+{
+    // The replay bar is live as soon as the link exists, so Play and the slider must not start
+    // a stream which its caller still holds.
+    const QString filename = _writeLogFile(SyntheticTlog::canonicalFlight());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+
+    QSignalSpy startedSpy(&worker, &LogReplayWorker::playbackStarted);
+    QSignalSpy dataSpy(&worker, &LogReplayWorker::dataReceived);
+    QSignalSpy seekSpy(&worker, &LogReplayWorker::seekStarted);
+    QSignalSpy percentSpy(&worker, &LogReplayWorker::playbackPercentCompleteChanged);
+    QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
+
+    worker.connectToLog();
+    QCOMPARE(dataSpy.count(), 1);
+    percentSpy.clear();
+
+    worker.play();
+    worker.movePlayhead(50.0);
+    QCOMPARE(startedSpy.count(), 0);
+    QVERIFY(!worker.isPlaying());
+    QCOMPARE(dataSpy.count(), 1);
+    QCOMPARE(seekSpy.count(), 0);
+    QCOMPARE(timeSpy.count(), 0);
+    // The slider hears that the playhead is still at the start
+    QCOMPARE(percentSpy.count(), 1);
+    QCOMPARE(percentSpy.first().first().toReal(), 0.0);
+
+    worker.beginStream();
+    QCOMPARE(startedSpy.count(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(!timeSpy.isEmpty(), TestTimeout::mediumMs());
+    QCOMPARE(timeSpy.first().first().toUInt(), 0u);
+
+    worker.pause();
+    QVERIFY(!worker.isPlaying());
+    worker.play();
+    QVERIFY(worker.isPlaying());
+    uint32_t landed = 0;
+    _seekTo(worker, 50.0, timeSpy, landed);
+    QVERIFY(landed > 10);
+
+    // Each connect with a deferred stream holds it again
+    worker.disconnectFromLog();
+    startedSpy.clear();
+    worker.connectToLog();
+    worker.play();
+    QCOMPARE(startedSpy.count(), 0);
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testDisconnectEndsHold()
+{
+    // A log without a vehicle has no stream to hold. A hold left over from the session before
+    // it would block Play for good, because nothing calls beginStream() for such a log.
+    const QString filename = _writeLogFile(SyntheticTlog::canonicalFlight());
+    QVERIFY(!filename.isEmpty());
+
+    LogReplayConfiguration config(QStringLiteral("LogReplayLinkTest"));
+    config.setLogFilename(filename);
+    config.setDeferStreamStart(true);
+
+    LogReplayWorker worker(&config);
+    worker.setup();
+    worker.connectToLog();
+    worker.disconnectFromLog();
+
+    SyntheticTlog builder;
+    (void) builder.heartbeat(0, SyntheticTlog::kSysId, MAV_TYPE_GCS).heartbeat(1, SyntheticTlog::kSysId, MAV_TYPE_GCS);
+    QCOMPARE(_writeLogFile(builder.bytes()), filename);
+    worker.connectToLog();
+    worker.play();
+    QVERIFY(worker.isPlaying());
+
+    worker.disconnectFromLog();
+}
+
+void LogReplayLinkTest::_testIgnoredSeekReachesSlider()
+{
+    // An ignored seek reports the position the controller already has
+    SharedLinkConfigurationPtr config = std::make_shared<LogReplayConfiguration>(QStringLiteral("LogReplayLinkTest"));
+    LogReplayLink link(config);
+    LogReplayLinkController controller;
+    controller.setLink(&link);
+
+    QSignalSpy percentSpy(&controller, &LogReplayLinkController::percentCompleteChanged);
+    emit link.playbackPercentCompleteChanged(0.0);
+    QCOMPARE(percentSpy.count(), 1);
+
+    controller.setLink(nullptr);
+}
+
 void LogReplayLinkTest::_seekTo(LogReplayWorker& worker, qreal percentComplete, QSignalSpy& timeSpy, uint32_t& landedSecs)
 {
     timeSpy.clear();
@@ -309,6 +409,7 @@ void LogReplayLinkTest::_testTimelineBuiltIncrementally()
     QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
 
     worker.connectToLog();
+    worker.beginStream();
 
     // Bootstrap stops at the first heartbeat, which is the log's very first message.
     QCOMPARE(worker.timelineCoverageUSecs(), SyntheticTlog::kBaseTimeUSecs);
@@ -356,6 +457,7 @@ void LogReplayLinkTest::_testSeekResolvesMissionState()
     QSignalSpy missionSpy(&worker, &LogReplayWorker::replaySeekMissionResolved);
 
     worker.connectToLog();
+    worker.beginStream();
 
     const auto resolvedMission = [&missionSpy]() { return missionSpy.last().first().value<MissionItemsByType>(); };
 
@@ -406,6 +508,7 @@ void LogReplayLinkTest::_testSeekResolvesParamState()
     QSignalSpy paramSpy(&worker, &LogReplayWorker::replaySeekParamResolved);
 
     worker.connectToLog();
+    worker.beginStream();
 
     const auto resolvedParams = [&paramSpy]() { return paramSpy.last().at(1).value<QList<ParamSeekValue>>(); };
 
@@ -523,6 +626,7 @@ void LogReplayLinkTest::_testSeekToStartAndPastEnd()
     QSignalSpy paramSpy(&worker, &LogReplayWorker::replaySeekParamResolved);
 
     worker.connectToLog();
+    worker.beginStream();
 
     // Read most of the log first, so seeking back to the start has state to undo.
     uint32_t landed = 0;
@@ -579,6 +683,7 @@ void LogReplayLinkTest::_testSeekOntoRepeatedTimestamp()
     QSignalSpy paramSpy(&worker, &LogReplayWorker::replaySeekParamResolved);
 
     worker.connectToLog();
+    worker.beginStream();
 
     // The burst dominates the file, so this lands well inside it - on a message carrying
     // the same timestamp as the parameter which opens the run.
@@ -619,6 +724,7 @@ void LogReplayLinkTest::_testSeekRebuildsLastFlight()
     QSignalSpy completeSpy(&worker, &LogReplayWorker::seekReplayComplete);
 
     worker.connectToLog();
+    worker.beginStream();
 
     // No mission upload in this log, so the path is one segment
     const auto flightPath = [&completeSpy]() {
@@ -680,6 +786,7 @@ void LogReplayLinkTest::_testSeekSplitsPathAtMissionUpload()
     QSignalSpy completeSpy(&worker, &LogReplayWorker::seekReplayComplete);
 
     worker.connectToLog();
+    worker.beginStream();
 
     uint32_t landed = 0;
     _seekTo(worker, 95.0, timeSpy, landed);
@@ -924,6 +1031,7 @@ void LogReplayLinkTest::_testHighLatencySeekRestoresState()
     QSignalSpy completeSpy(&worker, &LogReplayWorker::seekReplayComplete);
 
     worker.connectToLog();
+    worker.beginStream();
 
     QSignalSpy dataSpy(&worker, &LogReplayWorker::dataReceived);
     uint32_t landed = 0;
@@ -974,6 +1082,7 @@ void LogReplayLinkTest::_testSeekSendsStateInLogOrder()
     LogReplayWorker worker(&config);
     worker.setup();
     worker.connectToLog();
+    worker.beginStream();
 
     QSignalSpy timeSpy(&worker, &LogReplayWorker::currentLogTimeSecs);
     QSignalSpy dataSpy(&worker, &LogReplayWorker::dataReceived);
@@ -1006,12 +1115,13 @@ void LogReplayLinkTest::_testSeekIntoUploadKeepsIt()
     QSignalSpy missionSpy(&worker, &LogReplayWorker::replaySeekMissionResolved);
 
     worker.connectToLog();
+    worker.beginStream();
     worker.movePlayhead(85.0);  // t=1.7, and the items run from t=1.501 to t=1.9
     QCOMPARE(missionSpy.count(), 1);
     QVERIFY(missionSpy.first().first().value<MissionItemsByType>().isEmpty());
 
     worker.setPlaybackSpeed(10);
-    worker.beginStream();
+    worker.play();
     QTRY_VERIFY_WITH_TIMEOUT(atEndSpy.count() == 1, TestTimeout::mediumMs());
     QCOMPARE(uploadSpy.count(), 1);
     QCOMPARE(uploadSpy.first().at(1).value<QList<mavlink_mission_item_int_t>>().count(), 400);
@@ -1082,6 +1192,7 @@ void LogReplayLinkTest::_testBootstrapSkipsNonVehicle()
     QCOMPARE(dataSpy.count(), 2);
 
     // The path belongs to the system the bootstrap chose
+    worker.beginStream();
     uint32_t landed = 0;
     _seekTo(worker, 95.0, timeSpy, landed);
     QVERIFY(!completeSpy.last().at(0).value<FlightPathSegments>().first().isEmpty());

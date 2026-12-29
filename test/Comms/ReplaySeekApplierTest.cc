@@ -172,6 +172,26 @@ void ReplaySeekApplierTest::_stopBeforeConnectReleasesLink_test()
     QCOMPARE(vehicleSpy.count(), 0);
 }
 
+void ReplaySeekApplierTest::_laterConnectStreamsAtOnce_test()
+{
+    // The deferral is for the session which asked for it. A later connect of the listed
+    // configuration has no caller of beginStream().
+    _startReplay(SyntheticTlog::canonicalFlight());
+    QVERIFY(_replayVehicle);
+    const SharedLinkConfigurationPtr config = _replayLink->linkConfiguration();
+    _replayLink->disconnect();
+    QTRY_VERIFY_WITH_TIMEOUT(!_replayLink && !_replayVehicle, TestTimeout::mediumMs());
+
+    LinkManager* const linkManager = LinkManager::instance();
+    linkManager->createConnectedLink(config.get());
+    _replayLink = linkManager->activeLogReplayLink();
+    QVERIFY(_replayLink);
+    QSignalSpy startedSpy(_replayLink.data(), &LogReplayLink::playbackStarted);
+    QVERIFY_SIGNAL_WAIT(startedSpy, TestTimeout::mediumMs());
+    QTRY_VERIFY_WITH_TIMEOUT(MultiVehicleManager::instance()->activeVehicle(), TestTimeout::mediumMs());
+    _replayVehicle = MultiVehicleManager::instance()->activeVehicle();
+}
+
 void ReplaySeekApplierTest::_seekMissionResolvedRestoresWithoutPlanFile_test()
 {
     _startReplay(SyntheticTlog::canonicalFlight());
@@ -316,6 +336,7 @@ void ReplaySeekApplierTest::_liveVehicleIgnoresReplaySeek_test()
     QVERIFY(liveVehicle && (liveVehicle != _replayVehicle));
 
     QSignalSpy completeSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->beginStream();
     _replayLink->movePlayhead(40.0);
     QVERIFY_SIGNAL_WAIT(completeSpy, TestTimeout::mediumMs());
 
@@ -333,6 +354,7 @@ void ReplaySeekApplierTest::_seekKeepsRebuiltFlightPath_test()
     QCOMPARE(LinkManager::instance()->activeLogReplayLink(), _replayLink.data());
 
     QSignalSpy completeSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->beginStream();
     _replayLink->movePlayhead(40.0);
     QVERIFY_SIGNAL_WAIT(completeSpy, TestTimeout::mediumMs());
 
@@ -386,6 +408,7 @@ void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekPastHighLatency_test()
     QVERIFY(!_replayVehicle->armed());
 
     QSignalSpy seekSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->beginStream();
     _replayLink->movePlayhead(40);
     QTRY_COMPARE_WITH_TIMEOUT(seekSpy.count(), 1, TestTimeout::mediumMs());
     QVERIFY(_replayVehicle->armed());
@@ -394,7 +417,7 @@ void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekPastHighLatency_test()
     QVERIFY(timeAtSeek > 0.0);
 
     _replayLink->setPlaybackSpeed(5);
-    _replayLink->beginStream();
+    _replayLink->play();
     QTRY_VERIFY_WITH_TIMEOUT(flightTime->rawValue().toDouble() > timeAtSeek + 1.0, TestTimeout::mediumMs());
 }
 
@@ -409,6 +432,7 @@ void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekFromHighLatencyStart_test()
     QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->armed(), TestTimeout::mediumMs());
 
     QSignalSpy seekSpy(_replayLink, &LogReplayLink::seekReplayComplete);
+    _replayLink->beginStream();
     _replayLink->movePlayhead(40);
     QTRY_COMPARE_WITH_TIMEOUT(seekSpy.count(), 1, TestTimeout::mediumMs());
     const Fact* const flightTime = _replayVehicle->getFact(QStringLiteral("flightTime"));
@@ -417,7 +441,7 @@ void ReplaySeekApplierTest::_flightTimeGrowsAfterSeekFromHighLatencyStart_test()
     const double distanceAtSeek = _replayVehicle->flightDistance()->rawValue().toDouble();
 
     _replayLink->setPlaybackSpeed(5);
-    _replayLink->beginStream();
+    _replayLink->play();
     QTRY_VERIFY_WITH_TIMEOUT(flightTime->rawValue().toDouble() > timeAtSeek + 1.0, TestTimeout::mediumMs());
     QTRY_VERIFY_WITH_TIMEOUT(_replayVehicle->flightDistance()->rawValue().toDouble() > distanceAtSeek, TestTimeout::mediumMs());
 }

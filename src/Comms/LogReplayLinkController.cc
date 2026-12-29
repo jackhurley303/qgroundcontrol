@@ -112,10 +112,9 @@ void LogReplayLinkController::_playbackAtEnd()
 
 void LogReplayLinkController::_playbackPercentCompleteChanged(qreal percentComplete)
 {
-    if (percentComplete != _percentComplete) {
-        _percentComplete = percentComplete;
-        emit percentCompleteChanged(_percentComplete);
-    }
+    // Emitted for an equal value too: a slider which asked for an ignored seek must move back
+    _percentComplete = percentComplete;
+    emit percentCompleteChanged(_percentComplete);
 }
 
 void LogReplayLinkController::_currentLogTimeSecs(uint32_t secs)
