@@ -225,11 +225,6 @@ GeoMapView {
         }
     }
 
-    FlyViewPluginMapItems {
-        scene: root.scene
-        surfaceModel: root.surfaceModel
-    }
-
     GeoMapGeoFenceVisuals {
         scene: root.scene
         surfaceModel: root.surfaceModel
@@ -297,6 +292,12 @@ GeoMapView {
             // is upscaled on hidpi displays and looks blurry
             textureSize: Qt.size(triggerIcon.width * Screen.devicePixelRatio, triggerIcon.height * Screen.devicePixelRatio)
         }
+    }
+
+    // After the camera trigger points, which would otherwise cover the plugin items
+    FlyViewPluginMapItems {
+        scene: root.scene
+        surfaceModel: root.surfaceModel
     }
 
     // GoTo Location forward flight circle visuals
